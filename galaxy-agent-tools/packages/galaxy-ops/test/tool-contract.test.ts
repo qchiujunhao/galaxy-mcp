@@ -49,6 +49,19 @@ describe("nested tool input contract", () => {
       { name: "disabled", type: "repeat", max: 0, inputs: [] },
     ])).toEqual({ files: [{ src: "hda", id: "<dataset_id>" }], extra: [], disabled: [] });
   });
+
+  it.each([true, false])("selects custom boolean case values while preserving the boolean selector (%s)", (value) => {
+    const inputs = [{
+      name: "conditional", type: "conditional",
+      test_param: { name: "enabled", type: "boolean", value, truevalue: "a_value_that_is_t", falsevalue: "a_value_that_is_f" },
+      cases: [
+        { value: "a_value_that_is_t", inputs: [{ name: "true_branch", type: "integer", value: 7 }] },
+        { value: "a_value_that_is_f", inputs: [{ name: "false_branch", type: "integer", value: 3 }] },
+      ],
+    }];
+    expect(buildInputTemplate(inputs)).toEqual({ conditional: { enabled: value, ...(value ? { true_branch: 7 } : { false_branch: 3 }) } });
+    expect(summarizeToolInputs(inputs)[0]).toMatchObject({ selector: { value, truevalue: "a_value_that_is_t", falsevalue: "a_value_that_is_f" } });
+  });
 });
 
 describe("accepted request recovery", () => {

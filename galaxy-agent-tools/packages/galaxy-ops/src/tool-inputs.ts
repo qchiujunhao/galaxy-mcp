@@ -73,9 +73,12 @@ function fillParam(p: Record<string, unknown>): unknown {
     const tpName = tp["name"] as string | undefined;
     const cases = (p["cases"] as Record<string, unknown>[] | undefined) ?? [];
     const selected = placeholder(tp);
-    const active = cases.find((c) => String(c["value"]) === String(selected)) ?? cases[0];
+    const trueValue = tp["truevalue"] ?? "true";
+    const falseValue = tp["falsevalue"] ?? "false";
+    const caseValue = tp["type"] === "boolean" ? (selected === true ? trueValue : falseValue) : selected;
+    const active = cases.find((c) => String(c["value"]) === String(caseValue)) ?? cases[0];
     let selector = active?.["value"] ?? selected;
-    if (tp["type"] === "boolean" && typeof selector === "string") selector = selector === "true";
+    if (tp["type"] === "boolean") selector = active ? String(active["value"]) === String(trueValue) : selected;
     return {
       ...buildInputTemplate((active?.["inputs"] as unknown[]) ?? []),
       ...(tpName ? { [tpName]: selector } : {}),
@@ -100,7 +103,7 @@ function summarizeParam(p: Record<string, unknown>): Record<string, unknown> {
   const ptype = (p["type"] as string | undefined) ?? (p["model_class"] as string | undefined);
   const out: Record<string, unknown> = { name: p["name"], type: ptype };
   if (p["optional"] != null) out["optional"] = p["optional"];
-  for (const key of ["label", "value", "default", "min", "max", "multiple"]) {
+  for (const key of ["label", "value", "default", "min", "max", "multiple", "truevalue", "falsevalue"]) {
     if (p[key] !== undefined) out[key] = p[key];
   }
 
