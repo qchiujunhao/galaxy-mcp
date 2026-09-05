@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildInputTemplate, summarizeToolInputs } from "../src/tool-inputs";
-import { submitTool, runToolOp } from "../src/operations/run-tool";
+import { submitTool, submitToolOp, runToolOp } from "../src/operations/run-tool";
 import { getToolRequestStatus } from "../src/operations/get-tool-request-status";
 import { runWithEnvelope } from "../src/operations/registry";
 import { DEFAULT_POLL, type GalaxyContext } from "../src/context";
@@ -52,6 +52,20 @@ describe("nested tool input contract", () => {
 });
 
 describe("accepted request recovery", () => {
+  it.each([undefined, null, "", "   ", 42])("does not claim acceptance without a valid request handle (%j)", async (toolRequestId) => {
+    let posts = 0;
+    const ctx: GalaxyContext = { poll, client: mockClient({
+      POST: () => { posts++; return { data: { tool_request_id: toolRequestId }, response: { status: 200 } }; },
+      GET: () => { throw new Error("Unknown submission must not be polled"); },
+    }) };
+    const result = await runWithEnvelope(submitToolOp, args, ctx);
+    expect(result).toMatchObject({ success: false, errorKind: "unknown" });
+    expect(result.message).toContain("submission outcome unknown; do not resubmit automatically");
+    expect(result.message).toContain("tool example in history h1");
+    expect(result).not.toHaveProperty("recovery");
+    expect(posts).toBe(1);
+  });
+
   it("keeps the accepted handle in the envelope when request polling returns 503", async () => {
     let posts = 0;
     const ctx: GalaxyContext = { poll, client: mockClient({

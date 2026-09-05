@@ -69,8 +69,14 @@ export async function submitToolRequest(
     },
   });
   if (submit.error || !submit.data) throw classifyHttp(submit.response.status, submit.error);
+  const toolRequestId = submit.data.tool_request_id;
+  if (typeof toolRequestId !== "string" || !toolRequestId.trim()) {
+    throw new GalaxyError(
+      `Galaxy returned no tool request id for tool ${args.toolId} in history ${args.historyId}; submission outcome unknown; do not resubmit automatically.`,
+    );
+  }
   return {
-    toolRequestId: submit.data.tool_request_id,
+    toolRequestId,
     toolId: args.toolId,
     historyId: args.historyId,
     state: "accepted",
