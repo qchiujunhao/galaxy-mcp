@@ -1,10 +1,10 @@
-import { z } from "zod";
+import { z as statusZ } from "zod";
 import type { GalaxyContext } from "../context";
 import { fetchToolRequestStatus, type ToolRequestStatus } from "../execute-tool-request";
 import { register } from "./registry";
 import type { AnyOperation, Operation } from "./types";
 
-const statusInput = { toolRequestId: z.string().describe("Previously accepted tool request id") };
+const statusInput = { toolRequestId: statusZ.string().describe("Previously accepted tool request id") };
 
 export const getToolRequestStatusOp: Operation<typeof statusInput, ToolRequestStatus> = {
   name: "get_tool_request_status",
