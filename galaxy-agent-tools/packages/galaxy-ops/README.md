@@ -44,7 +44,9 @@ full set.
 For interactive clients, use `submitTool(input, ctx)` to return an accepted
 `toolRequestId` immediately, then call `getToolRequestStatus({ toolRequestId }, ctx)`
 to read progress. The status is `pending` until jobs finish; `ok` requires every
-spawned job to succeed. `runTool` remains available for callers that want to wait.
+spawned job to succeed. `empty` means expansion finished without creating jobs:
+no analysis ran, and further polling is unnecessary. `runTool` remains available
+for callers that want to wait.
 Errors after acceptance include a `recovery` handle, also preserved by
 `runWithEnvelope`. Resume that request rather than submitting the same work again.
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildInputTemplate, summarizeToolInputs } from "../src/tool-inputs";
 import { submitTool, submitToolOp, runToolOp } from "../src/operations/run-tool";
-import { getToolRequestStatus } from "../src/operations/get-tool-request-status";
+import { getToolRequestStatus, getToolRequestStatusOp } from "../src/operations/get-tool-request-status";
 import { runWithEnvelope } from "../src/operations/registry";
 import { DEFAULT_POLL, type GalaxyContext } from "../src/context";
 import { mockClient } from "./util/mock-client";
@@ -121,7 +121,7 @@ describe("accepted request recovery", () => {
   });
 
   it.each([
-    ["new", [], "pending"], ["submitted", [], "pending"],
+    ["new", [], "pending"], ["submitted", [], "empty"],
     ["submitted", ["running", "ok"], "pending"], ["submitted", ["ok", "ok"], "ok"],
     ["submitted", ["ok", "error"], "error"], ["failed", [], "error"],
   ])("reads %s request with jobs %j as %s without submitting", async (requestState, states, expected) => {
@@ -137,5 +137,6 @@ describe("accepted request recovery", () => {
     expect(result.toolRequestId).toBe("tr1");
     expect(result.jobs).toHaveLength(jobStates.length);
     if (jobStates.length) expect(result.jobs[0]).toHaveProperty("outputs.output.id", "d1");
+    if (expected === "empty") expect(getToolRequestStatusOp.project!(result, { toolRequestId: "tr1" }).message).toContain("no jobs were created; no analysis ran");
   });
 });

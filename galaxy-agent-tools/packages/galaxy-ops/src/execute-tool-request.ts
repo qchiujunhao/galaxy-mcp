@@ -40,7 +40,7 @@ export interface ToolSubmission {
 export interface ToolRequestStatus {
   toolRequestId: string;
   requestState: string;
-  state: "pending" | "ok" | "error";
+  state: "pending" | "ok" | "error" | "empty";
   stateMessage?: unknown;
   jobs: JobDetail[];
   implicitCollections: ImplicitCollectionRef[];
@@ -128,10 +128,11 @@ export async function fetchToolRequestStatus(id: string, ctx: GalaxyContext): Pr
     const requestState = String(detail.state);
     const failed = requestState === "failed" || jobs.some((job) => isJobTerminal(job.state) && !isJobSuccess(job.state));
     const complete = requestState === "submitted" && jobs.length > 0 && jobs.every((job) => isJobSuccess(job.state));
+    const empty = requestState === "submitted" && jobs.length === 0;
     return {
       toolRequestId: id,
       requestState,
-      state: failed ? "error" : complete ? "ok" : "pending",
+      state: failed ? "error" : empty ? "empty" : complete ? "ok" : "pending",
       stateMessage: detail.state_message,
       jobs,
       implicitCollections: (detail.implicit_collections ?? []) as ImplicitCollectionRef[],
