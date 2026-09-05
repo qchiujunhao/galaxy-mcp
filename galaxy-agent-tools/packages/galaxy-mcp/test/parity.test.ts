@@ -16,11 +16,14 @@ const galaxyTools: string[] = JSON.parse(
 const INTENTIONAL_GAPS: Set<string> = new Set(JSON.parse(
   readFileSync(fileURLToPath(new URL("./fixtures/intentional-gaps.json", import.meta.url)), "utf8"),
 ));
+const INTENTIONAL_ADDITIONS: Set<string> = new Set(JSON.parse(
+  readFileSync(fileURLToPath(new URL("./fixtures/intentional-additions.json", import.meta.url)), "utf8"),
+));
 
 describe("op-name parity with the external Python MCP server (mcp-server-galaxy-py)", () => {
-  it("every TS op name exists in the Python server's toolset (no silo drift)", () => {
+  it("every TS op has Python parity or is an explicit asynchronous addition", () => {
     const galaxy = new Set(galaxyTools);
-    const drift = toolNames().filter((n) => !galaxy.has(n));
+    const drift = toolNames().filter((n) => !galaxy.has(n) && !INTENTIONAL_ADDITIONS.has(n));
     expect(drift, `TS ops not present in the Python MCP server: ${drift.join(", ")}`).toEqual([]);
   });
 

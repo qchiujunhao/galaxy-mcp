@@ -79,22 +79,10 @@ describe("buildInputTemplate", () => {
     // integer -> 0
     expect(tpl["threads"]).toBe(0);
 
-    // repeat child under name_0| prefix
-    expect(tpl["adapters_0|seq"]).toEqual({ src: "hda", id: "<dataset_id>" });
-    // the parent key itself is NOT emitted
-    expect("adapters" in tpl).toBe(false);
-
-    // section children under name| prefix
-    expect(tpl["advanced|min_length"]).toBe(0);
-    expect(tpl["advanced|db"]).toEqual({ src: "hda", id: "<dataset_id>" });
-    expect("advanced" in tpl).toBe(false);
-
-    // conditional: selector key + first case children
-    expect(tpl["quality_filter|method"]).toBe("phred");
-    expect(tpl["quality_filter|cutoff"]).toBe(0);
-    // second case children NOT emitted
-    expect("quality_filter|score" in tpl).toBe(false);
-    expect("quality_filter" in tpl).toBe(false);
+    expect(tpl["adapters"]).toEqual([{ seq: { src: "hda", id: "<dataset_id>" } }]);
+    expect(tpl["advanced"]).toEqual({ min_length: 0, db: { src: "hda", id: "<dataset_id>" } });
+    expect(tpl["quality_filter"]).toEqual({ method: "phred", cutoff: 0 });
+    expect(JSON.stringify(tpl)).not.toContain("|");
   });
 
   it("float placeholder is 0 (matching Python 0.0)", () => {
@@ -132,7 +120,7 @@ describe("buildInputTemplate", () => {
       },
     ]);
     // test_param has no options -> sel_value is "<choice>"
-    expect(tpl["cond|mode"]).toBe("<choice>");
+    expect(tpl["cond"]).toEqual({ mode: "<choice>" });
   });
 
   it("returns empty object for empty inputs array", () => {
@@ -170,14 +158,14 @@ describe("summarizeToolInputs", () => {
     const rep = summary[4] as Record<string, unknown>;
     expect(rep["name"]).toBe("adapters");
     expect(rep["type"]).toBe("repeat");
-    expect(rep["repeat_key_hint"]).toBe("adapters_0|<param>");
+    expect(rep["repeat_key_hint"]).toBe("adapters[0].<param>");
     expect(rep["children"]).toEqual([{ name: "seq", type: "data" }]);
 
     // section
     const sec = summary[5] as Record<string, unknown>;
     expect(sec["name"]).toBe("advanced");
     expect(sec["type"]).toBe("section");
-    expect(sec["section_key_hint"]).toBe("advanced|<param>");
+    expect(sec["section_key_hint"]).toBe("advanced.<param>");
     expect(sec["children"]).toEqual([
       { name: "min_length", type: "integer" },
       { name: "db", type: "data" },
@@ -191,7 +179,7 @@ describe("summarizeToolInputs", () => {
     expect(selector["name"]).toBe("method");
     expect(selector["type"]).toBe("select");
     expect(selector["choices"]).toEqual(["phred", "solexa"]);
-    expect(selector["key_hint"]).toBe("quality_filter|method");
+    expect(selector["key_hint"]).toBe("quality_filter.method");
     expect("choices_truncated" in selector).toBe(false);
     const cases = cond["cases"] as Array<Record<string, unknown>>;
     expect(cases).toHaveLength(2);

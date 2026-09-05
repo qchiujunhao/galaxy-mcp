@@ -3,6 +3,7 @@
 // add a line here.
 import "./get-user";
 import "./run-tool";
+import "./get-tool-request-status";
 import "./get-invocations";
 import "./get-server-info";
 import "./get-histories";

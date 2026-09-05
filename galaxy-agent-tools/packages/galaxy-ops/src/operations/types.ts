@@ -1,6 +1,6 @@
 import type { z, ZodRawShape, ZodObject } from "zod";
 import type { GalaxyContext } from "../context";
-import type { GalaxyErrorKind } from "../errors";
+import type { GalaxyErrorKind, ToolRequestRecovery } from "../errors";
 
 export type OperationDomain =
   | "connection"
@@ -52,4 +52,5 @@ export interface GalaxyResult<T> {
   message?: string;
   pagination?: Pagination;
   errorKind?: GalaxyErrorKind;
+  recovery?: ToolRequestRecovery;
 }

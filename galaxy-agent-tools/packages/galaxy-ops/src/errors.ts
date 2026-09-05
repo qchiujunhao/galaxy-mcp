@@ -8,6 +8,15 @@ export type GalaxyErrorKind =
 
 export class GalaxyError extends Error {
   readonly kind: GalaxyErrorKind = "unknown";
+  /** Submission succeeded: resume this request instead of submitting again. */
+  recovery?: ToolRequestRecovery;
+}
+
+export interface ToolRequestRecovery {
+  toolRequestId: string;
+  toolId?: string;
+  historyId?: string;
+  jobIds: string[];
 }
 
 export class GalaxyAuthError extends GalaxyError {

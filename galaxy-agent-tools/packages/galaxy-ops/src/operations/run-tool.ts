@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
-import { executeToolRequest, type ToolRun } from "../execute-tool-request";
+import { executeToolRequest, submitToolRequest, type ToolRun, type ToolSubmission } from "../execute-tool-request";
 import { register } from "./registry";
 import type { AnyOperation, Operation } from "./types";
 
@@ -44,3 +44,17 @@ export const runToolOp: Operation<typeof input, ToolRun> = {
 register(runToolOp as AnyOperation);
 
 export const runTool = (i: RunToolInput, ctx: GalaxyContext) => runToolOp.run(i, ctx);
+
+export const submitToolOp: Operation<typeof input, ToolSubmission> = {
+  name: "submit_tool",
+  domain: "tools",
+  summary: "Submit nested tool inputs and return an accepted request handle immediately. Check get_tool_request_status for progress; do not submit again while that request is pending.",
+  input,
+  readOnly: false,
+  run: submitToolRequest,
+  project: (o) => ({ message: `Tool request ${o.toolRequestId} accepted; execution is not yet complete.` }),
+};
+
+register(submitToolOp as AnyOperation);
+
+export const submitTool = (i: RunToolInput, ctx: GalaxyContext) => submitToolOp.run(i, ctx);

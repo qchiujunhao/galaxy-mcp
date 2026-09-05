@@ -41,6 +41,17 @@ typed data or throws a typed `GalaxyError`. For the surface-style envelope
 registered op with `runWithEnvelope`; iterate `allOperations` to enumerate the
 full set.
 
+For interactive clients, use `submitTool(input, ctx)` to return an accepted
+`toolRequestId` immediately, then call `getToolRequestStatus({ toolRequestId }, ctx)`
+to read progress. The status is `pending` until jobs finish; `ok` requires every
+spawned job to succeed. `runTool` remains available for callers that want to wait.
+Errors after acceptance include a `recovery` handle, also preserved by
+`runWithEnvelope`. Resume that request rather than submitting the same work again.
+
+`getToolInputTemplate` returns the nested object/array format expected by these
+operations. It preserves declared defaults and numeric bounds in the parameter
+summary. Replace dataset placeholders before submitting.
+
 ## Documentation
 
 See the [galaxy-agent-tools workspace README](https://github.com/galaxyproject/galaxy-mcp/tree/main/galaxy-agent-tools#readme)

@@ -15,7 +15,10 @@ export async function runWithEnvelope<Shape extends ZodRawShape, O>(
     return { data, success: true, ...meta };
   } catch (err) {
     if (err instanceof GalaxyError) {
-      return { data: undefined as unknown as O, success: false, message: err.message, errorKind: err.kind };
+      return {
+        data: undefined as unknown as O, success: false, message: err.message, errorKind: err.kind,
+        ...(err.recovery ? { recovery: err.recovery } : {}),
+      };
     }
     throw err; // non-Galaxy errors are bugs -- let them surface
   }
