@@ -108,7 +108,7 @@ function runCard() {
       this.handlers[type] = handler;
     }
   }
-  const elements: Record<string, Element> = { status: new Element(), histories: new Element(), more: new Element() };
+  const elements: Record<string, Element> = { status: new Element(), items: new Element(), more: new Element() };
   elements.more!.hidden = true;
   const sent: Record<string, any>[] = [];
   const parent = { postMessage: (message: Record<string, any>) => sent.push(message) };
@@ -168,14 +168,14 @@ describe("the histories card's script", () => {
     await card.initialize();
     await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { name: "RNA-seq", limit: 1 } } });
     await card.deliver({ method: "ui/notifications/tool-result", params: page([histories[0]], 1) });
-    expect(card.elements.histories!.children).toHaveLength(1);
+    expect(card.elements.items!.children).toHaveLength(1);
     expect(card.elements.more!.hidden).toBe(false);
 
     void card.elements.more!.handlers.click!();
     const call = card.sent.at(-1)!;
     expect(call).toMatchObject({ method: "tools/call", params: { name: "get_histories", arguments: { name: "RNA-seq", limit: 5, offset: 1 } } });
     await card.deliver({ id: call.id, result: page([histories[1]], null) });
-    expect(card.elements.histories!.children).toHaveLength(2);
+    expect(card.elements.items!.children).toHaveLength(2);
     expect(card.elements.more!.hidden).toBe(true);
   });
 });
