@@ -3,6 +3,7 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { ZodRawShape } from "zod";
 import { allOperations, describeOperation, runWithEnvelope, type GalaxyContext } from "@galaxyproject/galaxy-ops";
 import { HISTORIES_APP_URI, registerHistoriesApp } from "./apps/histories.js";
+import { HISTORY_APP_URI, registerHistoryApp } from "./apps/history.js";
 import { LaxArgumentsTransport } from "./lax-transport.js";
 import { inWireNames, toOperationInput, wireShape } from "./wire-names.js";
 // The version a client is told, read from the package rather than written twice. tsup
@@ -118,6 +119,15 @@ const appTools = [
       "Show the user's Galaxy histories as an interactive list they can page through. Use this " +
       "when the user wants to see their histories; use get_histories to read them without a card.",
   },
+  {
+    name: "show_history",
+    operation: "get_history_contents",
+    resourceUri: HISTORY_APP_URI,
+    description:
+      "Show one history's datasets and collections as an interactive list the user can page " +
+      "through. Use this when the user wants to browse a history; use get_history_contents to " +
+      "read it without a card.",
+  },
 ];
 
 /**
@@ -154,6 +164,7 @@ export function buildServer(ctx: GalaxyContext, { allowLocalFiles = true, apps =
   for (const op of allOperations) register(op.name, op);
   if (apps) {
     registerHistoriesApp(server);
+    registerHistoryApp(server);
     for (const tool of appTools) {
       const op = allOperations.find((candidate) => candidate.name === tool.operation)!;
       register(tool.name, op, { description: tool.description, _meta: { ui: { resourceUri: tool.resourceUri } } });

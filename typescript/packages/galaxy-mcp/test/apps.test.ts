@@ -4,19 +4,25 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createGalaxyContext } from "@galaxyproject/galaxy-ops";
 import { HISTORIES_APP_URI, historiesAppHtml } from "../src/apps/histories";
+import { HISTORY_APP_URI, historyAppHtml } from "../src/apps/history";
 import { buildServer, toolNames } from "../src/server";
 
 const histories = [
   { id: "h1", name: "RNA-seq", count: 4, update_time: "2026-10-21T12:00:00.000000" },
   { id: "h2", name: "ChIP-seq", count: 9, update_time: "2026-10-20T12:00:00.000000" },
 ];
-// A Galaxy that only knows its history list.
+const contents = [
+  { id: "d1", hid: 1, name: "reads.fastq", history_content_type: "dataset", extension: "fastqsanger", state: "ok" },
+  { id: "c1", hid: 2, name: "samples", history_content_type: "dataset_collection", collection_type: "list", element_count: 3 },
+];
+// A Galaxy that only knows its history list and one history's contents.
 const ctx = createGalaxyContext({
   baseUrl: "http://galaxy.invalid",
   apiKey: "k",
   fetchImpl: async (request) => {
     const url = new URL(request instanceof Request ? request.url : String(request));
     if (url.pathname === "/api/histories") return Response.json(histories);
+    if (url.pathname === "/api/histories/h1/contents") return Response.json({ contents, stats: { total_matches: contents.length } });
     return new Response("not found", { status: 404 });
   },
 });
@@ -40,7 +46,7 @@ describe("MCP Apps cards", () => {
   it("add show_histories, pointing at the card it opens", async () => {
     const client = await connect(true);
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual([...toolNames(), "show_histories"].sort());
+    expect(tools.map((t) => t.name).sort()).toEqual([...toolNames(), "show_histories", "show_history"].sort());
     const show = tools.find((t) => t.name === "show_histories")!;
     const read = tools.find((t) => t.name === "get_histories")!;
     expect(show._meta).toEqual({ ui: { resourceUri: HISTORIES_APP_URI } });
@@ -49,10 +55,22 @@ describe("MCP Apps cards", () => {
     expect(read._meta).toBeUndefined();
   });
 
-  it("serve the card as an MCP App", async () => {
+  it("serve each card as an MCP App", async () => {
     const client = await connect(true);
-    const { contents } = await client.readResource({ uri: HISTORIES_APP_URI });
-    expect(contents).toEqual([expect.objectContaining({ uri: HISTORIES_APP_URI, mimeType: "text/html;profile=mcp-app", text: historiesAppHtml })]);
+    for (const [uri, text] of [[HISTORIES_APP_URI, historiesAppHtml], [HISTORY_APP_URI, historyAppHtml]]) {
+      const { contents } = await client.readResource({ uri: uri! });
+      expect(contents).toEqual([expect.objectContaining({ uri, mimeType: "text/html;profile=mcp-app", text })]);
+    }
+    const show = (await client.listTools()).tools.find((t) => t.name === "show_history")!;
+    expect(show._meta).toEqual({ ui: { resourceUri: HISTORY_APP_URI } });
+  });
+
+  it("answer show_history exactly as get_history_contents", async () => {
+    const client = await connect(true);
+    const args = { history_id: "h1", limit: 5 };
+    const shown = await client.callTool({ name: "show_history", arguments: args });
+    expect(shown).toEqual(await client.callTool({ name: "get_history_contents", arguments: args }));
+    expect(JSON.parse((shown.content as { text: string }[])[0]!.text).data.contents).toHaveLength(2);
   });
 
   it("answer show_histories exactly as get_histories", async () => {
@@ -89,7 +107,7 @@ describe("the histories card page", () => {
 });
 
 /** Runs the card's script against a stand-in for the few DOM pieces it touches, as a host would. */
-function runCard() {
+function runCard(html = historiesAppHtml) {
   class Element {
     textContent = "";
     hidden = false;
@@ -114,7 +132,7 @@ function runCard() {
   const parent = { postMessage: (message: Record<string, any>) => sent.push(message) };
   const listeners: ((event: { source: unknown; data: unknown }) => void)[] = [];
   const documentElement = { style: {}, getBoundingClientRect: () => ({ height: 120 }) };
-  const script = historiesAppHtml.match(/<script>([\s\S]*)<\/script>/)![1]!;
+  const script = html.match(/<script>([\s\S]*)<\/script>/)![1]!;
   runInNewContext(script, {
     window: { parent, addEventListener: (type: string, f: (typeof listeners)[number]) => type === "message" && listeners.push(f) },
     document: { getElementById: (id: string) => elements[id], createElement: () => new Element(), documentElement },
@@ -177,5 +195,37 @@ describe("the histories card's script", () => {
     await card.deliver({ id: call.id, result: page([histories[1]], null) });
     expect(card.elements.items!.children).toHaveLength(2);
     expect(card.elements.more!.hidden).toBe(true);
+  });
+});
+
+describe("the history card's script", () => {
+  it("lists datasets and collections, and pages within the same history and filters", async () => {
+    const card = runCard(historyAppHtml);
+    await card.initialize();
+    const opening = { history_id: "h1", deleted: true, visible: false, order: "name-asc" };
+    await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { ...opening, limit: 2 } } });
+    await card.deliver({
+      method: "ui/notifications/tool-result",
+      params: { content: [{ type: "text", text: JSON.stringify({ success: true, data: { history_id: "h1", contents }, pagination: { total_items: 4, has_next: true, next_offset: 2 } }) }] },
+    });
+    const rows = card.elements.items!.children.map((row) => row.children.map((cell) => cell.textContent));
+    expect(rows).toEqual([
+      ["1: reads.fastq", "fastqsanger"],
+      ["2: samples", "list, 3 elements"],
+    ]);
+    const loading = card.elements.more!.handlers.click!();
+    const call = card.sent.at(-1)!;
+    expect(call).toMatchObject({ method: "tools/call", params: { name: "get_history_contents" } });
+    expect(call.params.arguments).toEqual({ ...opening, limit: 5, offset: 2 });
+
+    const last = { id: "d3", hid: 3, name: "counts.tsv", history_content_type: "dataset", extension: "tabular", state: "ok" };
+    await card.deliver({
+      id: call.id,
+      result: { content: [{ type: "text", text: JSON.stringify({ success: true, data: { history_id: "h1", contents: [last] }, pagination: { total_items: 3, has_next: false, next_offset: null } }) }] },
+    });
+    await loading;
+    expect(card.elements.items!.children).toHaveLength(3);
+    expect(card.elements.status!.textContent).toBe("Showing 3 of 3.");
+    expect(card.elements.more!).toMatchObject({ hidden: true, disabled: false, textContent: "Load more" });
   });
 });
