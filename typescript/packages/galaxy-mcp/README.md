@@ -84,6 +84,7 @@ front of the user each time.
 | Tool | Card |
 | --- | --- |
 | `show_histories` | The user's histories, with "Load more" paging through `get_histories` |
+| `show_history` | One history's datasets and collections, paging through `get_history_contents` |
 
 A card is a self-contained page with no external resources. It gets data only through tool
 calls the host relays, so it never holds a Galaxy credential. Cards are off by default, which

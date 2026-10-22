@@ -12,8 +12,9 @@ With `GALAXY_MCP_APPS=1` (or `buildServer(ctx, { apps: true })`), `galaxy-mcp` s
 [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) card and the tool that opens it.
 `show_histories` returns exactly what `get_histories` returns and asks the host to render
 `ui://galaxy/histories.html` with it, a list of the user's histories that pages with
-`get_histories`. Cards are off by default, so the tool list and the parity report are
-unchanged unless they are turned on.
+`get_histories`. `show_history` does the same for `get_history_contents`, with
+`ui://galaxy/history.html` listing one history's datasets and collections. Cards are off by
+default, so the tool list and the parity report are unchanged unless they are turned on.
 
 ### galaxy-mcp serves Streamable HTTP
 
