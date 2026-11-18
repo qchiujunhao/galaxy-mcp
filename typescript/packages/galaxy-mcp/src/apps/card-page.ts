@@ -48,50 +48,50 @@ export function cardPage(card: CardSpec): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${card.title}</title>
 <style>
+  /* Neutral and quiet: colour only where something needs attention, one 4/8px spacing scale. */
   :root {
     color-scheme: light dark;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", sans-serif;
-    --text: light-dark(#1d2233, #e7eaf3);
-    --secondary: light-dark(#5d6478, #a0a8bd);
-    --surface: light-dark(#fff, #1b2030);
-    --row: light-dark(#eef0f5, #232a3d);
-    --line: light-dark(#d5d9e3, #333b52);
-    --accent: light-dark(#2f4bb8, #8ea4ff);
-    --ok: light-dark(#1d7a46, #6fd39a);
-    --bad: light-dark(#b42c2c, #ff8a8a);
-    --busy: light-dark(#8a5a00, #f0c060);
-    --note: light-dark(#eee9fb, #2c2547);
+    --text: light-dark(#18181b, #fafafa);
+    --secondary: light-dark(#71717a, #a1a1aa);
+    --surface: light-dark(#fff, #18181b);
+    --hover: light-dark(#f4f4f5, #27272a);
+    --line: light-dark(#e4e4e7, #27272a);
+    --strong: light-dark(#d4d4d8, #3f3f46);
+    --bad: light-dark(#b91c1c, #f87171);
+    --busy: light-dark(#a16207, #fbbf24);
+    --note: light-dark(#f4f4f5, #27272a);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 4px; color: var(--text); background: transparent; font-size: 14px; }
+  body { margin: 0; padding: 4px; color: var(--text); background: transparent; font-size: 14px; line-height: 1.4; }
   p { margin: 0; }
-  .card { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
-  header { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
-  .mark { flex: none; width: 22px; height: 22px; border-radius: 6px; background: #f2c200; color: #1d2233; display: grid; place-items: center; font-weight: 700; font-size: 12px; }
+  .card { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / .04), rgb(0 0 0 / .3)); overflow: hidden; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+  .mark { flex: none; width: 24px; height: 24px; border-radius: 6px; background: #f2c200; color: #18181b; display: grid; place-items: center; font-weight: 700; font-size: 12px; }
   .heading { display: grid; min-width: 0; flex: 1; }
-  .title { overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+  .title { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
   .scope { color: var(--secondary); font-size: 12px; }
-  .body { display: grid; gap: 8px; padding: 8px 12px 12px; border-top: 1px solid var(--line); }
-  .note { padding: 7px 10px; border-radius: 8px; background: var(--note); }
-  .note b { margin-right: 6px; }
-  ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-  .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: var(--row); color: inherit; font: inherit; text-align: left; }
+  .body { display: grid; gap: 8px; padding: 8px 16px 16px; border-top: 1px solid var(--line); }
+  .note { padding: 8px 12px; border-radius: 8px; background: var(--note); }
+  .note b { margin-right: 8px; font-weight: 600; }
+  ul { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: inherit; font: inherit; text-align: left; }
   button.row { cursor: pointer; }
-  button.row:hover { outline: 1px solid var(--accent); }
-  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button.row:hover { background: var(--hover); }
+  .name { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
   .meta { display: block; color: var(--secondary); font-size: 12px; }
-  .state { font-size: 11px; font-weight: 600; }
-  .state.ok { color: var(--ok); }
+  .state { color: var(--secondary); font-size: 12px; font-weight: 500; }
   .state.error, .state.failed { color: var(--bad); }
   .state.running, .state.queued, .state.new { color: var(--busy); }
   .error { color: var(--bad); }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  button.link { padding: 3px 11px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+  button.link { padding: 4px 12px; border: 1px solid var(--strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
+  button.link:hover:not(:disabled) { background: var(--hover); }
   button.link:disabled { color: var(--secondary); cursor: default; }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  dl { display: grid; grid-template-columns: 7em minmax(0, 1fr); gap: 3px 10px; margin: 0; }
+  button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  dl { display: grid; grid-template-columns: 7em minmax(0, 1fr); gap: 4px 12px; margin: 0; }
   dt { color: var(--secondary); }
-  dd { margin: 0; overflow-wrap: anywhere; }
+  dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -189,7 +189,7 @@ export function cardPage(card: CardSpec): string {
   function galaxyTime(value) {
     if (!value) return "";
     const time = new Date(/[zZ]|[+-]\\d\\d:?\\d\\d$/.test(value) ? value : value + "Z");
-    return Number.isNaN(time.getTime()) ? "" : time.toLocaleString();
+    return Number.isNaN(time.getTime()) ? "" : time.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   }
 
   function bytes(value) {
