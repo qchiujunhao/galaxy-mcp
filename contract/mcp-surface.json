@@ -59,6 +59,18 @@
             ],
             "default": null,
             "description": "Galaxy API key (optional, uses GALAXY_API_KEY env var if not provided)"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Keep this as an additional connection under a short name, beside the current\none, instead of replacing it. Needs url. Every tool then takes server=<name>,\nand server=\"default\" for the connection made without a name."
           }
         },
         "type": "object"
