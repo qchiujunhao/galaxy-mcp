@@ -93,8 +93,8 @@ that is not in the history, or that the user cannot access, is shown as such.
 
 A card shows five rows, and Show more reveals rows it already holds before it fetches the next page.
 Show less hides rows again, and Collapse leaves only the header with the card's scope and count. Within
-the card a dataset's row opens into its details and a history's into what the history holds, and Full
-screen appears where the host offers it. A card is a
+the card a dataset's row opens into its details and a history's into what the history holds. Full
+screen, and a history's link to its page in Galaxy, appear where the host offers them. A card is a
 self-contained page with no external resources. It reads only through tool calls the host relays,
 so it never holds a Galaxy credential. Hosts without MCP Apps just see the `show_*` tools' results.
 

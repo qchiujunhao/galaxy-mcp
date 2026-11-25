@@ -56,6 +56,7 @@ export const historyCard: CardSpec = {
   pageTool: "get_history_contents",
   openTool: "get_history_contents",
   keep: ["history_id", "deleted", "visible", "order"],
+  link: { text: "Open history in Galaxy", path: `(kept) => kept.history_id ? "/histories/view?id=" + encodeURIComponent(kept.history_id) : null` },
   read: `(page, kept) => ({
     ...(${paged("page.data?.contents")})(page),
     // show_history names the history; the pages the card fetches after it do not need to.

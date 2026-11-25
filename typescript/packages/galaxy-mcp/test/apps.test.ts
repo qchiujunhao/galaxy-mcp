@@ -167,6 +167,17 @@ describe("the datasets card", () => {
 });
 
 describe("the history card", () => {
+  it("leads out to the history's page in Galaxy", async () => {
+    const card = runCard(cardPage(historyCard, "https://galaxy.example"));
+    await card.initialize({}, { openLinks: {} });
+    await card.open({ history_id: "h1" }, { history_id: "h1", contents }, { total_items: 2, has_next: false, next_offset: null });
+    const opening = card.button("Open history in Galaxy \u2197")!.listeners.click!();
+    const call = card.sent.at(-1)!;
+    expect(call).toMatchObject({ method: "ui/open-link", params: { url: "https://galaxy.example/histories/view?id=h1" } });
+    await card.deliver({ id: call.id, result: {} });
+    await opening;
+  });
+
   it("names its scope from the arguments it was opened with", async () => {
     const card = runCard(cardPage(historyCard));
     await card.initialize();
