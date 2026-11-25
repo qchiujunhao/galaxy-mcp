@@ -65,6 +65,15 @@ cloned repository chose. Previously `--profile` with a `.env` `GALAXY_URL` sent 
 the `.env` URL, since that outranked the profile's own. A `.env` with both URL and key, and every
 combination where the Galaxy comes from `--url`, the environment or a profile, work as before.
 
+### galaxy-mcp can serve several Galaxies
+
+`buildServer` takes one Galaxy context as before, or several under names. Over several, every
+tool takes an optional `server`, a call goes to the Galaxy it names, and a result says which one
+answered. A read that names none uses `defaultServer`; anything that changes Galaxy has to name
+one. A name is the Galaxy's host or a shorter alias. Over one Galaxy the tool list and the results
+are unchanged, and the `galaxy-mcp` command still takes one. The rule is
+`contract/server-selection.json`, which the Python server replays as well.
+
 ### galaxy-mcp can show cards (MCP Apps)
 
 With `GALAXY_MCP_APPS=1` (or `buildServer(ctx, { apps: true })`), `galaxy-mcp` serves
