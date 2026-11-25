@@ -211,6 +211,25 @@ describe("the history card", () => {
 });
 
 describe("the histories card", () => {
+  it("opens a history into what it holds, newest first, and leads back to the list", async () => {
+    const client = await connect(true);
+    const card = runCard(cardPage(historiesCard));
+    await card.initialize();
+    await card.open({ limit: 5 }, histories, { total_items: 2, has_next: false, next_offset: null });
+    const opens = card.row("RNA-seq")!.listeners.click!();
+    const call = card.sent.at(-1)!;
+    expect(call.params).toEqual({ name: "get_history_contents", arguments: { history_id: "h1", order: "hid-dsc", limit: 20, offset: 0 } });
+    // What the read really answers, so the list and the read cannot drift apart.
+    await card.deliver({ id: call.id, result: await client.callTool(call.params as { name: string; arguments: Record<string, unknown> }) });
+    await opens;
+    expect(card.title()).toBe("RNA-seq");
+    expect(card.rows()).toEqual(["reads.fastq", "samples"]);
+    expect(card.scope()).toBe("Showing 2 of 2");
+    await card.click("\u2039 Galaxy histories");
+    expect(card.title()).toBe("Galaxy histories");
+    expect(card.rows()).toEqual(["RNA-seq", "ChIP-seq"]);
+  });
+
   it("shows each history's size and keeps a name filter across pages", async () => {
     const card = runCard(cardPage(historiesCard));
     await card.initialize();

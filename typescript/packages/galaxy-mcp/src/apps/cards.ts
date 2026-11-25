@@ -40,6 +40,14 @@ export const historiesCard: CardSpec = {
     ],
   })`,
   empty: "No histories yet.",
+  // A history opens into what it holds, newest first as Galaxy's own history panel lists it.
+  get opens() {
+    return {
+      card: historyCard,
+      args: `(history) => history.id ? { history_id: history.id, order: "hid-dsc" } : null`,
+      title: `(history) => history.name || "Unnamed history"`,
+    };
+  },
 };
 
 export const historyCard: CardSpec = {
