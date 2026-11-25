@@ -48,7 +48,7 @@ describe("the card page", () => {
   });
 
   it("names the Galaxy it shows under its title, when it is told which", async () => {
-    const card = runPage(cardPage(spec, "galaxy.example/sub"));
+    const card = runPage(cardPage(spec, "https://galaxy.example/sub/"));
     await card.initialize();
     await card.open({}, things(1, 3), null);
     expect(card.origin()).toBe("galaxy.example/sub");
@@ -57,6 +57,41 @@ describe("the card page", () => {
     const unnamed = runCard();
     await unnamed.initialize();
     expect(unnamed.origin()).toBeUndefined();
+  });
+
+  describe("with a link to Galaxy's own page", () => {
+    const linked: CardSpec = { ...spec, link: { text: "Open in Galaxy", path: `(kept) => kept.filter ? "/things?filter=" + encodeURIComponent(kept.filter) : null` } };
+    const shown = async (baseUrl: string | undefined, capabilities: Record<string, unknown>, args: Record<string, unknown> = { filter: "big & small" }) => {
+      const card = runPage(cardPage(linked, baseUrl));
+      await card.initialize({}, capabilities);
+      await card.open(args, things(1, 3), null);
+      return card;
+    };
+
+    it("has the host open the page, under the Galaxy's address", async () => {
+      const card = await shown("https://galaxy.example/sub/", { openLinks: {} });
+      const opening = card.button("Open in Galaxy \u2197")!.listeners.click!();
+      const call = card.sent.at(-1)!;
+      expect(call).toMatchObject({ method: "ui/open-link", params: { url: "https://galaxy.example/sub/things?filter=big%20%26%20small" } });
+      await card.deliver({ id: call.id, result: {} });
+      await opening;
+      expect(card.root.text).not.toContain("did not open");
+    });
+
+    it("writes the address out when the host does not open it", async () => {
+      const card = await shown("https://galaxy.example", { openLinks: {} });
+      const opening = card.button("Open in Galaxy \u2197")!.listeners.click!();
+      await card.deliver({ id: card.sent.at(-1)!.id, result: { isError: true } });
+      await opening;
+      expect(card.root.text).toContain("The link did not open. Its address: https://galaxy.example/things?filter=big%20%26%20small");
+    });
+
+    it("offers no link a host would not open, or with nowhere to lead", async () => {
+      expect((await shown("https://galaxy.example", {})).button("Open in Galaxy \u2197")).toBeUndefined();
+      expect((await shown(undefined, { openLinks: {} })).button("Open in Galaxy \u2197")).toBeUndefined();
+      expect((await shown("ftp://galaxy.example", { openLinks: {} })).button("Open in Galaxy \u2197")).toBeUndefined();
+      expect((await shown("https://galaxy.example", { openLinks: {} }, {})).button("Open in Galaxy \u2197")).toBeUndefined();
+    });
   });
 
   it("counts what it holds when Galaxy gives no total", async () => {

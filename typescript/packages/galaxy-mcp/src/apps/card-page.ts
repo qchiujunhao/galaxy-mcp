@@ -9,7 +9,7 @@
  *
  * Protocol: https://github.com/modelcontextprotocol/ext-apps (`ui/initialize`,
  * `ui/notifications/tool-input` and `tool-result`, `tools/call`, `ui/request-display-mode`,
- * `ui/resource-teardown`, `ui/notifications/size-changed`).
+ * `ui/open-link`, `ui/resource-teardown`, `ui/notifications/size-changed`).
  */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
@@ -46,6 +46,11 @@ export interface CardSpec {
    * of that read`, or nothing for a row that cannot be opened, and `(item) => the title to show`.
    */
   opens?: { card: CardSpec; args: string; title: string };
+  /**
+   * A way out to Galaxy's own page for what the card shows, offered where the host opens links.
+   * `path` is page-side JavaScript: `(kept) => that page's path under the Galaxy`, or nothing.
+   */
+  link?: { text: string; path: string };
 }
 
 /** A card and the cards its rows open into, each once, the card itself first. */
@@ -70,6 +75,7 @@ function pageSpec(card: CardSpec, all: CardSpec[]): string {
     read: ${card.read},
     row: ${card.row},
     opens: ${opens},
+    link: ${card.link ? `{ text: ${JSON.stringify(card.link.text)}, path: ${card.link.path} }` : "null"},
   }`;
 }
 
@@ -89,8 +95,18 @@ export function galaxyLabel(baseUrl: string | undefined): string | undefined {
   }
 }
 
-/** The page for one card. `galaxy` names the Galaxy it shows, under its title. */
-export function cardPage(card: CardSpec, galaxy?: string): string {
+/** A Galaxy's address as a card's link starts: without a trailing slash, and only a web address. */
+function galaxyRoot(baseUrl: string | undefined): string | undefined {
+  try {
+    const url = new URL(baseUrl ?? "");
+    return /^https?:$/.test(url.protocol) && !url.username && !url.password ? url.origin + url.pathname.replace(/\/+$/, "") : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The page for one card. `baseUrl` is the Galaxy it shows: named under its title, and where its link leads. */
+export function cardPage(card: CardSpec, baseUrl?: string): string {
   const cards = reachable(card);
   return `<!doctype html>
 <html lang="en">
@@ -126,7 +142,7 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
   .title { font-size: 1.02rem; font-weight: 600; letter-spacing: -.025em; line-height: 1.25; overflow-wrap: anywhere; }
   .origin { margin-top: 1px; color: var(--secondary); font-size: .76rem; overflow-wrap: anywhere; }
   .header-actions { display: flex; flex: none; align-items: center; gap: 8px; }
-  .status, .message { margin-top: 10px; color: var(--secondary); font-size: .82rem; line-height: 1.4; }
+  .status, .message { margin-top: 10px; color: var(--secondary); font-size: .82rem; line-height: 1.4; overflow-wrap: anywhere; }
   .note { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--row); font-size: .82rem; line-height: 1.4; }
   .note b { margin-right: 8px; font-weight: 600; }
   ul { margin: 10px 0 0; padding: 0; border-top: 1px solid var(--line); list-style: none; }
@@ -170,13 +186,15 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
 <script>
   const STEP = ${STEP};
   const FETCH = ${FETCH};
-  const GALAXY = ${JSON.stringify(galaxy ?? null)};
+  const GALAXY = ${JSON.stringify(galaxyLabel(baseUrl) ?? null)};
+  const GALAXY_URL = ${JSON.stringify(galaxyRoot(baseUrl) ?? null)};
   // This card first, then the cards its rows open into.
   const SPECS = [${cards.map((each) => pageSpec(each, cards)).join(", ")}];
   const root = document.getElementById("card");
   const pending = new Map();
   let nextId = 1;
   let canCallTools = false;
+  let canOpenLinks = false;
   let displayModes = [];
   let displayMode = "inline";
   /**
@@ -193,6 +211,7 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
       shown: STEP,
       opened: null, // index of the row whose detail is open
       failure: null,
+      unopened: null, // the address of a link the host did not open
     };
   }
   // The card's own list, then each list opened from a row of the one before: the last is on screen.
@@ -391,6 +410,18 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
     }
   }
 
+  /** Have the host open Galaxy's own page for the list on screen. */
+  async function openInGalaxy(url) {
+    const list = here();
+    try {
+      const result = await request("ui/open-link", { url });
+      list.unopened = result?.isError ? url : null;
+    } catch {
+      list.unopened = url;
+    }
+    render();
+  }
+
   async function toggleFullscreen() {
     try {
       const result = await request("ui/request-display-mode", { mode: displayMode === "fullscreen" ? "inline" : "fullscreen" });
@@ -424,10 +455,17 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
     if (collapsed) return root.replaceChildren(header, status);
     // A list opened from a row leads back to the one it was opened from.
     const back = levels.length > 1 && opened === null
-      ? el("div", { className: "actions" }, el("button", { type: "button", className: "link", onclick: () => { levels.pop(); render(); } },
-          "\\u2039 " + (levels[levels.length - 2].title || levels[levels.length - 2].spec.title)))
+      ? el("button", { type: "button", className: "link", onclick: () => { levels.pop(); render(); } },
+          "\\u2039 " + (levels[levels.length - 2].title || levels[levels.length - 2].spec.title))
       : null;
-    root.replaceChildren(header, status, ...[back, ...(opened === null ? list() : detail())].filter(Boolean));
+    // And a list Galaxy has a page for leads out to it, where the host opens links.
+    const path = view && opened === null && GALAXY_URL && canOpenLinks && here().spec.link?.path(here().kept);
+    const out = path
+      ? el("button", { type: "button", className: "link", onclick: () => openInGalaxy(GALAXY_URL + path) }, here().spec.link.text + " \\u2197")
+      : null;
+    const ways = back || out ? el("div", { className: "actions" }, back, out) : null;
+    const unopened = out && here().unopened ? el("p", { className: "message" }, "The link did not open. Its address: " + here().unopened) : null;
+    root.replaceChildren(header, status, ...[ways, unopened, ...(opened === null ? list() : detail())].filter(Boolean));
   }
 
   function list() {
@@ -501,6 +539,7 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
     protocolVersion: "2026-01-26",
   }).then((result) => {
     canCallTools = Boolean(result?.hostCapabilities?.serverTools);
+    canOpenLinks = Boolean(result?.hostCapabilities?.openLinks);
     applyHost(result?.hostContext);
     render();
     post({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
@@ -519,8 +558,8 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
 }
 
 /** Serve a card's page. A tool shows it by naming its URI in `_meta.ui.resourceUri`. */
-export function registerCard(server: McpServer, name: string, card: CardSpec, galaxy?: string): void {
-  const html = cardPage(card, galaxy);
+export function registerCard(server: McpServer, name: string, card: CardSpec, baseUrl?: string): void {
+  const html = cardPage(card, baseUrl);
   const meta = { ui: { prefersBorder: false } };
   server.registerResource(name, card.uri, { title: card.title, mimeType: MIME_TYPE, _meta: meta }, (uri) => ({
     contents: [{ uri: uri.href, mimeType: MIME_TYPE, text: html, _meta: meta }],
