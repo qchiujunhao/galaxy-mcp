@@ -82,7 +82,7 @@ They are off by default, which keeps the tool list identical to the Python serve
 | Tool | Card |
 | --- | --- |
 | `show_histories` | The user's histories. Returns what `get_histories` returns. |
-| `show_history` | One history's datasets and collections. Returns what `get_history_contents` returns. |
+| `show_history` | One history's datasets and collections. Returns what `get_history_contents` returns, and the history's name. |
 | `show_datasets` | Only the datasets an agent chose, in its order, with an optional caption shown as the assistant's note. |
 
 Reads stay card-free. An agent looks things up with `get_*` and calls a `show_*` tool only when the
@@ -92,8 +92,9 @@ state is `ok`, and passes their ids to `show_datasets`. Galaxy supplies every na
 that is not in the history, or that the user cannot access, is shown as such.
 
 A card shows five rows, and Show more reveals rows it already holds before it fetches the next page.
-Show less hides rows again, and Collapse leaves only the header with the card's scope and count. Rows
-open into their details within the card, and Full screen appears where the host offers it. A card is a
+Show less hides rows again, and Collapse leaves only the header with the card's scope and count. Within
+the card a dataset's row opens into its details and a history's into what the history holds, and Full
+screen appears where the host offers it. A card is a
 self-contained page with no external resources. It reads only through tool calls the host relays,
 so it never holds a Galaxy credential. Hosts without MCP Apps just see the `show_*` tools' results.
 

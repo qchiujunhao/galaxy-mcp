@@ -25,8 +25,9 @@ export interface CardSpec {
   /** Arguments of the opening call to repeat on every page, by their wire names. */
   keep: string[];
   /**
-   * Page-side JavaScript: `(envelope, kept) => ({ items, total, nextOffset, scope, caption })`.
-   * `total` and `nextOffset` are null when unknown or when there is nothing more to fetch.
+   * Page-side JavaScript: `(envelope, kept) => ({ items, total, nextOffset, scope, caption, title })`.
+   * `total` and `nextOffset` are null when unknown or when there is nothing more to fetch. `title`
+   * heads the card in place of its own when the result names what is shown.
    */
   read: string;
   /**
@@ -188,7 +189,7 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
       title, // in place of the spec's own, for a list opened from a row
       kept, // arguments repeated on every page
       opening: null, // the opening call's arguments, for Retry; null for a list opened from a row
-      view: null, // { items, total, nextOffset, scope, caption } once a result arrives
+      view: null, // { items, total, nextOffset, scope, caption, title } once a result arrives
       shown: STEP,
       opened: null, // index of the row whose detail is open
       failure: null,
@@ -405,7 +406,7 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
       el("div", { className: "brand" },
         mark(),
         el("div", { className: "heading" },
-          el("span", { className: "title" }, here().title || here().spec.title),
+          el("span", { className: "title" }, here().title || here().view?.title || here().spec.title),
           GALAXY ? el("span", { className: "origin" }, GALAXY) : null,
         ),
       ),
