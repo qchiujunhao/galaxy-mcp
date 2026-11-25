@@ -39,6 +39,37 @@ export interface CardSpec {
    */
   row: string;
   empty: string;
+  /**
+   * What opening a row shows in place of the list: another card's view of that item, read with
+   * that card's `pageTool`. `args` and `title` are page-side JavaScript, `(item) => the arguments
+   * of that read`, or nothing for a row that cannot be opened, and `(item) => the title to show`.
+   */
+  opens?: { card: CardSpec; args: string; title: string };
+}
+
+/** A card and the cards its rows open into, each once, the card itself first. */
+function reachable(card: CardSpec, found: CardSpec[] = []): CardSpec[] {
+  if (found.includes(card)) return found;
+  found.push(card);
+  if (card.opens) reachable(card.opens.card, found);
+  return found;
+}
+
+/** A card as the page holds it: its settings, and its page-side functions as code. */
+function pageSpec(card: CardSpec, all: CardSpec[]): string {
+  const opens = card.opens
+    ? `{ spec: ${all.indexOf(card.opens.card)}, args: ${card.opens.args}, title: ${card.opens.title} }`
+    : "null";
+  return `{
+    title: ${JSON.stringify(card.title)},
+    pageTool: ${JSON.stringify(card.pageTool ?? null)},
+    openTool: ${JSON.stringify(card.openTool ?? null)},
+    keep: ${JSON.stringify(card.keep)},
+    empty: ${JSON.stringify(card.empty)},
+    read: ${card.read},
+    row: ${card.row},
+    opens: ${opens},
+  }`;
 }
 
 const STEP = 5;
@@ -59,6 +90,7 @@ export function galaxyLabel(baseUrl: string | undefined): string | undefined {
 
 /** The page for one card. `galaxy` names the Galaxy it shows, under its title. */
 export function cardPage(card: CardSpec, galaxy?: string): string {
+  const cards = reachable(card);
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -137,29 +169,36 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
 <script>
   const STEP = ${STEP};
   const FETCH = ${FETCH};
-  const PAGE_TOOL = ${JSON.stringify(card.pageTool ?? null)};
-  const OPEN_TOOL = ${JSON.stringify(card.openTool ?? null)};
-  const KEEP = ${JSON.stringify(card.keep)};
-  const TITLE = ${JSON.stringify(card.title)};
   const GALAXY = ${JSON.stringify(galaxy ?? null)};
-  const EMPTY = ${JSON.stringify(card.empty)};
-  const read = ${card.read};
-  const rowOf = ${card.row};
+  // This card first, then the cards its rows open into.
+  const SPECS = [${cards.map((each) => pageSpec(each, cards)).join(", ")}];
   const root = document.getElementById("card");
   const pending = new Map();
   let nextId = 1;
   let canCallTools = false;
   let displayModes = [];
   let displayMode = "inline";
-  // What the card holds and shows. Showing fewer rows never forgets rows or moves the cursor.
-  const kept = {};
-  let opening = {}; // the opening call's arguments, for Retry
-  let view = null; // { items, total, nextOffset, scope, caption } once a result arrives
-  let shown = STEP;
+  /**
+   * One list the card can be showing: what it holds and how much of it is shown. Showing fewer
+   * rows never forgets rows or moves the cursor.
+   */
+  function level(spec, title, kept) {
+    return {
+      spec,
+      title, // in place of the spec's own, for a list opened from a row
+      kept, // arguments repeated on every page
+      opening: null, // the opening call's arguments, for Retry; null for a list opened from a row
+      view: null, // { items, total, nextOffset, scope, caption } once a result arrives
+      shown: STEP,
+      opened: null, // index of the row whose detail is open
+      failure: null,
+    };
+  }
+  // The card's own list, then each list opened from a row of the one before: the last is on screen.
+  const levels = [level(SPECS[0], null, {})];
+  const here = () => levels[levels.length - 1];
   let collapsed = false;
-  let opened = null; // index of the row whose detail is open
   let loading = false;
-  let failure = null;
 
   function post(message) {
     window.parent.postMessage(message, "*");
@@ -189,10 +228,12 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
       else resolve(message.result);
     } else if (message.method === "ui/notifications/tool-input") {
       const args = message.params?.arguments ?? {};
-      opening = args;
-      for (const key of KEEP) if (args[key] !== undefined) kept[key] = args[key];
+      levels[0].opening = args;
+      for (const key of SPECS[0].keep) if (args[key] !== undefined) levels[0].kept[key] = args[key];
     } else if (message.method === "ui/notifications/tool-result") {
-      show(message.params);
+      // A result from the host is the card's own list, whatever had been opened from it.
+      levels.length = 1;
+      show(levels[0], message.params);
     } else if (message.method === "ui/resource-teardown") {
       post({ jsonrpc: "2.0", id: message.id, result: {} });
     } else if (message.method === "ui/notifications/host-context-changed") {
@@ -276,58 +317,73 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
   }
 
   function counts() {
+    const { view, shown } = here();
     if (!view) return "";
     const held = view.items.length;
     const total = typeof view.total === "number" ? view.total : view.nextOffset === null ? held : held + "+";
     return "Showing " + Math.min(shown, held) + " of " + total;
   }
 
-  function show(result) {
+  function show(list, result) {
     try {
-      view = read(envelope(result), kept);
-      failure = null;
-      shown = Math.min(STEP, view.items.length);
+      list.view = list.spec.read(envelope(result), list.kept);
+      list.failure = null;
+      list.shown = Math.min(STEP, list.view.items.length);
     } catch (error) {
-      view = null;
-      failure = error.message;
+      list.view = null;
+      list.failure = error.message;
     }
-    opened = null;
+    list.opened = null;
     render();
   }
 
-  async function reopen() {
+  /** Read a list from its start: the card's own with the call that opened it, an opened one with its first page. */
+  async function load(list) {
     loading = true;
     render();
     try {
-      show(await request("tools/call", { name: OPEN_TOOL, arguments: opening }));
+      const call = list.opening
+        ? { name: list.spec.openTool, arguments: list.opening }
+        : { name: list.spec.pageTool, arguments: { ...list.kept, limit: FETCH, offset: 0 } };
+      show(list, await request("tools/call", call));
     } catch (error) {
-      failure = error.message;
+      list.failure = error.message;
     } finally {
       loading = false;
       render();
     }
   }
 
+  /** Show what a row opens into, in place of the list it is in. */
+  function open(item) {
+    const { spec, args, title } = here().spec.opens;
+    const list = level(SPECS[spec], title(item), args(item));
+    levels.push(list);
+    return load(list);
+  }
+
   async function showMore() {
-    if (shown < view.items.length) {
-      shown = Math.min(view.items.length, shown + STEP);
+    const list = here();
+    const { view, spec, kept } = list;
+    if (list.shown < view.items.length) {
+      list.shown = Math.min(view.items.length, list.shown + STEP);
       return render();
     }
-    if (!PAGE_TOOL || view.nextOffset === null || !canCallTools) return;
+    if (!spec.pageTool || view.nextOffset === null || !canCallTools) return;
     loading = true;
-    failure = null;
+    list.failure = null;
     render();
     try {
-      const page = read(envelope(await request("tools/call", {
-        name: PAGE_TOOL,
+      const page = spec.read(envelope(await request("tools/call", {
+        name: spec.pageTool,
         arguments: { ...kept, limit: FETCH, offset: view.nextOffset },
       })), kept);
       view.items.push(...page.items);
       view.nextOffset = page.nextOffset;
       if (typeof page.total === "number") view.total = page.total;
-      shown = Math.min(view.items.length, shown + STEP);
+      list.shown = Math.min(view.items.length, list.shown + STEP);
     } catch (error) {
-      failure = error.message;
+      list.failure = error.message;
     } finally {
       loading = false;
       render();
@@ -349,7 +405,7 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
       el("div", { className: "brand" },
         mark(),
         el("div", { className: "heading" },
-          el("span", { className: "title" }, TITLE),
+          el("span", { className: "title" }, here().title || here().spec.title),
           GALAXY ? el("span", { className: "origin" }, GALAXY) : null,
         ),
       ),
@@ -361,23 +417,31 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
       ),
     );
     // What is shown, and how much of it: kept when the card is collapsed.
+    const { view, failure, opened } = here();
     const status = el("p", { className: "status" },
       view ? [view.scope, counts()].filter(Boolean).join(" \\u00b7 ") : failure ? "Could not load" : "Waiting for Galaxy\\u2026");
     if (collapsed) return root.replaceChildren(header, status);
-    root.replaceChildren(header, status, ...(opened === null ? list() : detail()).filter(Boolean));
+    // A list opened from a row leads back to the one it was opened from.
+    const back = levels.length > 1 && opened === null
+      ? el("div", { className: "actions" }, el("button", { type: "button", className: "link", onclick: () => { levels.pop(); render(); } },
+          "\\u2039 " + (levels[levels.length - 2].title || levels[levels.length - 2].spec.title)))
+      : null;
+    root.replaceChildren(header, status, ...[back, ...(opened === null ? list() : detail())].filter(Boolean));
   }
 
   function list() {
+    const current = here();
+    const { view, spec, failure } = current;
     if (!view) {
       if (!failure) return [];
-      const retry = OPEN_TOOL && canCallTools;
+      const retry = (current.opening ? spec.openTool : spec.pageTool) && canCallTools;
       return [
         el("p", { className: "error" }, failure),
-        retry ? el("div", { className: "actions" }, el("button", { type: "button", className: "link", disabled: loading, onclick: reopen }, loading ? "Loading\\u2026" : "Retry")) : null,
+        retry ? el("div", { className: "actions" }, el("button", { type: "button", className: "link", disabled: loading, onclick: () => load(current) }, loading ? "Loading\\u2026" : "Retry")) : null,
       ];
     }
-    const rows = view.items.slice(0, shown).map((item, index) => {
-      const row = rowOf(item);
+    const rows = view.items.slice(0, current.shown).map((item, index) => {
+      const row = spec.row(item);
       const meta = row.meta.filter(Boolean).join(" \\u00b7 ");
       const content = [
         row.kind ? el("span", { className: "kind", aria: { hidden: "true" } }, row.kind) : null,
@@ -387,18 +451,21 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
           ...(row.side || []).filter(Boolean).map((line) => el("span", {}, line)),
         ),
       ];
-      return el("li", {}, row.detail
-        ? el("button", { type: "button", className: "row", onclick: () => { opened = index; render(); } }, ...content)
+      // A row opens into its details, or into the list its card names, where the host relays calls.
+      const opensInto = spec.opens && canCallTools && spec.opens.args(item);
+      const onclick = row.detail ? () => { current.opened = index; render(); } : opensInto ? () => open(item) : null;
+      return el("li", {}, onclick
+        ? el("button", { type: "button", className: "row", disabled: loading, onclick }, ...content)
         : el("div", { className: "row" }, ...content));
     });
-    const more = shown < view.items.length || (PAGE_TOOL && view.nextOffset !== null && canCallTools);
+    const more = current.shown < view.items.length || (spec.pageTool && view.nextOffset !== null && canCallTools);
     const actions = [
-      shown > STEP ? el("button", { type: "button", className: "link", onclick: () => { shown = Math.max(STEP, shown - STEP); render(); } }, "Show less") : null,
+      current.shown > STEP ? el("button", { type: "button", className: "link", onclick: () => { current.shown = Math.max(STEP, current.shown - STEP); render(); } }, "Show less") : null,
       more || failure ? el("button", { type: "button", className: "link", disabled: loading, onclick: showMore }, loading ? "Loading\\u2026" : failure ? "Retry" : "Show more") : null,
     ].filter(Boolean);
     return [
       view.caption ? el("p", { className: "note" }, el("b", {}, "Assistant note"), view.caption) : null,
-      rows.length ? el("ul", {}, ...rows) : el("p", { className: "message" }, EMPTY),
+      rows.length ? el("ul", {}, ...rows) : el("p", { className: "message" }, spec.empty),
       failure ? el("p", { className: "error" }, failure) : null,
       actions.length ? el("div", { className: "actions paging" }, ...actions) : null,
     ];
@@ -410,9 +477,10 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
   }
 
   function detail() {
-    const row = rowOf(view.items[opened]);
+    const current = here();
+    const row = current.spec.row(current.view.items[current.opened]);
     return [
-      el("div", { className: "actions" }, el("button", { type: "button", className: "link", onclick: () => { opened = null; render(); } }, "Back")),
+      el("div", { className: "actions" }, el("button", { type: "button", className: "link", onclick: () => { current.opened = null; render(); } }, "Back")),
       el("b", { className: "opened" }, numbered(row), row.name),
       el("dl", {}, ...row.detail.filter(([, value]) => value !== "" && value !== undefined && value !== null).flatMap(([label, value]) => [el("dt", {}, label), el("dd", {}, String(value))])),
     ];
@@ -427,7 +495,7 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
 
   render();
   request("ui/initialize", {
-    appInfo: { name: TITLE, version: "1" },
+    appInfo: { name: SPECS[0].title, version: "1" },
     appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
     protocolVersion: "2026-01-26",
   }).then((result) => {
@@ -440,7 +508,7 @@ export function cardPage(card: CardSpec, galaxy?: string): string {
       post({ jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { height: Math.ceil(document.documentElement.getBoundingClientRect().height) } });
     }).observe(document.documentElement);
   }, (error) => {
-    failure = error.message;
+    levels[0].failure = error.message;
     render();
   });
 </script>

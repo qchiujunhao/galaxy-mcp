@@ -156,6 +156,115 @@ describe("the card page", () => {
     expect(plain.root.all((n) => n.className === "kind")).toEqual([]);
   });
 
+  describe("with rows that open into another card's list", () => {
+    /** The parts of a thing: what a folder's row opens into. */
+    const parts: CardSpec = {
+      uri: "ui://test/parts.html",
+      title: "Parts",
+      pageTool: "get_parts",
+      keep: [],
+      read: `(page, kept) => ({
+        items: page.data || [],
+        total: typeof page.pagination?.total_items === "number" ? page.pagination.total_items : null,
+        nextOffset: page.pagination?.has_next ? page.pagination.next_offset : null,
+        scope: "Parts of " + kept.thing,
+      })`,
+      row: `(item) => ({ name: item.name, meta: [] })`,
+      empty: "No parts.",
+    };
+    const opening: CardSpec = {
+      ...spec,
+      opens: { card: parts, args: `(item) => item.kind === "folder" ? { thing: item.name } : null`, title: `(item) => item.name` },
+    };
+    const part = (n: number) => ({ name: `part ${n}` });
+    const opened = async () => {
+      const card = runPage(cardPage(opening));
+      await card.initialize();
+      await card.open({ filter: "big" }, things(1, 20), { total_items: 20, has_next: false, next_offset: null });
+      await card.click("Show more");
+      return card;
+    };
+
+    it("reads the list a row opens into from its start, and shows it in place under the row's name", async () => {
+      const card = await opened();
+      const opens = card.row("thing 2")!.listeners.click!();
+      const call = card.sent.at(-1)!;
+      // The opened card's own read, with what the row says and none of this card's arguments.
+      expect(call).toMatchObject({ method: "tools/call", params: { name: "get_parts", arguments: { thing: "thing 2", limit: 20, offset: 0 } } });
+      expect(call.params.arguments).not.toHaveProperty("filter");
+      await card.deliver({ id: call.id, result: result([part(1), part(2), part(3)], { total_items: 3, has_next: false, next_offset: null }) });
+      await opens;
+      expect(card.title()).toBe("thing 2");
+      expect(card.rows()).toEqual(["part 1", "part 2", "part 3"]);
+      expect(card.scope()).toBe("Parts of thing 2 · Showing 3 of 3");
+    });
+
+    it("leads back to the list it came from, as it was left", async () => {
+      const card = await opened();
+      const opens = card.row("thing 2")!.listeners.click!();
+      await card.deliver({ id: card.sent.at(-1)!.id, result: result([part(1)], null) });
+      await opens;
+      await card.click("\u2039 Things");
+      expect(card.title()).toBe("Things");
+      expect(card.rows()).toHaveLength(10);
+      expect(card.scope()).toBe("Filtered by big · Showing 10 of 20");
+    });
+
+    it("pages the opened list with its own read and arguments", async () => {
+      const card = await opened();
+      const opens = card.row("thing 4")!.listeners.click!();
+      await card.deliver({ id: card.sent.at(-1)!.id, result: result([1, 2, 3, 4, 5].map(part), { total_items: 7, has_next: true, next_offset: 5 }) });
+      await opens;
+      const more = card.click("Show more");
+      const call = card.sent.at(-1)!;
+      expect(call.params).toEqual({ name: "get_parts", arguments: { thing: "thing 4", limit: 20, offset: 5 } });
+      await card.deliver({ id: call.id, result: result([6, 7].map(part), { total_items: 7, has_next: false, next_offset: null }) });
+      await more;
+      expect(card.rows()).toHaveLength(7);
+    });
+
+    it("says when the opened list could not be read, retries it, and still leads back", async () => {
+      const card = await opened();
+      const opens = card.row("thing 2")!.listeners.click!();
+      await card.deliver({ id: card.sent.at(-1)!.id, error: { message: "Galaxy is down" } });
+      await opens;
+      expect(card.scope()).toBe("Could not load");
+      expect(card.root.text).toContain("Galaxy is down");
+      const retrying = card.click("Retry");
+      const call = card.sent.at(-1)!;
+      expect(call.params).toEqual({ name: "get_parts", arguments: { thing: "thing 2", limit: 20, offset: 0 } });
+      await card.deliver({ id: call.id, result: result([part(1)], null) });
+      await retrying;
+      expect(card.rows()).toEqual(["part 1"]);
+      await card.click("\u2039 Things");
+      expect(card.rows()).toHaveLength(10);
+    });
+
+    it("opens a row into its details where it has them, and nothing where the host relays no calls", async () => {
+      const card = await opened();
+      // The odd things are files, with details; the even ones are folders, which open into parts.
+      await card.row("thing 1")!.listeners.click!();
+      expect(card.root.text).toContain("Kind");
+      expect(card.sent.at(-1)!.method).not.toBe("tools/call");
+
+      const unable = runPage(cardPage(opening));
+      await unable.deliver({ id: unable.sent[0]!.id, result: { hostCapabilities: {} } });
+      await unable.open({}, things(1, 4), null);
+      expect(unable.row("thing 2")).toBeUndefined();
+      expect(unable.row("thing 1")).toBeDefined();
+    });
+
+    it("returns to its own list when the host hands it a new result", async () => {
+      const card = await opened();
+      const opens = card.row("thing 2")!.listeners.click!();
+      await card.deliver({ id: card.sent.at(-1)!.id, result: result([part(1)], null) });
+      await opens;
+      await card.deliver({ method: "ui/notifications/tool-result", params: result(things(1, 3), null) });
+      expect(card.title()).toBe("Things");
+      expect(card.rows()).toEqual(["thing 1", "thing 2", "thing 3"]);
+    });
+  });
+
   it("keeps its rows when a page fails, and retries", async () => {
     const card = runCard();
     await card.initialize();

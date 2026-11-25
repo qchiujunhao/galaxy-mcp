@@ -93,6 +93,10 @@ export function runCard(html: string) {
     // What the card says it is showing and how much of it: the line under its header.
     scope: () => root.all((n) => n.className === "status")[0]?.text ?? "",
     origin: () => root.all((n) => n.className === "origin")[0]?.text,
+    title: () => root.all((n) => n.className === "title")[0]!.text,
+    /** The row with this name, where it is one that opens. */
+    row: (name: string) =>
+      root.all((n) => n.tag === "button" && n.className === "row").find((button) => button.all((n) => n.className === "name")[0]!.children.includes(name)),
   };
   return card;
 }
