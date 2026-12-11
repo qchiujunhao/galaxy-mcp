@@ -2911,7 +2911,9 @@ def create_history(history_name: str, purpose: str | None = None) -> GalaxyResul
         # Galaxy takes no annotation with the creation itself before 26.1, so it is
         # written straight after; a failure never undoes or fails the creation.
         try:
-            gi.histories.update_history(str(history["id"]), annotation=note)
+            updated = gi.histories.update_history(str(history["id"]), annotation=note)
+            if isinstance(updated, dict):
+                history = {**history, **updated}
             purpose_msg = ". Purpose saved as its annotation."
         except Exception:
             purpose_msg = ". The purpose could not be saved as its annotation."

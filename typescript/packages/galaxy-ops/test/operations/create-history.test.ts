@@ -28,11 +28,12 @@ describe("create_history", () => {
       POST,
       PUT: (path, init) => {
         puts.push([path, init?.body]);
-        return { data: { id: "h9" }, response: { status: 200 } };
+        return { data: { id: "h9", annotation: "AI assistant: Heat stress" }, response: { status: 200 } };
       },
     });
     const saved = await runWithEnvelope(createHistoryOp as any, { historyName: "A", purpose: " Heat stress " }, ctxWith(ok));
     expect(puts).toEqual([["/api/histories/h9", { annotation: "AI assistant: Heat stress" }]]);
+    expect((saved.data as any).annotation).toBe("AI assistant: Heat stress");
     expect(saved.message).toBe("Created history 'A'. Purpose saved as its annotation.");
 
     const refused = mockClient({ POST, PUT: () => ({ error: "no", response: { status: 500 } }) });

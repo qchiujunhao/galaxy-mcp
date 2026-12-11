@@ -39,18 +39,22 @@ async function run(i: In, ctx: GalaxyContext): Promise<CreatedHistory> {
     headers: { "content-type": "application/x-www-form-urlencoded" },
   });
   if (error || !data) throw httpError(response, error);
+  let history = data as CreatedHistory;
   if (note !== null) {
     // Galaxy takes no annotation with the creation itself before 26.1, so it is written
     // straight after; a failure never undoes or fails the creation.
     let saved = true;
     try {
-      await legacyPut(ctx, `/api/histories/${encodeURIComponent(String(data.id))}`, { body: { annotation: note } });
+      const updated = await legacyPut<unknown>(ctx, `/api/histories/${encodeURIComponent(String(data.id))}`, {
+        body: { annotation: note },
+      });
+      if (updated !== null && typeof updated === "object") history = { ...history, ...updated };
     } catch {
       saved = false;
     }
     recordFact(ctx, purposeSaved, saved);
   }
-  return data as CreatedHistory;
+  return history;
 }
 
 export const createHistoryOp: Operation<typeof input, CreatedHistory> = {

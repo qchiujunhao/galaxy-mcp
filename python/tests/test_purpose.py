@@ -76,12 +76,22 @@ class TestRunToolPurpose:
 
 class TestCreateHistoryPurpose:
     def test_writes_the_annotation_after_creating(self, mock_galaxy_instance):
-        mock_galaxy_instance.histories.create_history.return_value = {"id": "h9", "name": "A"}
+        mock_galaxy_instance.histories.create_history.return_value = {
+            "id": "h9",
+            "name": "A",
+            "annotation": None,
+        }
+        mock_galaxy_instance.histories.update_history.return_value = {
+            "id": "h9",
+            "name": "A",
+            "annotation": "AI assistant: RNA-seq of sample A",
+        }
         with _connected(mock_galaxy_instance):
             result = create_history_fn("A", purpose="RNA-seq of sample A")
         mock_galaxy_instance.histories.update_history.assert_called_once_with(
             "h9", annotation="AI assistant: RNA-seq of sample A"
         )
+        assert result.data["annotation"] == "AI assistant: RNA-seq of sample A"
         assert result.message == "Created history 'A'. Purpose saved as its annotation."
 
     def test_a_failed_annotation_keeps_the_history(self, mock_galaxy_instance):
