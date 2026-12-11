@@ -337,6 +337,17 @@ describe("the run status card", () => {
     expect(card.calls()).toHaveLength(1);
   });
 
+  it("keeps checking a run that is failing while other jobs still run", async () => {
+    const { card, clock } = await open({ job_ids: ["0a0a0a0a0a0a0a0a", "0b0b0b0b0b0b0b0b"] }, "tool_run_by_jobs");
+    const failing = JSON.parse(runAnswer("tool_run_by_jobs").content[0]!.text);
+    failing.data.state = "failing";
+    await clock.advance(15_000);
+    await card.deliver({ id: card.sent.at(-1)!.id, result: { content: [{ type: "text", text: JSON.stringify(failing) }] } });
+    expect(card.scope()).toMatch(/^Failing/);
+    await clock.advance(15_000);
+    expect(card.calls()).toHaveLength(2);
+  });
+
   it("gives a failed run's reason and does not check it again", async () => {
     const { card, clock } = await open({ invocation_id: "1c1c1c1c1c1c1c1c" }, "workflow_failed");
     expect(card.title()).toBe("RNA-seq QC");

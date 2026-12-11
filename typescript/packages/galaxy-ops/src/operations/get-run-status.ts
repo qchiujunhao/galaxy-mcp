@@ -3,13 +3,22 @@
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
 import { GalaxyConnectionError, GalaxyError, GalaxyNotFoundError, GalaxyValidationError } from "../errors";
-import { invocationOutcome } from "../invocation-outcome";
-import { JOB_FAILED_STATES, JOB_SETTLED_STATES } from "../terminal-states";
+import { invocationOutcome, jobTally } from "../invocation-outcome";
+import { JOB_FAILED_STATES } from "../terminal-states";
 import { isEncodedId, isThisRecord } from "./encoded-id";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, Operation } from "./types";
 
-export type RunState = "accepted" | "queued" | "running" | "completed" | "failed" | "cancelled" | "empty" | "unknown";
+export type RunState =
+  | "accepted"
+  | "queued"
+  | "running"
+  | "failing"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "empty"
+  | "unknown";
 
 export interface RunJobCounts {
   completed: number;
@@ -44,10 +53,13 @@ export const RUN_STATE_SENTENCES: Record<RunState, string> = {
   accepted: "Galaxy accepted the run and is preparing its jobs.",
   queued: "Waiting for jobs to start or for remaining steps to be scheduled.",
   running: "The run is in progress. Check it again later for its latest state.",
+  failing:
+    "A job failed while others are still running. Inspect the failed jobs with get_job_details " +
+    "and get_job_logs, and check the run again for the rest.",
   completed: "Every job completed successfully. Read the outputs to review the results.",
   failed:
-    "Galaxy reported a failed job or step. Other jobs may still be running; inspect the " +
-    "failed jobs with get_job_details and get_job_logs before considering a new run.",
+    "Galaxy reported a failed job or step. Inspect the failed jobs with get_job_details and " +
+    "get_job_logs before considering a new run.",
   cancelled: "The run was cancelled, or its jobs were stopped.",
   empty: "No jobs ran. This is not evidence of a successful analysis.",
   unknown:
@@ -145,19 +157,14 @@ function countJobs(states: Json): RunJobCounts {
 
 /**
  * One word for a set of jobs. `populated` is whether every job the run will have exists.
- *
- * Settled and failed mean what they mean to get_invocations (JOB_SETTLED_STATES and
- * JOB_FAILED_STATES): any other state, paused aside, is still moving.
+ * Failed, paused and still moving are counted as get_invocations counts them (jobTally).
  */
 function jobsState(states: Json, counts: RunJobCounts, populated: boolean): RunState {
-  const n = (state: string) => (typeof states[state] === "number" ? (states[state] as number) : 0);
-  if (counts.failed) return "failed";
-  const active = Object.keys(states)
-    .filter((state) => state !== "paused" && !(JOB_SETTLED_STATES as readonly string[]).includes(state))
-    .reduce((sum, state) => sum + n(state), 0);
+  const { failed, paused, active } = jobTally(states as Record<string, number>);
+  if (failed) return active ? "failing" : "failed";
   if (active) return active === counts.queued ? "queued" : "running";
-  if (n("stopped")) return "cancelled";
-  if (n("paused")) return "unknown";
+  if (typeof states.stopped === "number" && states.stopped) return "cancelled";
+  if (paused) return "unknown";
   if (!populated) return counts.total ? "queued" : "accepted";
   return counts.completed ? "completed" : "empty";
 }
@@ -217,7 +224,7 @@ async function readJobs(ctx: GalaxyContext, run: RunStatus, jobIds: string[]): P
   const groups: [unknown, "hda" | "hdca"][] = [];
   for (const job of jobs) groups.push([job.outputs, "hda"], [job.output_collections, "hdca"]);
   run.outputs = runOutputs(...groups);
-  if (run.state === "failed" && reason) run.reason = reason;
+  if ((run.state === "failed" || run.state === "failing") && reason) run.reason = reason;
   const first = jobs[0] ?? {};
   run.history_id = text(first.history_id);
   const toolId = text(first.tool_id);
@@ -273,10 +280,12 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
   // 'scheduled' and a populated_state of 'ok' say every step was expanded into jobs, not that
   // those jobs succeeded.
   const populated = (state === "scheduled" || state === "completed") && summary.populated_state === "ok";
-  // A failure is the one get_invocations reports for the same invocation; anything else is read
-  // off the jobs, since that outcome can pass on Galaxy's own "completed".
+  // A failure is the one get_invocations reports for the same invocation, failing while other
+  // jobs still move; anything else is read off the jobs, since that outcome can pass on
+  // Galaxy's own "completed".
   const outcome = invocationOutcome(state, states as Record<string, number>);
-  if (summary.populated_state === "failed" || outcome === "failed" || outcome === "failing") run.state = "failed";
+  if (outcome === "failing") run.state = "failing";
+  else if (summary.populated_state === "failed" || outcome === "failed") run.state = "failed";
   else run.state = jobsState(states as Json, run.job_counts, populated);
   if (state === "cancelling") {
     run.state = "running";
@@ -362,8 +371,8 @@ export const getRunStatusOp: Operation<typeof input, RunStatus> = {
     "Pass the run as run_tool or invoke_workflow answered with it: jobIds for a tool run (the " +
     "ids in run_tool's data.jobs), or invocationId for a workflow run (its id from " +
     "invoke_workflow). Give one of the two. The answer adds the run's jobs up to one state: " +
-    "accepted, queued, running, completed, failed, cancelled, empty (no jobs ran, which is not " +
-    "a success) or unknown. It counts the jobs by state and lists the datasets (hda) and " +
+    "accepted, queued, running, failing (a job failed while others still run), completed, " +
+    "failed, cancelled, empty (no jobs ran, which is not a success) or unknown. It counts the jobs by state and lists the datasets (hda) and " +
     "collections (hdca) the run writes, by output name: what to wait for with " +
     "wait_for_datasets and read next. A failed run carries Galaxy's reason when its records " +
     "give one; get_job_logs has the logs.",

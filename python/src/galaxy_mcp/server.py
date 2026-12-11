@@ -4391,6 +4391,17 @@ _JOB_FAILED_STATES = frozenset({"error", "failed", "deleted"})
 _SCHEDULING_DONE = frozenset({"scheduled", "cancelled", "failed", "completed"})
 
 
+def _job_tally(job_states: dict[str, int]) -> tuple[int, int, int]:
+    """How many jobs failed, are paused, and are still moving (any state that is not
+    settled, paused aside). get_run_status adds a tool run's jobs up with the same tally."""
+    failed = sum(n for s, n in job_states.items() if n and s in _JOB_FAILED_STATES)
+    paused = job_states.get("paused", 0)
+    active = sum(
+        n for s, n in job_states.items() if n and s != "paused" and s not in _JOB_SETTLED_STATES
+    )
+    return failed, paused, active
+
+
 def _invocation_outcome(state: str | None, job_states: dict[str, int]) -> str | None:
     """What an invocation amounts to once its jobs are counted.
 
@@ -4403,11 +4414,7 @@ def _invocation_outcome(state: str | None, job_states: dict[str, int]) -> str | 
     of a failed one, so a failure with paused jobs behind it is `failed`; paused jobs
     without a failure leave Galaxy's own state.
     """
-    failed = sum(n for s, n in job_states.items() if n and s in _JOB_FAILED_STATES)
-    paused = job_states.get("paused", 0)
-    active = sum(
-        n for s, n in job_states.items() if n and s != "paused" and s not in _JOB_SETTLED_STATES
-    )
+    failed, paused, active = _job_tally(job_states)
     if (state or "") not in _SCHEDULING_DONE or active:
         return "failing" if failed else state
     if state == "cancelled":
@@ -4448,10 +4455,14 @@ _RUN_STATE_SENTENCES = {
     "accepted": "Galaxy accepted the run and is preparing its jobs.",
     "queued": "Waiting for jobs to start or for remaining steps to be scheduled.",
     "running": "The run is in progress. Check it again later for its latest state.",
+    "failing": (
+        "A job failed while others are still running. Inspect the failed jobs with "
+        "get_job_details and get_job_logs, and check the run again for the rest."
+    ),
     "completed": "Every job completed successfully. Read the outputs to review the results.",
     "failed": (
-        "Galaxy reported a failed job or step. Other jobs may still be running; inspect the "
-        "failed jobs with get_job_details and get_job_logs before considering a new run."
+        "Galaxy reported a failed job or step. Inspect the failed jobs with get_job_details and "
+        "get_job_logs before considering a new run."
     ),
     "cancelled": "The run was cancelled, or its jobs were stopped.",
     "empty": "No jobs ran. This is not evidence of a successful analysis.",
@@ -4559,18 +4570,16 @@ def _count_jobs(states: dict[str, Any]) -> dict[str, int]:
 
 def _jobs_state(states: dict[str, int], counts: dict[str, int], populated: bool) -> str:
     """One word for a set of jobs. `populated` is whether every job the run will have exists.
-
-    Settled and failed mean what they mean to get_invocations (_JOB_SETTLED_STATES and
-    _JOB_FAILED_STATES): any other state, paused aside, is still moving.
+    Failed, paused and still moving are counted as get_invocations counts them (_job_tally).
     """
-    if counts["failed"]:
-        return "failed"
-    active = sum(n for s, n in states.items() if s != "paused" and s not in _JOB_SETTLED_STATES)
+    failed, paused, active = _job_tally(states)
+    if failed:
+        return "failing" if active else "failed"
     if active:
         return "queued" if active == counts["queued"] else "running"
     if states.get("stopped", 0):
         return "cancelled"
-    if states.get("paused", 0):
+    if paused:
         return "unknown"
     if not populated:
         return "queued" if counts["total"] else "accepted"
@@ -4628,7 +4637,7 @@ def _read_jobs(run: dict[str, Any], job_ids: list[str]) -> None:
     for job in jobs:
         groups += [(job.get("outputs"), "hda"), (job.get("output_collections"), "hdca")]
     run["outputs"] = _run_outputs(*groups)
-    if run["state"] == "failed" and reason:
+    if run["state"] in ("failed", "failing") and reason:
         run["reason"] = reason
     first = jobs[0] if jobs else {}
     run["history_id"] = _text(first.get("history_id"))
@@ -4681,10 +4690,13 @@ def _read_invocation(run: dict[str, Any], invocation_id: str) -> None:
     populated = (
         invocation["state"] in ("scheduled", "completed") and summary.get("populated_state") == "ok"
     )
-    # A failure is the one get_invocations reports for the same invocation; anything else is
-    # read off the jobs, since that outcome can pass on Galaxy's own "completed".
+    # A failure is the one get_invocations reports for the same invocation, failing while
+    # other jobs still move; anything else is read off the jobs, since that outcome can pass
+    # on Galaxy's own "completed".
     outcome = _invocation_outcome(invocation["state"], states)
-    if summary.get("populated_state") == "failed" or outcome in ("failed", "failing"):
+    if outcome == "failing":
+        run["state"] = "failing"
+    elif summary.get("populated_state") == "failed" or outcome == "failed":
         run["state"] = "failed"
     else:
         run["state"] = _jobs_state(states, run["job_counts"], populated)
@@ -4722,8 +4734,9 @@ def get_run_status(
     (the ids in run_tool's data.jobs), or invocation_id for a workflow run (its id from
     invoke_workflow). Give one of the two.
 
-    The answer adds the run's jobs up to one state: accepted, queued, running, completed,
-    failed, cancelled, empty (no jobs ran, which is not a success) or unknown. It counts
+    The answer adds the run's jobs up to one state: accepted, queued, running, failing (a
+    job failed while others still run), completed, failed, cancelled, empty (no jobs ran,
+    which is not a success) or unknown. It counts
     the jobs by state and lists the datasets (hda) and collections (hdca) the run writes,
     by output name: what to wait for with wait_for_datasets and read next. A failed run
     carries Galaxy's reason when its records give one; get_job_logs has the logs.

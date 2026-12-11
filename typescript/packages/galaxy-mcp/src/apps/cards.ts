@@ -113,9 +113,9 @@ export const datasetsCard: CardSpec = {
   empty: "No datasets were selected.",
 };
 
-// get_run_status's states, as the card words them; the first three are still under way.
+// get_run_status's states, as the card words them; the first four are still under way.
 const RUN_STATES = `{
-  accepted: "Accepted", queued: "Queued", running: "Running", completed: "Completed",
+  accepted: "Accepted", queued: "Queued", running: "Running", failing: "Failing", completed: "Completed",
   failed: "Failed", cancelled: "Cancelled", empty: "No jobs ran", unknown: "State unclear",
 }`;
 
@@ -141,7 +141,7 @@ export const runStatusCard: CardSpec = {
         jobs && jobs.failed ? jobs.failed + " failed" : "",
       ].filter(Boolean).join(" \\u00b7 "),
       notice: [answer.message, run.reason ? "Reason: " + run.reason : ""].filter(Boolean).join(" "),
-      pending: ["accepted", "queued", "running"].includes(run.state),
+      pending: ["accepted", "queued", "running", "failing"].includes(run.state),
     };
   }`,
   row: `(output) => ({

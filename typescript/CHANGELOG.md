@@ -9,7 +9,7 @@ entry covers all three; where something only affects one surface, it says which.
 ### `get_run_status`: how a run is going, in one read
 
 A new read operation on both servers. It takes the handle `run_tool` or `invoke_workflow`
-answered with -- `jobIds` for a tool run, or `invocationId` for a workflow run -- and adds the run's jobs up to one state: accepted, queued, running, completed, failed,
+answered with -- `jobIds` for a tool run, or `invocationId` for a workflow run -- and adds the run's jobs up to one state: accepted, queued, running, failing (a job failed while others still run), completed, failed,
 cancelled, empty or unknown. The answer counts the jobs by state, lists up to 50 outputs by name,
 and carries Galaxy's reason for a failure. An invocation counts as completed only once every step
 is scheduled and every job has finished, and a run with no jobs is `empty`, never `completed`. An
@@ -30,7 +30,7 @@ says to call again. Held to the same golden envelopes as the Python server.
 
 With the cards on, `show_run_status` returns what `get_run_status` returns beside a card of the
 run: its name, state, job counts, outputs and any reason it failed. While the run is accepted,
-queued or running, the card calls `get_run_status` again every 15 seconds with the arguments it was
+queued, running or failing, the card calls `get_run_status` again every 15 seconds with the arguments it was
 opened with, only while it is on screen, and stops once the run settles or a check fails; a failed
 check keeps the last state on show and offers Retry. `get_run_status` joins the reads a card's frame
 may call. `CardSpec` gains `refreshSeconds`, and a card's `read` may return `notice` and `pending`.

@@ -129,7 +129,7 @@ so it never holds a Galaxy credential, and the server declares that it may call 
 pages through or checks again; hosts that honour `_meta.ui.visibility` enforce this. Hosts
 without MCP Apps just see the `show_*` tools' results.
 
-The run card follows a run that is still accepted, queued or running: it calls `get_run_status`
+The run card follows a run that is still accepted, queued, running or failing: it calls `get_run_status`
 again every 15 seconds with the arguments it was opened with, only while it is on screen, and
 stops once the run settles. A check that fails keeps the last state on show and offers Retry. The
 card never submits anything.

@@ -103,6 +103,7 @@ class TestToolRunByJobs:
             (["queued", "ok"], "queued"),
             (["finishing", "ok"], "running"),
             (["deleted", "ok"], "failed"),
+            (["error", "running"], "failing"),
             (["stopped", "ok"], "cancelled"),
             (["skipped"], "empty"),
             (["paused"], "unknown"),
@@ -174,7 +175,7 @@ class TestWorkflowRun:
         [
             # Galaxy 26.x says completed for a run whose jobs failed; get_invocations says failed.
             ("completed", "ok", {"ok": 2, "error": 1}, "failed"),
-            ("scheduled", "ok", {"running": 1, "error": 1}, "failed"),
+            ("scheduled", "ok", {"running": 1, "error": 1}, "failing"),
             ("scheduled", "ok", {"finishing": 1, "ok": 1}, "running"),
             ("scheduled", "ok", {"paused": 1, "ok": 1}, "unknown"),
             ("scheduled", "new", {"ok": 2}, "queued"),
