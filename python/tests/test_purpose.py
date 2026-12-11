@@ -28,7 +28,7 @@ class TestRunToolPurpose:
         }
         mock_galaxy_instance.histories.update_dataset_collection.side_effect = [
             {"annotation": NOTE},
-            {"annotation": None},  # Galaxy before 26.1 accepts it and drops it
+            {},  # Galaxy before 27.0 drops the annotation and reports nothing changed
         ]
         with _connected(mock_galaxy_instance):
             result = run_tool_fn(

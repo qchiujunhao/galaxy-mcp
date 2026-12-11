@@ -52,7 +52,7 @@ const contentsPath = (historyId: string, ...rest: string[]) =>
  * Annotate the outputs a run reply lists with its purpose; how many took the note.
  *
  * Datasets first, at most MAX_PURPOSE_DATASETS, then the output collections. A collection
- * counts only when Galaxy reports the annotation back: Galaxy older than 26.1 accepts the
+ * counts only when Galaxy reports the annotation back: Galaxy older than 27.0 accepts the
  * update and drops it. The datasets of a collection Galaxy fills only when the job ends are
  * not in the reply, and are not annotated. A note that fails is never a reason to fail the
  * run, which has already been submitted.

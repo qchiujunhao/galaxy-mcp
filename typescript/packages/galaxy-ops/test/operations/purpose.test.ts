@@ -46,7 +46,7 @@ describe("saveRunPurpose", () => {
       PUT: (path, init) => {
         puts.push(path);
         expect(init?.body).toEqual({ annotation: NOTE });
-        if (path.endsWith("/c2")) return { data: { annotation: null }, response: { status: 200 } };
+        if (path.endsWith("/c2")) return { data: {}, response: { status: 200 } };
         return { data: { annotation: NOTE }, response: { status: 200 } };
       },
     });

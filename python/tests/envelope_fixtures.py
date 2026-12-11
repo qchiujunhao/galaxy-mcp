@@ -3906,7 +3906,7 @@ def run_tool_cases(add: AddCase) -> None:
         "run_tool",
         "with_purpose",
         "a purpose saved on the output dataset; the collection's note is dropped, as Galaxy "
-        "before 26.1 drops it, so only the dataset counts",
+        "before 27.0 drops it, so only the dataset counts",
         {
             "history_id": "h0000",
             "tool_id": "fastqc",
@@ -3930,7 +3930,7 @@ def run_tool_cases(add: AddCase) -> None:
             ),
             route(
                 "/api/histories/h0000/contents/dataset_collections/c0000021",
-                {"id": "c0000021", "annotation": None},
+                {},
                 method="PUT",
                 json_body={"annotation": run_note},
             ),
