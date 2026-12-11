@@ -2482,8 +2482,9 @@ def _save_run_purpose(gi: GalaxyInstance, history_id: str, result: Any, note: st
     saved = 0
     for dataset_id in _item_ids(reply.get("outputs"))[:MAX_PURPOSE_DATASETS]:
         with contextlib.suppress(Exception):
-            gi.histories.update_dataset(history_id, dataset_id, annotation=note)
-            saved += 1
+            # Galaxy answers {} and changes nothing for a dataset that is not in this history.
+            if gi.histories.update_dataset(history_id, dataset_id, annotation=note):
+                saved += 1
     collections = _item_ids(
         list(reply.get("output_collections") or []) + list(reply.get("implicit_collections") or [])
     )

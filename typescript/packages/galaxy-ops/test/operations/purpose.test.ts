@@ -74,7 +74,9 @@ describe("saveRunPurpose", () => {
     const client = mockClient({
       PUT: () => {
         calls += 1;
-        return calls % 2 ? { data: {}, response: { status: 200 } } : { error: "no", response: { status: 403 } };
+        return calls % 2
+          ? { data: { annotation: NOTE }, response: { status: 200 } }
+          : { error: "no", response: { status: 403 } };
       },
     });
     const outputs = Array.from({ length: 150 }, (_, n) => ({ id: `d${n}` }));
