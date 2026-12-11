@@ -6,6 +6,37 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### `get_run_status`: how a run is going, in one read
+
+A new read operation on both servers. It takes the handle `run_tool` or `invoke_workflow`
+answered with -- `jobIds` for a tool run, or `runId` for a workflow invocation (or a tool request
+id) -- and adds the run's jobs up to one state: accepted, queued, running, completed, failed,
+cancelled, empty or unknown. The answer counts the jobs by state, lists up to 50 outputs by name,
+and carries Galaxy's reason for a failure. An invocation counts as completed only once every step
+is scheduled and every job has finished, and a run with no jobs is `empty`, never `completed`. A
+run id Galaxy does not know is a not-found failure (CLI exit 66) that says where the right id
+comes from; any other failed read is a connection failure (exit 69) saying the state could not be
+confirmed and the run must not be submitted again. Held to the same golden envelopes as the
+Python server.
+
+### `wait_for_datasets`: a bounded wait on a history's datasets
+
+A new read operation on both servers. It waits up to 45 seconds (`timeoutSeconds`, default 30) for
+a history's datasets to finish -- those named in `datasetIds`, or those still processing when the
+call began -- reading the history every 3 seconds, and reports which are ready, still processing,
+failed (`error`, `failed_metadata` or `paused`) or missing. While anything is still processing it
+says to call again. Held to the same golden envelopes as the Python server.
+
+### galaxy-mcp: `show_run_status`, a card that follows a run
+
+With the cards on, `show_run_status` returns what `get_run_status` returns beside a card of the
+run: its name, state, job counts, outputs and any reason it failed. While the run is accepted,
+queued or running, the card calls `get_run_status` again every 15 seconds with the arguments it was
+opened with, only while it is on screen, and stops once the run settles or a check fails; a failed
+check keeps the last state on show and offers Retry. `get_run_status` joins the reads a card's frame
+may call. `CardSpec` gains `refreshSeconds`, and a card's `read` may return `notice` and `pending`.
+Cards are TypeScript only, so the parity report is unchanged.
+
 ### galaxy-mcp can serve several Galaxies
 
 `buildServer` takes one Galaxy context as before, or several under names. Over several, every

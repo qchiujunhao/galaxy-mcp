@@ -113,6 +113,7 @@ They are off by default, which keeps the tool list identical to the Python serve
 | `show_histories` | The user's histories. Returns what `get_histories` returns. |
 | `show_history` | One history's datasets and collections, titled with its name. Returns what `get_history_contents` returns, plus the name as `history_name`. |
 | `show_datasets` | Only the datasets an agent chose, in its order, with an optional caption shown as the assistant's note. |
+| `show_run_status` | One run's state, job counts and outputs, titled with the tool's or workflow's name. Returns what `get_run_status` returns. |
 
 Reads stay card-free. An agent looks things up with `get_*` and calls a `show_*` tool only when the
 user wants to see something, at most once per reply. To show "the latest successful datasets", for
@@ -125,8 +126,13 @@ Show less hides rows again, and Collapse leaves only the header with the card's 
 open into their details within the card, and Full screen appears where the host offers it. A card is a
 self-contained page with no external resources. It reads only through tool calls the host relays,
 so it never holds a Galaxy credential, and the server declares that it may call only the reads it
-pages through; hosts that honour `_meta.ui.visibility` enforce this. Hosts
+pages through or checks again; hosts that honour `_meta.ui.visibility` enforce this. Hosts
 without MCP Apps just see the `show_*` tools' results.
+
+The run card follows a run that is still accepted, queued or running: it calls `get_run_status`
+again every 15 seconds with the arguments it was opened with, only while it is on screen, and
+stops once the run settles. A check that fails keeps the last state on show and offers Retry. The
+card never submits anything.
 
 ## Tool arguments
 

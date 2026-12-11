@@ -61,6 +61,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hids -- and become the inputs. An encoded id where a hid belongs, or an extraction that
   names nothing, is refused before anything is sent. The workflow's input slots are in the
   order the datasets and then the collections are listed in.
+- `get_run_status` reads how a run is going, given the handle `run_tool` or
+  `invoke_workflow` answered with: `job_ids` for a tool run, or `run_id` for a workflow
+  invocation (or a tool request id). It adds the jobs up to one state -- accepted, queued,
+  running, completed, failed, cancelled, empty or unknown -- counts them by state, lists up
+  to 50 outputs by name, and carries Galaxy's reason for a failure. An invocation counts as
+  completed only once every step is scheduled and every job has finished, and a run with no
+  jobs is `empty`, never `completed`. A run id Galaxy does not know is refused with where
+  the right id comes from; any other failed read says the state could not be confirmed and
+  that the run must not be submitted again.
+- `wait_for_datasets` waits up to 45 seconds (`timeout_seconds`, default 30) for a
+  history's datasets to finish and reports which are ready, still processing, failed
+  (`error`, `failed_metadata` or `paused`) or missing. Without `dataset_ids` it waits for
+  the datasets that were still processing when the call began. While anything is still
+  processing it says to call again, so an agent can continue in the same turn instead of
+  asking the user to watch the history.
 - `connect` takes `name` to keep a second Galaxy beside the current one instead of replacing
   it. A name is the Galaxy's host (`usegalaxy.eu`) or a shorter alias. While a session holds
   several, every other tool that reaches Galaxy takes an optional `server` and a result says which
