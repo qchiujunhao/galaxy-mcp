@@ -4449,8 +4449,10 @@ def start_file_upload(file_name: str, size: int) -> GalaxyResult:
     application/offset+octet-stream and Upload-Offset: the number of bytes already sent.
     Galaxy answers each with the new Upload-Offset.
 
-    Use this only when your code can reach the Galaxy server. For a file on this server's
-    machine use upload_file, and for a file on the web use upload_file_from_url.
+    The bytes must be sent by code that can reach upload_url, such as a code environment
+    with network access to the Galaxy server. If yours cannot, do not call this: ask the
+    user to upload the file in Galaxy's web page, or use upload_file_from_url for a file
+    that is already online.
 
     Args:
         file_name: The file's name without a folder, such as reads.fastq.gz; Galaxy names
