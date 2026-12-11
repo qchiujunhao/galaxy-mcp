@@ -1824,7 +1824,7 @@
     {
       "tool": "run_tool",
       "case": "with_purpose",
-      "note": "a purpose saved on the output dataset; the collection's note is dropped, as Galaxy before 26.1 drops it, so only the dataset counts",
+      "note": "a purpose saved on the output dataset; the collection's note is dropped, as Galaxy before 27.0 drops it, so only the dataset counts",
       "outcome": "success",
       "input": {
         "history_id": "h0000",

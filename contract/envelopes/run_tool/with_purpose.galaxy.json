@@ -66,10 +66,7 @@
       },
       "status": 200,
       "headers": {},
-      "body": {
-        "id": "c0000021",
-        "annotation": null
-      }
+      "body": {}
     }
   ]
 }

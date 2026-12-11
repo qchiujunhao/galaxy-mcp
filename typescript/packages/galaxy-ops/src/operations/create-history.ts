@@ -41,7 +41,7 @@ async function run(i: In, ctx: GalaxyContext): Promise<CreatedHistory> {
   if (error || !data) throw httpError(response, error);
   let history = data as CreatedHistory;
   if (note !== null) {
-    // Galaxy takes no annotation with the creation itself before 26.1, so it is written
+    // Galaxy takes no annotation with the creation itself before 27.0, so it is written
     // straight after; a failure never undoes or fails the creation.
     let saved = true;
     try {
