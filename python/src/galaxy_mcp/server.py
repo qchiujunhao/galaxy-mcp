@@ -4601,53 +4601,13 @@ def finish_file_upload(history_id: str, session_id: str, file_name: str) -> Gala
             "No dataset was created."
         )
 
-    # Galaxy's fetch API, with the same element upload_file sends for a file it uploaded.
-    payload = {
-        "history_id": history_id,
-        "targets": [
-            {
-                "destination": {"type": "hdas"},
-                "elements": [
-                    {
-                        "src": "files",
-                        "ext": "auto",
-                        "dbkey": "?",
-                        "to_posix_lines": True,
-                        "space_to_tab": False,
-                        "name": file_name,
-                    }
-                ],
-            }
-        ],
-        "files_0|file_data": {"session_id": session_id, "name": file_name},
-        "auto_decompress": False,
-    }
-    with _gi_lock:
-        headers = dict(gi.json_headers)
     try:
-        response = requests.post(
-            f"{gi.url}/tools/fetch",
-            json=payload,
-            headers=headers,
-            timeout=gi.timeout,
-            verify=gi.verify,
-            allow_redirects=False,
-        )
-    except requests.RequestException as e:
-        raise ValueError(f"Galaxy could not be reached to add the upload: {e}") from e
-    if is_redirect_status(response.status_code):
+        # The name stands in for a path: bioblend only takes the file's name from it.
+        result = gi.tools.post_to_fetch(file_name, history_id, session_id)
+    except Exception as e:
         raise ValueError(
-            redirect_refusal(
-                response.status_code, response.headers.get("location"), f"{gi.url}/tools/fetch"
-            )
-        )
-    if not 200 <= response.status_code < 300:
-        raise ValueError(
-            f"Galaxy did not add the upload to the history (HTTP {response.status_code})"
-            f"{_galaxy_reason(response)}. The upload is still there: call finish_file_upload "
-            "again once that is fixed."
-        )
-    result = response.json()
+            format_error("Finish file upload", e, {"history_id": history_id})
+        ) from e
     jobs = result.get("jobs") if isinstance(result, dict) else None
     return GalaxyResult(
         data=result,

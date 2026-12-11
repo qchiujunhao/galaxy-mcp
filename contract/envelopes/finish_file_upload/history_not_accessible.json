@@ -5,10 +5,10 @@
     "content": [
       {
         "type": "text",
-        "text": "Error calling tool 'finish_file_upload': Galaxy did not add the upload to the history (HTTP 403): History is not owned by user. The upload is still there: call finish_file_upload again once that is fixed."
+        "text": "Error calling tool 'finish_file_upload': Finish file upload failed: Unexpected HTTP status code: 403: {\"err_msg\": \"History is not owned by user\", \"err_code\": 403002} (Permission denied - check your account permissions). Context: history_id=h0001"
       }
     ],
     "isError": true
   },
-  "sentence": "Galaxy did not add the upload to the history (HTTP 403): History is not owned by user. The upload is still there: call finish_file_upload again once that is fixed."
+  "sentence": "Finish file upload failed: Unexpected HTTP status code: 403: {\"err_msg\": \"History is not owned by user\", \"err_code\": 403002} (Permission denied - check your account permissions). Context: history_id=h0001"
 }

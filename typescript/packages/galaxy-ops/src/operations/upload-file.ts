@@ -15,16 +15,12 @@ import { z } from "zod";
 import type { GalaxyContext } from "../context";
 import { DetailedError } from "tus-js-client";
 import { GalaxyAuthError, GalaxyConnectionError, GalaxyError } from "../errors";
-import { legacyPost } from "../legacy";
 import { tusUploadFile } from "../tus-upload";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, Operation } from "./types";
+import { addUpload, type UploadResult } from "./upload-common";
 
-export interface UploadFileResult {
-  outputs?: unknown[];
-  jobs?: unknown[];
-  [k: string]: unknown;
-}
+export type UploadFileResult = UploadResult;
 
 const input = {
   path: z.string().describe("Local file path to upload"),
@@ -64,30 +60,7 @@ async function run(i: In, ctx: GalaxyContext): Promise<UploadFileResult> {
     throw new GalaxyConnectionError(said, status, err);
   }
 
-  const payload: Record<string, unknown> = {
-    targets: [
-      {
-        destination: { type: "hdas" },
-        elements: [
-          {
-            src: "files",
-            ext: "auto",
-            dbkey: "?",
-            to_posix_lines: true,
-            space_to_tab: false,
-            name: file,
-          },
-        ],
-      },
-    ],
-    "files_0|file_data": { session_id: sessionId, name: file },
-    auto_decompress: false,
-  };
-  if (i.historyId) {
-    payload["history_id"] = i.historyId;
-  }
-
-  return legacyPost<UploadFileResult>(ctx, "/api/tools/fetch", { body: payload });
+  return addUpload(ctx, sessionId, file, i.historyId);
 }
 
 export const uploadFileOp: Operation<typeof input, UploadFileResult> = {

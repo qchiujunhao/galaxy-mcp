@@ -1,11 +1,13 @@
 /**
- * What start_file_upload and finish_file_upload share: the checks made before anything is sent,
- * the raw requests the typed client has no route for, and how a refusal from Galaxy is worded.
- * Both run anywhere -- the bytes never come near this library -- so nothing here needs Node.
+ * What the upload operations share: the checks made before anything is sent, the raw requests
+ * the typed client has no route for, how a refusal from Galaxy is worded, and the fetch request
+ * that turns a finished upload into a dataset. Nothing here touches the bytes, so nothing here
+ * needs Node.
  */
 
 import type { GalaxyContext } from "../context";
 import { classifyHttp, GalaxyConnectionError, GalaxyError, GalaxyValidationError } from "../errors";
+import { legacyPost } from "../legacy";
 import { UPLOAD_ROUTE } from "../upload-route";
 
 export const UPLOAD_NAME_MAX = 255;
@@ -85,4 +87,29 @@ export function statusError(status: number, sentence: string): GalaxyError {
   const error = classifyHttp(status, undefined);
   error.message = sentence;
   return error;
+}
+
+/** Galaxy's answer to the fetch request that adds an upload: the new dataset and its job. */
+export interface UploadResult {
+  outputs?: unknown[];
+  jobs?: unknown[];
+  [k: string]: unknown;
+}
+
+/** Add a finished upload to a history through Galaxy's fetch API; without a history Galaxy picks its current one. */
+export function addUpload(ctx: GalaxyContext, sessionId: string, fileName: string, historyId?: string): Promise<UploadResult> {
+  const body: Record<string, unknown> = {
+    targets: [
+      {
+        destination: { type: "hdas" },
+        elements: [
+          { src: "files", ext: "auto", dbkey: "?", to_posix_lines: true, space_to_tab: false, name: fileName },
+        ],
+      },
+    ],
+    "files_0|file_data": { session_id: sessionId, name: fileName },
+    auto_decompress: false,
+  };
+  if (historyId) body["history_id"] = historyId;
+  return legacyPost<UploadResult>(ctx, "/api/tools/fetch", { body });
 }

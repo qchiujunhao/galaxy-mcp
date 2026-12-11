@@ -11,7 +11,6 @@ from .test_helpers import finish_file_upload_fn, galaxy_state, start_file_upload
 
 ROUTE = "http://localhost:8080/api/upload/resumable_upload/"
 SESSION = "0123456789abcdef"
-FETCH = "http://localhost:8080/api/tools/fetch"
 
 
 @pytest.fixture
@@ -102,40 +101,18 @@ def test_start_refuses_before_asking_galaxy(connected, name, size):
         assert len(galaxy.calls) == 0
 
 
-def test_finish_checks_the_upload_then_adds_it_to_the_history(connected):
+def test_finish_checks_the_upload_then_adds_it_to_the_history(connected, mock_galaxy_instance):
+    fetch = mock_galaxy_instance.tools.post_to_fetch
+    fetch.return_value = {
+        "outputs": [{"id": "d9", "name": "counts.tsv", "hid": 4}],
+        "jobs": [{"id": "j9", "state": "new"}],
+    }
     with responses.RequestsMock() as galaxy:
         galaxy.head(f"{ROUTE}{SESSION}", headers={"Upload-Offset": "12", "Upload-Length": "12"})
-        galaxy.post(
-            FETCH,
-            json={
-                "outputs": [{"id": "d9", "name": "counts.tsv", "hid": 4}],
-                "jobs": [{"id": "j9", "state": "new"}],
-            },
-        )
         result = finish_file_upload_fn("h1", SESSION, "counts.tsv")
-        sent = json.loads(galaxy.calls[1].request.body)
     assert result.data["outputs"][0]["id"] == "d9"
     assert result.message == "Galaxy is adding counts.tsv to history h1 (1 job(s))."
-    assert sent == {
-        "history_id": "h1",
-        "targets": [
-            {
-                "destination": {"type": "hdas"},
-                "elements": [
-                    {
-                        "src": "files",
-                        "ext": "auto",
-                        "dbkey": "?",
-                        "to_posix_lines": True,
-                        "space_to_tab": False,
-                        "name": "counts.tsv",
-                    }
-                ],
-            }
-        ],
-        "files_0|file_data": {"session_id": SESSION, "name": "counts.tsv"},
-        "auto_decompress": False,
-    }
+    fetch.assert_called_once_with("counts.tsv", "h1", SESSION)
 
 
 def test_finish_creates_nothing_from_a_partial_upload(connected):
@@ -150,19 +127,6 @@ def test_finish_says_when_galaxy_no_longer_has_the_upload(connected):
     with responses.RequestsMock() as galaxy:
         galaxy.head(f"{ROUTE}{SESSION}", status=404)
         with pytest.raises(ValueError, match="no upload with this session_id"):
-            finish_file_upload_fn("h1", SESSION, "counts.tsv")
-
-
-def test_finish_passes_on_galaxys_reason(connected):
-    with responses.RequestsMock() as galaxy:
-        galaxy.head(f"{ROUTE}{SESSION}", headers={"Upload-Offset": "12", "Upload-Length": "12"})
-        galaxy.post(
-            FETCH, status=403, json={"err_msg": "History is not owned by user", "err_code": 403002}
-        )
-        with pytest.raises(
-            ValueError,
-            match=r"\(HTTP 403\): History is not owned by user\. The upload is still there",
-        ):
             finish_file_upload_fn("h1", SESSION, "counts.tsv")
 
 

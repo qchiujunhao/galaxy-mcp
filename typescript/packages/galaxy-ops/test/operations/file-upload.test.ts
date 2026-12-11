@@ -198,18 +198,6 @@ describe("finish_file_upload", () => {
     await expect(gone).rejects.toThrow(/no upload with this session_id/);
   });
 
-  it("passes on Galaxy's reason when it will not add the file", async () => {
-    const { ctx } = galaxy((request) =>
-      request.method === "HEAD"
-        ? whole(request)
-        : Response.json({ err_msg: "History is not owned by user", err_code: 403002 }, { status: 403 }),
-    );
-    await expect(finishFileUpload({ historyId: "h1", sessionId: SESSION, fileName: "counts.tsv" }, ctx)).rejects.toThrow(
-      "Galaxy did not add the upload to the history (HTTP 403): History is not owned by user. The upload is still " +
-        "there: call finish_file_upload again once that is fixed.",
-    );
-  });
-
   it.each(["../../histories", `${SESSION}?x=1`, "", "a/b"])(
     "refuses a session id that could address something else: %j",
     async (sessionId) => {
