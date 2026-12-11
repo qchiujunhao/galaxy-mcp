@@ -1867,22 +1867,6 @@
     },
     {
       "tool": "run_tool",
-      "case": "with_purpose",
-      "note": "a purpose saved on the output dataset; the collection's note is dropped, as Galaxy before 27.0 drops it, so only the dataset counts",
-      "outcome": "success",
-      "input": {
-        "history_id": "h0000",
-        "tool_id": "fastqc",
-        "inputs": {
-          "contaminants": ""
-        },
-        "purpose": "Check read quality before trimming"
-      },
-      "envelope": "run_tool/with_purpose.json",
-      "replies": "run_tool/with_purpose.galaxy.json"
-    },
-    {
-      "tool": "run_tool",
       "case": "scalar_inputs",
       "note": "nothing that looks like a dataset, so the schema is never fetched",
       "outcome": "success",
@@ -1896,6 +1880,30 @@
       },
       "envelope": "run_tool/scalar_inputs.json",
       "replies": "run_tool/scalar_inputs.galaxy.json"
+    },
+    {
+      "tool": "run_tool",
+      "case": "with_purpose",
+      "note": "a run mapped over a collection: the purpose is saved on its datasets; the collections' notes are dropped, as Galaxy before 27.0 drops them, so only the datasets count",
+      "outcome": "success",
+      "input": {
+        "history_id": "h0000",
+        "tool_id": "fastqc",
+        "inputs": {
+          "input_file": {
+            "batch": true,
+            "values": [
+              {
+                "src": "hdca",
+                "id": "c0000010"
+              }
+            ]
+          }
+        },
+        "purpose": "Check read quality before trimming"
+      },
+      "envelope": "run_tool/with_purpose.json",
+      "replies": "run_tool/with_purpose.galaxy.json"
     },
     {
       "tool": "run_tool",

@@ -4,20 +4,25 @@
       {
         "id": "d0000020",
         "hid": 5,
-        "name": "FastQC on data 1: Webpage",
+        "name": "FastQC on data 2: Webpage",
         "state": "new",
         "history_id": "h0000",
         "output_name": "html_file",
         "file_ext": "html",
         "model_class": "HistoryDatasetAssociation"
-      }
-    ],
-    "output_collections": [
+      },
       {
-        "id": "c0000021",
-        "name": "reports"
+        "id": "d0000021",
+        "hid": 6,
+        "name": "FastQC on data 2: RawData",
+        "state": "new",
+        "history_id": "h0000",
+        "output_name": "text_file",
+        "file_ext": "txt",
+        "model_class": "HistoryDatasetAssociation"
       }
     ],
+    "output_collections": [],
     "jobs": [
       {
         "model_class": "Job",
@@ -30,11 +35,22 @@
         "exit_code": null
       }
     ],
-    "implicit_collections": [],
+    "implicit_collections": [
+      {
+        "id": "c0000021",
+        "name": "FastQC on collection 1: Webpage",
+        "output_name": "html_file"
+      },
+      {
+        "id": "c0000022",
+        "name": "FastQC on collection 1: RawData",
+        "output_name": "text_file"
+      }
+    ],
     "produces_entry_points": false
   },
   "success": true,
-  "message": "Started tool 'fastqc' in history 'h0000'. Purpose saved on 1 output(s).",
+  "message": "Started tool 'fastqc' in history 'h0000'. Purpose saved on 2 output(s).",
   "count": null,
   "pagination": null
 }
