@@ -34,8 +34,11 @@ def test_start_opens_the_upload_with_the_key_and_hands_back_only_its_address(con
     assert request.headers["x-api-key"] == "test_key"
     assert request.headers["Tus-Resumable"] == "1.0.0"
     assert request.headers["Upload-Length"] == "12"
-    assert (
-        request.headers["Upload-Metadata"] == "filename " + base64.b64encode(b"counts.tsv").decode()
+    assert request.headers["Upload-Metadata"] == (
+        "filename "
+        + base64.b64encode(b"counts.tsv").decode()
+        + ",filetype "
+        + base64.b64encode(b"application/octet-stream").decode()
     )
     assert result.data == {
         "upload_url": f"{ROUTE}{SESSION}",

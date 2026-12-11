@@ -4396,6 +4396,8 @@ _UPLOAD_NAME_MAX = 255
 _UPLOAD_SESSION = re.compile(r"[A-Za-z0-9_-]{1,200}")
 _LARGEST_SIZE = 2**53 - 1
 _TUS_VERSION = {"Tus-Resumable": "1.0.0"}
+# Galaxy's tus server needs a filetype in the upload metadata.
+_OCTET_STREAM = base64.b64encode(b"application/octet-stream").decode("ascii")
 
 
 def _upload_name_refusal(file_name: str) -> str | None:
@@ -4491,7 +4493,7 @@ def start_file_upload(file_name: str, size: int) -> GalaxyResult:
                 **_credential_headers(gi),
                 **_TUS_VERSION,
                 "Upload-Length": str(size),
-                "Upload-Metadata": f"filename {name}",
+                "Upload-Metadata": f"filename {name},filetype {_OCTET_STREAM}",
             },
             timeout=gi.timeout,
             verify=gi.verify,

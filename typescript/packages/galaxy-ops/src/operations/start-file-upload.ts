@@ -66,7 +66,8 @@ async function run(i: In, ctx: GalaxyContext): Promise<StartFileUploadResult> {
       headers: {
         ...TUS_VERSION,
         "Upload-Length": String(i.size),
-        "Upload-Metadata": `filename ${metadataValue(i.fileName)}`,
+        // Galaxy's tus server needs a filetype too, as tus-upload.ts sends it.
+        "Upload-Metadata": `filename ${metadataValue(i.fileName)},filetype ${metadataValue("application/octet-stream")}`,
       },
     },
     "open the upload",

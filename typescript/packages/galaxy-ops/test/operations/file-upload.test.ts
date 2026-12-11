@@ -11,6 +11,7 @@ import { GalaxyAuthError, GalaxyConnectionError, GalaxyNotFoundError, GalaxyVali
 const BASE = "http://localhost:8080";
 const ROUTE = `${BASE}/api/upload/resumable_upload/`;
 const SESSION = "0123456789abcdef";
+const OCTET_STREAM = Buffer.from("application/octet-stream").toString("base64");
 
 type Seen = { method: string; url: string; headers: Headers; body: string };
 
@@ -58,7 +59,9 @@ describe("start_file_upload", () => {
     expect(seen[0]!.headers.get("x-api-key")).toBe("test_key");
     expect(seen[0]!.headers.get("tus-resumable")).toBe("1.0.0");
     expect(seen[0]!.headers.get("upload-length")).toBe("12");
-    expect(seen[0]!.headers.get("upload-metadata")).toBe(`filename ${Buffer.from("counts.tsv").toString("base64")}`);
+    expect(seen[0]!.headers.get("upload-metadata")).toBe(
+      `filename ${Buffer.from("counts.tsv").toString("base64")},filetype ${OCTET_STREAM}`,
+    );
     expect(JSON.stringify(out)).not.toContain("test_key");
   });
 
@@ -66,7 +69,7 @@ describe("start_file_upload", () => {
     const { ctx, seen } = galaxy(created(`${ROUTE}${SESSION}`));
     await startFileUpload({ fileName: "échantillon_μ.tsv", size: 3 }, ctx);
     expect(seen[0]!.headers.get("upload-metadata")).toBe(
-      `filename ${Buffer.from("échantillon_μ.tsv", "utf8").toString("base64")}`,
+      `filename ${Buffer.from("échantillon_μ.tsv", "utf8").toString("base64")},filetype ${OCTET_STREAM}`,
     );
   });
 
