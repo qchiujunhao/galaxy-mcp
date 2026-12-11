@@ -3774,41 +3774,6 @@ def run_tool_cases(add: AddCase) -> None:
         "produces_entry_points": False,
     }
     tools_post = route("/api/tools", submission, method="POST")
-    run_note = "AI assistant: Check read quality before trimming"
-    add(
-        "run_tool",
-        "with_purpose",
-        "a purpose saved on the output dataset; the collection's note is dropped, as Galaxy "
-        "before 27.0 drops it, so only the dataset counts",
-        {
-            "history_id": "h0000",
-            "tool_id": "fastqc",
-            "inputs": {"contaminants": ""},
-            "purpose": "Check read quality before trimming",
-        },
-        lambda: run_tool_fn(
-            "h0000", "fastqc", {"contaminants": ""}, purpose="Check read quality before trimming"
-        ),
-        [
-            route(
-                "/api/tools",
-                {**submission, "output_collections": [{"id": "c0000021", "name": "reports"}]},
-                method="POST",
-            ),
-            route(
-                "/api/histories/h0000/contents/d0000020",
-                {"id": "d0000020", "annotation": run_note},
-                method="PUT",
-                json_body={"annotation": run_note},
-            ),
-            route(
-                "/api/histories/h0000/contents/dataset_collections/c0000021",
-                {},
-                method="PUT",
-                json_body={"annotation": run_note},
-            ),
-        ],
-    )
     add(
         "run_tool",
         "scalar_inputs",
@@ -3835,6 +3800,71 @@ def run_tool_cases(add: AddCase) -> None:
             }
         ],
     }
+    run_note = "AI assistant: Check read quality before trimming"
+    mapped_input = {"input_file": {"batch": True, "values": [{"src": "hdca", "id": "c0000010"}]}}
+    mapped = {
+        **submission,
+        "outputs": [
+            {**submission["outputs"][0], "name": "FastQC on data 2: Webpage"},
+            {
+                **submission["outputs"][0],
+                "id": "d0000021",
+                "hid": 6,
+                "name": "FastQC on data 2: RawData",
+                "output_name": "text_file",
+                "file_ext": "txt",
+            },
+        ],
+        "implicit_collections": [
+            {
+                "id": "c0000021",
+                "name": "FastQC on collection 1: Webpage",
+                "output_name": "html_file",
+            },
+            {
+                "id": "c0000022",
+                "name": "FastQC on collection 1: RawData",
+                "output_name": "text_file",
+            },
+        ],
+    }
+    add(
+        "run_tool",
+        "with_purpose",
+        "a run mapped over a collection: the purpose is saved on its datasets; the collections' "
+        "notes are dropped, as Galaxy before 27.0 drops them, so only the datasets count",
+        {
+            "history_id": "h0000",
+            "tool_id": "fastqc",
+            "inputs": mapped_input,
+            "purpose": "Check read quality before trimming",
+        },
+        lambda: run_tool_fn(
+            "h0000", "fastqc", mapped_input, purpose="Check read quality before trimming"
+        ),
+        [
+            route("/api/tools/fastqc", fastqc_schema),
+            route("/api/tools", mapped, method="POST"),
+            *[
+                route(
+                    f"/api/histories/h0000/contents/{dataset_id}",
+                    {"id": dataset_id, "annotation": run_note},
+                    method="PUT",
+                    json_body={"annotation": run_note},
+                )
+                for dataset_id in ("d0000020", "d0000021")
+            ],
+            *[
+                route(
+                    f"/api/histories/h0000/contents/dataset_collections/{collection_id}",
+                    {},
+                    method="PUT",
+                    json_body={"annotation": run_note},
+                )
+                for collection_id in ("c0000021", "c0000022")
+            ],
+        ],
+    )
     add(
         "run_tool",
         "dataset_input_checked_first",
