@@ -4483,13 +4483,13 @@ _RUN_UNCONFIRMED = (
 )
 
 
-def _run_read(read: Callable[[], Any], not_found: str) -> Any:
-    """One read get_run_status makes: its answer, `not_found` for a 400 (an id Galaxy cannot
-    decode) or a 404, and format_error's sentence for any other failure."""
+def _run_read(read: Callable[[], Any], not_found: str | None) -> Any:
+    """One read get_run_status makes: its answer, `not_found` (when given) for a 400 (an id
+    Galaxy cannot decode) or a 404, and format_error's sentence for any other failure."""
     try:
         return read()
     except Exception as e:
-        if _http_status(e) in (400, 404):
+        if not_found and _http_status(e) in (400, 404):
             raise ValueError(not_found) from None
         raise ValueError(f"{format_error('Get run status', e)}. {_RUN_UNCONFIRMED}") from e
 
@@ -4647,7 +4647,8 @@ def _read_invocation(gi: GalaxyInstance, run: dict[str, Any], invocation_id: str
         if state == "cancelled":
             return
     summary = _record(
-        _run_read(lambda: gi.invocations.get_invocation_summary(invocation_id), not_found)
+        # The invocation was just read, so a failure here is no reason to call it missing.
+        _run_read(lambda: gi.invocations.get_invocation_summary(invocation_id), None)
     )
     states = {
         s: n

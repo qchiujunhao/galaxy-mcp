@@ -4666,6 +4666,17 @@ def run_status_failure_cases(add: AddFailure) -> None:
     )
     add(
         "get_run_status",
+        "summary_unread",
+        "the invocation was read but its jobs were not: unconfirmed, not missing",
+        {"invocation_id": RUN_INVOCATION},
+        [
+            route(f"/api/invocations/{RUN_INVOCATION}", run_invocation("scheduled")),
+            route("/api/workflows/w0000001", {"id": "w0000001", "name": "RNA-seq QC"}),
+            fail(f"/api/invocations/{RUN_INVOCATION}/jobs_summary", 404, NO_SUCH_RUN),
+        ],
+    )
+    add(
+        "get_run_status",
         "hid_refused",
         "a history item number where a run belongs, refused before anything is sent",
         {"invocation_id": "5"},

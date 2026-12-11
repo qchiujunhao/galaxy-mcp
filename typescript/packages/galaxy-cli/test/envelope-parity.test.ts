@@ -326,6 +326,7 @@ const EXIT_CODES: Record<string, number> = {
   "get_job_details/dataset_not_found": 66,
   "get_run_status/job_not_found": 66,
   "get_run_status/names_no_invocation": 66,
+  "get_run_status/summary_unread": 66,
   "wait_for_datasets/no_such_history": 66,
   "get_job_details/job_id_malformed": 66,
   "get_job_details/job_not_found": 66,

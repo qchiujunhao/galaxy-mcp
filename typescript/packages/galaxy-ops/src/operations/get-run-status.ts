@@ -80,13 +80,13 @@ const RUN_UNCONFIRMED =
 
 type Json = Record<string, unknown>;
 
-/** One read get_run_status makes: its answer, or `notFound` for a 400 (an id Galaxy cannot decode) or a 404. */
-async function runRead(ctx: GalaxyContext, path: string, notFound: string, init?: unknown): Promise<unknown> {
+/** One read get_run_status makes: its answer, or `notFound` (when given) for a 400 (an id Galaxy cannot decode) or a 404. */
+async function runRead(ctx: GalaxyContext, path: string, notFound?: string): Promise<unknown> {
   try {
-    return await legacyGet<unknown>(ctx, path, init);
+    return await legacyGet<unknown>(ctx, path);
   } catch (err) {
     const status = err instanceof GalaxyError ? err.http?.status : undefined;
-    if (status === 400 || status === 404) throw new GalaxyNotFoundError(notFound);
+    if (notFound && (status === 400 || status === 404)) throw new GalaxyNotFoundError(notFound);
     throw err;
   }
 }
@@ -246,7 +246,8 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
     // settle, as get_invocations has it.
     if (state === "cancelled") return;
   }
-  const summary = record(await runRead(ctx, `/api/invocations/${invocationId}/jobs_summary`, notFound));
+  // The invocation was just read, so a failure here is no reason to call it missing.
+  const summary = record(await runRead(ctx, `/api/invocations/${invocationId}/jobs_summary`));
   const states = Object.fromEntries(
     Object.entries(record(summary.states)).filter(([, n]) => typeof n === "number"),
   ) as Record<string, number>;
