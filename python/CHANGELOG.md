@@ -42,6 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `start_file_upload` and `finish_file_upload` upload a file that is on the client's side,
+  such as one attached to a conversation, without it passing through the server.
+  `start_file_upload` opens a tus upload on Galaxy and returns its `upload_url`,
+  `session_id` and `chunk_bytes`; the client sends the bytes there with tus PATCH requests.
+  The address is checked to be this Galaxy's upload route and is given on the configured
+  origin, and the API key is not in the answer. `finish_file_upload` asks Galaxy how much of
+  the upload it holds and creates the dataset only when it has every byte; a partial upload
+  creates nothing and says how many bytes arrived. Both work over stdio and HTTP.
 - `import_workflow` imports a workflow from its definition: a `.ga` or Format2 dict, the
   same as a JSON object string, or Format2 YAML text. It posts to `POST /api/workflows`,
   with `fill_defaults` (default false) passed through, and answers with `missing_tools`:

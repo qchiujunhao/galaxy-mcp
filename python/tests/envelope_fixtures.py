@@ -55,6 +55,7 @@ from .test_helpers import (
     create_user_tool_fn,
     delete_user_tool_fn,
     extract_workflow_from_history_fn,
+    finish_file_upload_fn,
     get_collection_details_fn,
     get_dataset_details_fn,
     get_galaxy_connections_fn,
@@ -95,6 +96,7 @@ from .test_helpers import (
     search_iwc_workflows_fn,
     search_tools_by_keywords_fn,
     search_tools_fn,
+    start_file_upload_fn,
     update_history_fn,
     update_page_fn,
 )
@@ -3116,6 +3118,7 @@ def mutation_cases(add: AddCase) -> None:
     user_tool_mutation_cases(add)
     invocation_mutation_cases(add)
     revision_cases(add)
+    file_upload_cases(add)
 
 
 def history_mutation_cases(add: AddCase) -> None:
@@ -4358,6 +4361,64 @@ def revision_cases(add: AddCase) -> None:
 # ---------------------------------------------------------------------------
 
 
+UPLOAD_ROUTE_PATH = "/api/upload/resumable_upload/"
+UPLOAD_SESSION_ID = "0f9e8d7c6b5a4321"
+UPLOAD_HEAD = route(
+    f"{UPLOAD_ROUTE_PATH}{UPLOAD_SESSION_ID}",
+    None,
+    method="HEAD",
+    headers={"Upload-Offset": "12", "Upload-Length": "12"},
+)
+
+
+def file_upload_cases(add: AddCase) -> None:
+    """An upload opened for someone else to send, and the finished upload made a dataset.
+
+    Galaxy names the upload by the Host it saw, which behind a proxy need not be the
+    configured address; both surfaces hand back the configured origin with Galaxy's path.
+    """
+    add(
+        "start_file_upload",
+        "opened",
+        "the upload address on the configured origin, though Galaxy named itself otherwise",
+        {"file_name": "counts.tsv", "size": 12},
+        lambda: start_file_upload_fn("counts.tsv", 12),
+        [
+            route(
+                UPLOAD_ROUTE_PATH,
+                None,
+                method="POST",
+                status=201,
+                headers={
+                    "Location": f"http://galaxy.internal:8080{UPLOAD_ROUTE_PATH}{UPLOAD_SESSION_ID}"
+                },
+            )
+        ],
+    )
+    add(
+        "finish_file_upload",
+        "added",
+        "a whole upload, checked and handed to the fetch API",
+        {"history_id": "h0001", "session_id": UPLOAD_SESSION_ID, "file_name": "counts.tsv"},
+        lambda: finish_file_upload_fn("h0001", UPLOAD_SESSION_ID, "counts.tsv"),
+        [
+            UPLOAD_HEAD,
+            route(
+                "/api/tools/fetch",
+                {
+                    "outputs": [
+                        {"id": "d0000009", "name": "counts.tsv", "hid": 4, "state": "queued"}
+                    ],
+                    "jobs": [{"id": "j0000009", "state": "new", "tool_id": "__DATA_FETCH__"}],
+                    "implicit_collections": [],
+                    "output_collections": [],
+                },
+                method="POST",
+            ),
+        ],
+    )
+
+
 def quay_repository(name: str) -> str:
     """Where a biocontainer's tag list lives, on both sides."""
     return f"https://quay.io/api/v1/repository/biocontainers/{name}"
@@ -5335,6 +5396,78 @@ def refusal_cases(add: AddFailure) -> None:
     These sentences are the server's own from end to end -- no exception text, no hint and
     no context -- so they are the ones a port has to get exactly right on its own.
     """
+    add(
+        "start_file_upload",
+        "file_name_with_a_folder",
+        "a path where a file name belongs is refused before Galaxy is asked",
+        {"file_name": "data/counts.tsv", "size": 12},
+        [],
+    )
+    add(
+        "start_file_upload",
+        "larger_than_galaxy_accepts",
+        "Galaxy refuses the size with 413, worded the same on both sides",
+        {"file_name": "counts.tsv", "size": 12},
+        [fail(UPLOAD_ROUTE_PATH, 413, "", method="POST")],
+    )
+    add(
+        "start_file_upload",
+        "address_outside_the_upload_route",
+        "a Location that is not one plain upload id on the route is not handed on",
+        {"file_name": "counts.tsv", "size": 12},
+        [
+            route(
+                UPLOAD_ROUTE_PATH,
+                None,
+                method="POST",
+                status=201,
+                headers={"Location": "https://elsewhere.example/api/histories/h0001"},
+            )
+        ],
+    )
+    add(
+        "finish_file_upload",
+        "session_id_that_names_something_else",
+        "a session id with a path in it is refused before Galaxy is asked",
+        {"history_id": "h0001", "session_id": "../../histories", "file_name": "counts.tsv"},
+        [],
+    )
+    add(
+        "finish_file_upload",
+        "incomplete",
+        "Galaxy has only part of the file, so nothing is created",
+        {"history_id": "h0001", "session_id": UPLOAD_SESSION_ID, "file_name": "counts.tsv"},
+        [
+            route(
+                f"{UPLOAD_ROUTE_PATH}{UPLOAD_SESSION_ID}",
+                None,
+                method="HEAD",
+                headers={"Upload-Offset": "5", "Upload-Length": "12"},
+            )
+        ],
+    )
+    add(
+        "finish_file_upload",
+        "no_such_upload",
+        "Galaxy no longer has the upload",
+        {"history_id": "h0001", "session_id": UPLOAD_SESSION_ID, "file_name": "counts.tsv"},
+        [fail(f"{UPLOAD_ROUTE_PATH}{UPLOAD_SESSION_ID}", 404, "", method="HEAD")],
+    )
+    add(
+        "finish_file_upload",
+        "history_not_accessible",
+        "Galaxy will not add the file to the history, and says why",
+        {"history_id": "h0001", "session_id": UPLOAD_SESSION_ID, "file_name": "counts.tsv"},
+        [
+            UPLOAD_HEAD,
+            fail(
+                "/api/tools/fetch",
+                403,
+                '{"err_msg": "History is not owned by user", "err_code": 403002}',
+                method="POST",
+            ),
+        ],
+    )
     add(
         "extract_workflow_from_history",
         "nothing_named",

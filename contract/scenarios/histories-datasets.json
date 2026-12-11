@@ -10,10 +10,21 @@
     "update_history",
     "upload_file",
     "upload_file_from_url",
+    "start_file_upload",
+    "finish_file_upload",
     "download_dataset",
     "get_dataset_details"
   ],
-  "uncovered": [],
+  "uncovered": [
+    {
+      "tool": "start_file_upload",
+      "reason": "Steps here are tool calls, and the bytes between these two calls go from the client to Galaxy by tus PATCH, which no step can send. Without them start_file_upload could only open uploads that are never sent and finish_file_upload could only refuse; both are pinned instead by the envelope fixtures and each server's unit tests."
+    },
+    {
+      "tool": "finish_file_upload",
+      "reason": "Steps here are tool calls, and the bytes between these two calls go from the client to Galaxy by tus PATCH, which no step can send. Without them start_file_upload could only open uploads that are never sent and finish_file_upload could only refuse; both are pinned instead by the envelope fixtures and each server's unit tests."
+    }
+  ],
   "scenarios": [
     {
       "id": "histories.create.named",

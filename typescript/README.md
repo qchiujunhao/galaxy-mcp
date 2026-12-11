@@ -381,6 +381,8 @@ exit code comes from (see [Output and exit codes](#output-and-exit-codes)). A Ty
 | `download_dataset` *(write)* | Download a dataset's content; with `--file-path` it writes the bytes to that local path, overwriting what is there -- the caller's disk, not the server, which is why the write marker is here while Python's tag says read. Without `--file-path` you get the metadata and the byte count and no content, so `--file-path` is the only way to the bytes |
 | `upload_file` *(write)* | Upload a local file via the tus resumable-upload protocol |
 | `upload_file_from_url` *(write)* | Upload a file from a URL via the classic upload tool |
+| `start_file_upload` *(write)* | Open a tus upload on Galaxy for a file the caller sends itself: returns `upload_url`, `session_id` and `chunk_bytes`; the bytes go from the caller to Galaxy and the API key is not in the answer |
+| `finish_file_upload` *(write)* | Make a dataset of an upload opened with `start_file_upload`, once Galaxy has every byte; a partial upload creates nothing and says how many bytes arrived |
 
 ### Tools
 | Operation | What it does |

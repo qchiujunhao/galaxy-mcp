@@ -39,6 +39,8 @@ import "./get-tool-input-template";
 import "./get-workflow-input-template";
 import "./invoke-workflow";
 import "./upload-file-from-url";
+import "./start-file-upload";
+import "./finish-file-upload";
 import "./list-pages";
 import "./get-page";
 import "./create-page";

@@ -1,4 +1,5 @@
 # Galaxy MCP Server
+import base64
 import contextlib
 import importlib.metadata
 import importlib.util
@@ -13,6 +14,7 @@ import threading
 import time
 import types
 import typing
+import unicodedata
 from collections.abc import Callable, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -76,7 +78,14 @@ from galaxy_mcp.tool_inputs import (
     schema_has_inputs,
     summarize_tool_inputs,
 )
-from galaxy_mcp.tus_upload import upload_via_tus
+from galaxy_mcp.tus_upload import (
+    UPLOAD_CHUNK_SIZE,
+    UPLOAD_ROUTE,
+    is_redirect_status,
+    redirect_refusal,
+    upload_path_in,
+    upload_via_tus,
+)
 from galaxy_mcp.version import (
     GalaxyVersion,
     GalaxyVersionError,
@@ -4380,6 +4389,272 @@ def upload_file_from_url(
                 },
             )
         ) from e
+
+
+# A file name Galaxy can keep as given: no folder, nothing a terminal or log would act on.
+_UPLOAD_NAME_MAX = 255
+_UPLOAD_SESSION = re.compile(r"[A-Za-z0-9_-]{1,200}")
+_LARGEST_SIZE = 2**53 - 1
+_TUS_VERSION = {"Tus-Resumable": "1.0.0"}
+
+
+def _upload_name_refusal(file_name: str) -> str | None:
+    """Why a file name cannot name the upload, or None. The same check on both servers."""
+    if (
+        file_name == ""
+        or len(file_name) > _UPLOAD_NAME_MAX
+        or "/" in file_name
+        or "\\" in file_name
+        or any(unicodedata.category(c) == "Cc" for c in file_name)
+    ):
+        return (
+            f"file_name must be a file name of 1 to {_UPLOAD_NAME_MAX} characters, without a "
+            "folder or control characters, such as reads.fastq.gz. Nothing was sent to Galaxy."
+        )
+    return None
+
+
+def _upload_route(gi: GalaxyInstance) -> tuple[str, str]:
+    """This Galaxy's origin and the path its uploads live under, with a trailing slash."""
+    base = urlsplit(gi.base_url)
+    return f"{base.scheme}://{base.netloc}", f"{base.path.rstrip('/')}{UPLOAD_ROUTE}/"
+
+
+def _credential_headers(gi: GalaxyInstance) -> dict[str, str]:
+    """The headers that carry this connection's credential, and nothing else bioblend sends."""
+    with _gi_lock:
+        headers = dict(gi.json_headers)
+    return {
+        name: value
+        for name, value in headers.items()
+        if name in ("x-api-key", "Authorization") and isinstance(value, str)
+    }
+
+
+def _galaxy_reason(response: requests.Response) -> str:
+    """Galaxy's own err_msg, as a clause, when its reply has one."""
+    try:
+        body = response.json()
+    except ValueError:
+        return ""
+    reason = body.get("err_msg") if isinstance(body, dict) else None
+    return f": {reason}" if isinstance(reason, str) and reason else ""
+
+
+@mcp.tool(tags={"datasets", "write", "extended"})
+def start_file_upload(file_name: str, size: int) -> GalaxyResult:
+    """
+    Open a Galaxy upload for a file you send there yourself. It is for a file on your
+    side rather than on this server's machine, such as one attached to the conversation.
+
+    Galaxy gives back an upload address. Send the file's bytes to it from your own code
+    environment, then call finish_file_upload to add the file to a history. The bytes go
+    straight to Galaxy: they pass through neither this server nor your context, and the
+    address needs no API key -- it is itself what lets the bytes in, so treat it like one.
+
+    Sending: tus 1.0.0 PATCH requests to upload_url, in order, each at most chunk_bytes
+    long, with the headers Tus-Resumable: 1.0.0, Content-Type:
+    application/offset+octet-stream and Upload-Offset: the number of bytes already sent.
+    Galaxy answers each with the new Upload-Offset.
+
+    Use this only when your code can reach the Galaxy server. For a file on this server's
+    machine use upload_file, and for a file on the web use upload_file_from_url.
+
+    Args:
+        file_name: The file's name without a folder, such as reads.fastq.gz; Galaxy names
+                   the dataset after it
+        size: The file's size in bytes. Galaxy accepts exactly this many and refuses a
+              size larger than it allows.
+
+    Returns:
+        GalaxyResult whose data carries upload_url, session_id (for finish_file_upload),
+        chunk_bytes, file_name and size.
+    """
+    refusal = _upload_name_refusal(file_name)
+    if refusal:
+        raise ValueError(refusal)
+    if isinstance(size, bool) or not 1 <= size <= _LARGEST_SIZE:
+        raise ValueError(
+            f"size must be the file's size in bytes, a whole number from 1 to {_LARGEST_SIZE}. "
+            "Nothing was sent to Galaxy."
+        )
+
+    state = ensure_connected()
+    gi: GalaxyInstance = state["gi"]
+    origin, prefix = _upload_route(gi)
+    endpoint = f"{origin}{prefix}"
+    name = base64.b64encode(file_name.encode("utf-8")).decode("ascii")
+    try:
+        response = requests.post(
+            endpoint,
+            headers={
+                **_credential_headers(gi),
+                **_TUS_VERSION,
+                "Upload-Length": str(size),
+                "Upload-Metadata": f"filename {name}",
+            },
+            timeout=gi.timeout,
+            verify=gi.verify,
+            allow_redirects=False,
+        )
+    except requests.RequestException as e:
+        raise ValueError(f"Galaxy could not be reached to open the upload: {e}") from e
+
+    status = response.status_code
+    if is_redirect_status(status):
+        raise ValueError(redirect_refusal(status, response.headers.get("location"), endpoint))
+    if status == 413:
+        raise ValueError(
+            f"Galaxy refused an upload of {size} bytes: the file is larger than this Galaxy "
+            "accepts (HTTP 413). Nothing was uploaded."
+        )
+    if not 200 <= status < 300:
+        raise ValueError(
+            f"Galaxy did not open the upload (HTTP {status}){_galaxy_reason(response)}. "
+            "Nothing was uploaded."
+        )
+    # The address goes to whoever sends the bytes, so it has to be this Galaxy's upload
+    # route and nothing else: Galaxy builds the Location from the Host it saw, which need not
+    # be the configured URL, and a query or a second segment could point the bytes elsewhere.
+    kept = upload_path_in(response.headers.get("location") or "", prefix)
+    if kept is None or "?" in kept:
+        raise ValueError(
+            "Galaxy named an upload address outside its upload route, so it was not passed "
+            "on. Nothing was uploaded."
+        )
+    session_id = kept[len(prefix) :]
+    return GalaxyResult(
+        data={
+            "upload_url": f"{origin}{kept}",
+            "session_id": session_id,
+            "chunk_bytes": UPLOAD_CHUNK_SIZE,
+            "file_name": file_name,
+            "size": size,
+        },
+        success=True,
+        message=(
+            f"Opened an upload for {file_name} ({size} bytes). Send the bytes to upload_url, "
+            "then call finish_file_upload with session_id."
+        ),
+    )
+
+
+@mcp.tool(tags={"datasets", "write", "extended"})
+def finish_file_upload(history_id: str, session_id: str, file_name: str) -> GalaxyResult:
+    """
+    Make a dataset of a finished upload. Call it once every byte sent with
+    start_file_upload is in.
+
+    Galaxy is asked how much it has first: an upload that is not complete creates nothing
+    and says how many bytes arrived, so it can be resumed from there. Galaxy detects the
+    file's format.
+
+    Args:
+        history_id: Encoded id of the history that receives the dataset
+        session_id: The session_id start_file_upload returned
+        file_name: Name for the new dataset, without a folder, such as reads.fastq.gz
+
+    Returns:
+        GalaxyResult with Galaxy's answer in data: outputs (the new dataset) and jobs.
+    """
+    refusal = _upload_name_refusal(file_name)
+    if refusal:
+        raise ValueError(refusal)
+    if not _UPLOAD_SESSION.fullmatch(session_id):
+        raise ValueError(
+            "session_id must be the session_id start_file_upload returned. "
+            "Nothing was sent to Galaxy."
+        )
+
+    state = ensure_connected()
+    gi: GalaxyInstance = state["gi"]
+    origin, prefix = _upload_route(gi)
+    upload_url = f"{origin}{prefix}{session_id}"
+    try:
+        # A partial upload would become a dataset cut short without a word.
+        head = requests.head(
+            upload_url,
+            headers={**_credential_headers(gi), **_TUS_VERSION},
+            timeout=gi.timeout,
+            verify=gi.verify,
+            allow_redirects=False,
+        )
+    except requests.RequestException as e:
+        raise ValueError(f"Galaxy could not be reached to check the upload: {e}") from e
+    if is_redirect_status(head.status_code):
+        raise ValueError(
+            redirect_refusal(head.status_code, head.headers.get("location"), upload_url)
+        )
+    received = head.headers.get("upload-offset", "")
+    expected = head.headers.get("upload-length", "")
+    if not 200 <= head.status_code < 300 or not received.isdigit() or not expected.isdigit():
+        raise ValueError(
+            "Galaxy has no upload with this session_id; it may have expired. Start again with "
+            "start_file_upload. No dataset was created."
+        )
+    if received != expected:
+        raise ValueError(
+            f"The upload is incomplete: Galaxy has {int(received)} of {int(expected)} bytes. "
+            "Send the rest to upload_url from that offset, then call finish_file_upload again. "
+            "No dataset was created."
+        )
+
+    # Galaxy's fetch API, with the same element upload_file sends for a file it uploaded.
+    payload = {
+        "history_id": history_id,
+        "targets": [
+            {
+                "destination": {"type": "hdas"},
+                "elements": [
+                    {
+                        "src": "files",
+                        "ext": "auto",
+                        "dbkey": "?",
+                        "to_posix_lines": True,
+                        "space_to_tab": False,
+                        "name": file_name,
+                    }
+                ],
+            }
+        ],
+        "files_0|file_data": {"session_id": session_id, "name": file_name},
+        "auto_decompress": False,
+    }
+    with _gi_lock:
+        headers = dict(gi.json_headers)
+    try:
+        response = requests.post(
+            f"{gi.url}/tools/fetch",
+            json=payload,
+            headers=headers,
+            timeout=gi.timeout,
+            verify=gi.verify,
+            allow_redirects=False,
+        )
+    except requests.RequestException as e:
+        raise ValueError(f"Galaxy could not be reached to add the upload: {e}") from e
+    if is_redirect_status(response.status_code):
+        raise ValueError(
+            redirect_refusal(
+                response.status_code, response.headers.get("location"), f"{gi.url}/tools/fetch"
+            )
+        )
+    if not 200 <= response.status_code < 300:
+        raise ValueError(
+            f"Galaxy did not add the upload to the history (HTTP {response.status_code})"
+            f"{_galaxy_reason(response)}. The upload is still there: call finish_file_upload "
+            "again once that is fixed."
+        )
+    result = response.json()
+    jobs = result.get("jobs") if isinstance(result, dict) else None
+    return GalaxyResult(
+        data=result,
+        success=True,
+        message=(
+            f"Galaxy is adding {file_name} to history {history_id} "
+            f"({len(jobs) if isinstance(jobs, list) else 0} job(s))."
+        ),
+    )
 
 
 # Job states that will not change again, read off JobState (lib/galaxy/schema/states.py): the

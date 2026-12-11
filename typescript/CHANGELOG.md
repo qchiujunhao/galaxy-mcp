@@ -6,6 +6,18 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### `start_file_upload` and `finish_file_upload`: a file from the caller, straight to Galaxy
+
+Two new write operations, on both servers, for a file on the caller's side rather than on the
+server's machine. `start_file_upload` takes a file name and size, opens a tus upload on Galaxy
+and returns `upload_url`, `session_id` and `chunk_bytes`; the caller sends the bytes there with
+tus PATCH requests, so they never pass through the server. The address must be this Galaxy's
+upload route with one plain upload id, and is given on the configured origin; the API key is not
+in the answer. `finish_file_upload` checks with a HEAD that Galaxy holds every byte, then makes
+the dataset through `POST /api/tools/fetch`, as `upload_file` does. A partial upload creates
+nothing and says how many bytes arrived; a file name with a folder, a size out of range or a
+session id that is not one is refused before anything is sent. Both run in the browser build.
+
 ### galaxy-mcp can serve several Galaxies
 
 `buildServer` takes one Galaxy context as before, or several under names. Over several, every
