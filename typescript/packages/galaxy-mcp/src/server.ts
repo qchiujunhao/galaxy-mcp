@@ -11,7 +11,7 @@ import {
   type GalaxyContext,
 } from "@galaxyproject/galaxy-ops";
 import { galaxyLabel, registerCard, type CardSpec } from "./apps/card-page.js";
-import { datasetsCard, historiesCard, historyCard } from "./apps/cards.js";
+import { datasetsCard, historiesCard, historyCard, runStatusCard } from "./apps/cards.js";
 import { LaxArgumentsTransport } from "./lax-transport.js";
 import { galaxyUse, pickServer, readGalaxies, SERVER_PARAMETER, serverShape, shownUrl } from "./servers.js";
 import { inWireNames, toOperationInput, wireShape } from "./wire-names.js";
@@ -188,6 +188,18 @@ const readCards: { name: string; operation: string; card: CardSpec; guidance: st
       const name = await getHistoryName(String(input.historyId), ctx).catch(() => undefined);
       return name === undefined ? {} : { history_name: name };
     },
+  },
+  {
+    name: "show_run_status",
+    operation: "get_run_status",
+    card: runStatusCard,
+    guidance:
+      "Show a run you started as a card the user can follow: its state, job counts and outputs. Pass the " +
+      "run as get_run_status takes it. While the run is accepted, queued or running the card checks it " +
+      "again every 15 seconds while it is on screen, and stops once it settles; it never submits anything. " +
+      "Show it once per run, when the user should see it, and at most one card per reply across all show_* " +
+      "tools. For your own checks use get_run_status, which shows nothing, and wait for the outputs with " +
+      "wait_for_datasets.",
   },
 ];
 

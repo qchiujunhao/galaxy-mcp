@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cardPage } from "../src/apps/card-page";
-import { datasetsCard, historiesCard, historyCard } from "../src/apps/cards";
+import { datasetsCard, historiesCard, historyCard, runStatusCard } from "../src/apps/cards";
 import { runCard } from "./card-host";
 import { answer, contents, histories, openings } from "./preview/sample";
 
@@ -36,7 +36,7 @@ describe("the preview's sample results", () => {
   });
 
   it("open each card as a host would, with every kind of selected dataset", async () => {
-    for (const [name, card] of Object.entries({ histories: historiesCard, history: historyCard, datasets: datasetsCard })) {
+    for (const [name, card] of Object.entries({ histories: historiesCard, history: historyCard, datasets: datasetsCard, run: runStatusCard })) {
       const { tool, args } = openings[name]!;
       const shown = runCard(cardPage(card));
       await shown.initialize();
@@ -46,5 +46,11 @@ describe("the preview's sample results", () => {
     }
     const selected = (answer("show_datasets", openings.datasets!.args).data as { selected: { status: string }[] }).selected;
     expect(new Set(selected.map((entry) => entry.status))).toEqual(new Set(["available", "unavailable", "inaccessible"]));
+  });
+
+  it("move a run on each time it is read, ending completed", () => {
+    const states = [1, 2, 3, 4].map(() => (answer("get_run_status", { run_id: "0123456789abcdef" }).data as { state: string }).state);
+    expect(states.at(-1)).toBe("completed");
+    expect(states).toContain("running");
   });
 });

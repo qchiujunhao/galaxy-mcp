@@ -5,6 +5,9 @@
  * tool's arguments and result. The card never talks to Galaxy and holds no credential: "Show
  * more" first reveals rows it already has, then asks the host to call the card's read tool for
  * the next page (from the result's `next_offset`, with the arguments the card was opened with).
+ * A card over something still under way (`refreshSeconds`) calls that tool again on a timer while
+ * the frame is visible, and stops once the result says it is no longer pending. It only reads: the
+ * tool it calls is the one it was opened with, with the same arguments.
  * The page has no external scripts, styles or images.
  *
  * Protocol: https://github.com/modelcontextprotocol/ext-apps (`ui/initialize`,
@@ -25,9 +28,17 @@ export interface CardSpec {
   /** Arguments of the opening call to repeat on every page, by their wire names. */
   keep: string[];
   /**
-   * Page-side JavaScript: `(envelope, kept) => ({ items, total, nextOffset, scope, caption, title })`.
+   * Check again every this many seconds while the result is `pending`: call `openTool` with the
+   * opening call's arguments, only while the frame is visible. A failed check keeps what the card
+   * shows, stops the timer and offers Retry. Absent: the card never checks again by itself.
+   */
+  refreshSeconds?: number;
+  /**
+   * Page-side JavaScript:
+   * `(envelope, kept) => ({ items, total, nextOffset, scope, caption, title, notice, pending })`.
    * `total` and `nextOffset` are null when unknown or when there is nothing more to fetch. `title`
-   * heads the card in place of its own when the result names what is shown.
+   * heads the card in place of its own when the result names what is shown. `notice` is a line
+   * from the result shown above the rows, and `pending` says the result may still change.
    */
   read: string;
   /**
@@ -143,6 +154,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   const FETCH = ${FETCH};
   const PAGE_TOOL = ${JSON.stringify(card.pageTool ?? null)};
   const OPEN_TOOL = ${JSON.stringify(card.openTool ?? null)};
+  const REFRESH = ${JSON.stringify(card.refreshSeconds ?? null)};
   const KEEP = ${JSON.stringify(card.keep)};
   const TITLE = ${JSON.stringify(card.title)};
   const GALAXY = ${JSON.stringify(typeof galaxy === "string" ? galaxy : null)};
@@ -165,6 +177,10 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   let opened = null; // index of the row whose detail is open
   let loading = false;
   let failure = null;
+  let retry = null; // what a Retry under the rows repeats: the last page asked for, or a check
+  let checking = false;
+  let refreshTimer = null;
+  let checkWhenVisible = false;
   let origin = GALAXY;
 
   function post(message) {
@@ -200,6 +216,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     } else if (message.method === "ui/notifications/tool-result") {
       show(message.params);
     } else if (message.method === "ui/resource-teardown") {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
       post({ jsonrpc: "2.0", id: message.id, result: {} });
     } else if (message.method === "ui/notifications/host-context-changed") {
       applyHost(message.params);
@@ -312,6 +330,50 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     }
     opened = null;
     render();
+    schedule();
+  }
+
+  /**
+   * The next check of something still pending. Only one is ever waiting, and none once the result
+   * is settled, a check has failed, or the host cannot call tools. A check that falls due while
+   * the frame is hidden waits until it is visible again.
+   */
+  function schedule() {
+    clearTimeout(refreshTimer);
+    refreshTimer = null;
+    if (!REFRESH || !OPEN_TOOL || !canCallTools || !view?.pending || failure) return;
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      if (document.visibilityState === "hidden") checkWhenVisible = true;
+      else check();
+    }, REFRESH * 1000);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !checkWhenVisible) return;
+    checkWhenVisible = false;
+    check();
+  });
+
+  /** Ask again. A failure keeps the last result on show and says why under it, with Retry. */
+  async function check() {
+    if (checking) return;
+    checking = true;
+    failure = null;
+    render();
+    try {
+      const next = read(follow(envelope(await request("tools/call", { name: OPEN_TOOL, arguments: opening }))), kept);
+      view = next;
+      shown = Math.min(Math.max(shown, STEP), view.items.length);
+      if (opened !== null && opened >= view.items.length) opened = null;
+    } catch (error) {
+      failure = error.message;
+      retry = check;
+    } finally {
+      checking = false;
+      render();
+      schedule();
+    }
   }
 
   async function reopen() {
@@ -347,6 +409,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       shown = Math.min(view.items.length, shown + STEP);
     } catch (error) {
       failure = error.message;
+      retry = showMore;
     } finally {
       loading = false;
       render();
@@ -381,7 +444,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     );
     // What is shown, and how much of it: kept when the card is collapsed.
     const status = el("p", { className: "status" },
-      view ? [view.scope, counts()].filter(Boolean).join(" \\u00b7 ") : failure ? "Could not load" : "Waiting for Galaxy\\u2026");
+      view ? [view.scope, counts(), checking ? "Checking\\u2026" : ""].filter(Boolean).join(" \\u00b7 ") : failure ? "Could not load" : "Waiting for Galaxy\\u2026");
     if (collapsed) return root.replaceChildren(header, status);
     root.replaceChildren(header, status, ...(opened === null ? list() : detail()).filter(Boolean));
   }
@@ -413,9 +476,10 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     const more = shown < view.items.length || (PAGE_TOOL && view.nextOffset !== null && canCallTools);
     const actions = [
       shown > STEP ? el("button", { type: "button", className: "link", onclick: () => { shown = Math.max(STEP, shown - STEP); render(); } }, "Show less") : null,
-      more || failure ? el("button", { type: "button", className: "link", disabled: loading, onclick: showMore }, loading ? "Loading\\u2026" : failure ? "Retry" : "Show more") : null,
+      more || failure ? el("button", { type: "button", className: "link", disabled: loading || checking, onclick: failure ? retry || showMore : showMore }, loading || checking ? "Loading\\u2026" : failure ? "Retry" : "Show more") : null,
     ].filter(Boolean);
     return [
+      view.notice ? el("p", { className: "message" }, view.notice) : null,
       view.caption ? el("p", { className: "note" }, el("b", {}, "Assistant note"), view.caption) : null,
       rows.length ? el("ul", {}, ...rows) : el("p", { className: "message" }, EMPTY),
       failure ? el("p", { className: "error" }, failure) : null,
@@ -453,6 +517,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     canCallTools = Boolean(result?.hostCapabilities?.serverTools);
     applyHost(result?.hostContext);
     render();
+    // A result that arrived before the host said it can call tools is checked from now on.
+    schedule();
     post({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
     // Sizes are reported once the host has the card, starting now; collapsing shrinks it.
     new ResizeObserver(() => {

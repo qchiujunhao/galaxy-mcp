@@ -7,6 +7,7 @@ import type { CardSpec } from "./card-page.js";
 export const HISTORIES_CARD_URI = "ui://galaxy/histories.html";
 export const HISTORY_CARD_URI = "ui://galaxy/history.html";
 export const DATASETS_CARD_URI = "ui://galaxy/datasets.html";
+export const RUN_STATUS_CARD_URI = "ui://galaxy/run.html";
 
 // A page of a paged read: its rows, Galaxy's total and where the next page starts.
 const paged = (items: string) => `(page) => ({
@@ -110,4 +111,44 @@ export const datasetsCard: CardSpec = {
     return { name: name + (item.name_truncated ? "\\u2026" : ""), number: item.hid, kind: kindOf(item.extension), meta: [item.extension, bytes(item.file_size)], state: item.state, detail: ${datasetDetail} };
   }`,
   empty: "No datasets were selected.",
+};
+
+// get_run_status's states, as the card words them; the first three are still under way.
+const RUN_STATES = `{
+  accepted: "Accepted", queued: "Queued", running: "Running", completed: "Completed",
+  failed: "Failed", cancelled: "Cancelled", empty: "No jobs ran", unknown: "State unclear",
+}`;
+
+export const runStatusCard: CardSpec = {
+  uri: RUN_STATUS_CARD_URI,
+  title: "Galaxy run",
+  openTool: "get_run_status",
+  keep: [],
+  // A run moves on its own, so the card follows it until it settles.
+  refreshSeconds: 15,
+  read: `(answer) => {
+    const run = answer.data || {};
+    const jobs = run.jobs;
+    const items = run.outputs || [];
+    return {
+      items,
+      total: items.length,
+      nextOffset: null,
+      title: run.name || "",
+      scope: [
+        (${RUN_STATES})[run.state] || run.state,
+        jobs && jobs.total ? jobs.completed + " of " + jobs.total + (jobs.total === 1 ? " job" : " jobs") + " completed" : "",
+        jobs && jobs.failed ? jobs.failed + " failed" : "",
+      ].filter(Boolean).join(" \\u00b7 "),
+      notice: [answer.message, run.reason ? "Reason: " + run.reason : ""].filter(Boolean).join(" "),
+      pending: ["accepted", "queued", "running"].includes(run.state),
+    };
+  }`,
+  row: `(output) => ({
+    name: output.name || output.id,
+    kind: output.src === "hdca" ? "SET" : "DATA",
+    meta: [output.src === "hdca" ? "Collection" : "Dataset"],
+    detail: [["Output", output.name], ["Type", output.src === "hdca" ? "collection" : "dataset"], ["ID", output.id]],
+  })`,
+  empty: "No outputs listed yet.",
 };

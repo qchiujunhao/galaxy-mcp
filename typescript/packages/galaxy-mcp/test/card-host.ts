@@ -43,12 +43,46 @@ export class Node {
   }
 }
 
-export function runCard(html: string) {
+/** Timers for the card's own clock; a test that moves time itself passes its own. */
+export interface CardTimers {
+  setTimeout: (callback: () => void, ms: number) => unknown;
+  clearTimeout: (handle: unknown) => void;
+}
+
+/** A clock that moves only when told to, for a card that does something every so often. */
+export function manualClock() {
+  let now = 0;
+  let next = 0;
+  const due = new Map<number, { at: number; callback: () => void }>();
+  return {
+    setTimeout: (callback: () => void, ms: number) => (due.set(++next, { at: now + ms, callback }), next),
+    clearTimeout: (handle: unknown) => void due.delete(handle as number),
+    /** Move the clock on, running whatever fell due, then let the card settle. */
+    advance: async (ms: number) => {
+      now += ms;
+      for (const [handle, timer] of [...due].sort(([, a], [, b]) => a.at - b.at)) {
+        if (timer.at > now) continue;
+        due.delete(handle);
+        timer.callback();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    },
+  };
+}
+
+const realTimers: CardTimers = {
+  setTimeout: (callback, ms) => setTimeout(callback, ms),
+  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
+
+export function runCard(html: string, timers: CardTimers = realTimers) {
   const root = new Node("main");
   const sent: Record<string, any>[] = [];
   const parent = { postMessage: (message: Record<string, any>) => sent.push(message) };
   const listeners: ((event: { source: unknown; data: unknown }) => void)[] = [];
   const script = html.match(/<script>([\s\S]*)<\/script>/)![1]!;
+  // Whether the frame is on screen, which a card that checks again on a timer asks.
+  const page = { visibilityState: "visible", listeners: [] as (() => void)[] };
   runInNewContext(script, {
     window: { parent, addEventListener: (type: string, f: (typeof listeners)[number]) => type === "message" && listeners.push(f) },
     document: {
@@ -56,6 +90,10 @@ export function runCard(html: string) {
       createElement: (tag: string) => new Node(tag),
       createElementNS: (_namespace: string, tag: string) => new Node(tag),
       documentElement: { style: {}, getBoundingClientRect: () => ({ height: 200 }) },
+      get visibilityState() {
+        return page.visibilityState;
+      },
+      addEventListener: (type: string, f: () => void) => type === "visibilitychange" && page.listeners.push(f),
     },
     ResizeObserver: class {
       constructor(private readonly report: () => void) {}
@@ -63,8 +101,8 @@ export function runCard(html: string) {
         this.report();
       }
     },
-    setTimeout,
-    clearTimeout,
+    setTimeout: timers.setTimeout,
+    clearTimeout: timers.clearTimeout,
   });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const card = {
@@ -94,6 +132,17 @@ export function runCard(html: string) {
     // What the card says it is showing and how much of it: the line under its header.
     scope: () => root.all((n) => n.className === "status")[0]?.text ?? "",
     origin: () => root.all((n) => n.className === "origin")[0]?.text,
+    /** The line a card shows from its result above the rows. */
+    notice: () => root.all((n) => n.tag === "p" && n.className === "message")[0]?.text,
+    error: () => root.all((n) => n.tag === "p" && n.className === "error")[0]?.text,
+    /** Put the frame off screen or back, as a host does when the user scrolls or switches away. */
+    setVisible: async (visible: boolean) => {
+      page.visibilityState = visible ? "visible" : "hidden";
+      for (const listener of page.listeners) listener();
+      await settle();
+    },
+    /** The tool calls the card has asked the host to make. */
+    calls: () => sent.filter((message) => message.method === "tools/call").map((message) => message.params),
   };
   return card;
 }

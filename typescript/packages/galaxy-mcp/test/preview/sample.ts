@@ -83,6 +83,7 @@ export const contents = [
 export const openings: Record<string, { tool: string; args: Record<string, unknown> }> = {
   histories: { tool: "show_histories", args: { limit: 10 } },
   history: { tool: "show_history", args: { history_id: "h1", limit: 10, order: "hid-dsc" } },
+  run: { tool: "show_run_status", args: { run_id: "0123456789abcdef" } },
   datasets: {
     tool: "show_datasets",
     args: { history_id: "h1", dataset_ids: ["d24", "d23", "d7", "not-in-this-history", "d-private"], caption: "The reports from today's run, and the read that failed" },
@@ -149,5 +150,40 @@ export function answer(tool: string, args: Record<string, unknown>): Envelope {
       count: selected.length,
     };
   }
+  if (tool === "show_run_status" || tool === "get_run_status") return runAnswer();
   return { success: false, message: `The preview has no answer for ${tool}.` };
+}
+
+/**
+ * A workflow run that moves on each time it is read, so a previewed run card can be watched
+ * checking again: two reads while it runs, then done. Restarting the preview starts it over.
+ */
+let runReads = 0;
+function runAnswer(): Envelope {
+  const step = Math.min(runReads++, 2);
+  const completed = [1, 2, 4][step]!;
+  const state = step === 2 ? "completed" : "running";
+  const outputs = [
+    { name: "Trimmed reads", id: "c6", src: "hdca" },
+    { name: "Alignment summary", id: "d23", src: "hda" },
+    { name: "MultiQC report", id: "d24", src: "hda" },
+  ];
+  return {
+    success: true,
+    data: {
+      kind: "workflow",
+      id: "0123456789abcdef",
+      name: "RNA-seq: trim, align and count",
+      state,
+      history_id: "h1",
+      jobs: { completed, failed: 0, running: 4 - completed, queued: 0, other: 0, total: 4 },
+      job_ids: null,
+      outputs: outputs.slice(0, step + 1),
+      reason: null,
+    },
+    message:
+      state === "completed"
+        ? "Every job completed successfully. Read the outputs to review the results."
+        : "The run is in progress. Check it again later for its latest state.",
+  };
 }

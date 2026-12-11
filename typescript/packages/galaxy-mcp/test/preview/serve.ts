@@ -5,7 +5,7 @@
  */
 import { createServer } from "node:http";
 import { cardPage } from "../../src/apps/card-page";
-import { datasetsCard, historiesCard, historyCard } from "../../src/apps/cards";
+import { datasetsCard, historiesCard, historyCard, runStatusCard } from "../../src/apps/cards";
 import { toolResult } from "../../src/server";
 import { hostPage } from "./host";
 import { answer, openings } from "./sample";
@@ -14,6 +14,7 @@ const cards = {
   histories: { card: historiesCard, label: "show_histories" },
   history: { card: historyCard, label: "show_history" },
   datasets: { card: datasetsCard, label: "show_datasets" },
+  run: { card: runStatusCard, label: "show_run_status" },
 };
 
 const port = Number(process.env.PORT ?? 5179);

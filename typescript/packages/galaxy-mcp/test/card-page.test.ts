@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cardPage, type CardSpec } from "../src/apps/card-page";
 import { datasetsCard, historiesCard, historyCard } from "../src/apps/cards";
-import { runCard as runPage, toolResult } from "./card-host";
+import { manualClock, runCard as runPage, toolResult } from "./card-host";
 
 /** A card over a made-up paged read, so the page's own behaviour is what is under test. */
 const spec: CardSpec = {
@@ -238,5 +238,106 @@ describe("the card page", () => {
     for (const card of [spec, historiesCard, historyCard, datasetsCard]) {
       expect(cardPage(card)).not.toMatch(/\b(src|href)=|@import|url\(|innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
     }
+  });
+});
+
+/** A card over something that moves on its own, checked again every 15 seconds while running. */
+const followed: CardSpec = {
+  uri: "ui://test/job.html",
+  title: "Job",
+  openTool: "get_job",
+  keep: [],
+  refreshSeconds: 15,
+  read: `(answer) => ({
+    items: answer.data.outputs,
+    total: answer.data.outputs.length,
+    nextOffset: null,
+    scope: answer.data.state,
+    notice: answer.message,
+    pending: answer.data.state === "running",
+  })`,
+  row: `(name) => ({ name, meta: [] })`,
+  empty: "No outputs yet.",
+};
+
+const job = (state: string, outputs: string[] = []) => ({
+  content: [{ type: "text", text: JSON.stringify({ success: true, data: { state, outputs }, message: `The job is ${state}.` }) }],
+});
+
+describe("a card that follows something under way", () => {
+  async function opened(state: string, outputs: string[] = [], serverTools = true) {
+    const clock = manualClock();
+    const card = runPage(cardPage(followed), clock);
+    await card.deliver({ id: card.sent[0]!.id, result: { hostCapabilities: serverTools ? { serverTools: {} } : {}, hostContext: {} } });
+    await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { job_id: "j1" } } });
+    await card.deliver({ method: "ui/notifications/tool-result", params: job(state, outputs) });
+    return { card, clock };
+  }
+
+  it("checks again every 15 seconds with the opening arguments, and stops once it settles", async () => {
+    const { card, clock } = await opened("running");
+    expect(card.notice()).toBe("The job is running.");
+    await clock.advance(14_999);
+    expect(card.calls()).toEqual([]);
+    await clock.advance(1);
+    expect(card.calls()).toEqual([{ name: "get_job", arguments: { job_id: "j1" } }]);
+    expect(card.scope()).toContain("Checking\u2026");
+    await card.deliver({ id: card.sent.at(-1)!.id, result: job("running", ["first.bam"]) });
+    expect(card.rows()).toEqual(["first.bam"]);
+    await clock.advance(15_000);
+    expect(card.calls()).toHaveLength(2);
+    await card.deliver({ id: card.sent.at(-1)!.id, result: job("done", ["first.bam", "second.bam"]) });
+    expect(card.scope()).toBe("done \u00b7 Showing 2 of 2");
+    expect(card.notice()).toBe("The job is done.");
+    await clock.advance(120_000);
+    expect(card.calls()).toHaveLength(2);
+  });
+
+  it("waits while it is off screen, and checks when it is back", async () => {
+    const { card, clock } = await opened("running");
+    await card.setVisible(false);
+    await clock.advance(60_000);
+    expect(card.calls()).toEqual([]);
+    await card.setVisible(true);
+    expect(card.calls()).toHaveLength(1);
+  });
+
+  it("keeps the last result when a check fails, stops, and checks again only when asked", async () => {
+    const { card, clock } = await opened("running", ["first.bam"]);
+    await clock.advance(15_000);
+    await card.deliver({ id: card.sent.at(-1)!.id, result: { isError: true, content: [{ type: "text", text: "Galaxy is down" }] } });
+    expect(card.rows()).toEqual(["first.bam"]);
+    expect(card.scope()).toBe("running \u00b7 Showing 1 of 1");
+    expect(card.error()).toBe("Galaxy is down");
+    await clock.advance(120_000);
+    expect(card.calls()).toHaveLength(1);
+    const retrying = card.click("Retry");
+    expect(card.calls()).toEqual([
+      { name: "get_job", arguments: { job_id: "j1" } },
+      { name: "get_job", arguments: { job_id: "j1" } },
+    ]);
+    await card.deliver({ id: card.sent.at(-1)!.id, result: job("running", ["first.bam"]) });
+    await retrying;
+    expect(card.error()).toBeUndefined();
+    // Checking by hand puts the timer back while the job is still running.
+    await clock.advance(15_000);
+    expect(card.calls()).toHaveLength(3);
+  });
+
+  it("never checks a settled result, or where the host cannot call tools", async () => {
+    const settled = await opened("done");
+    await settled.clock.advance(60_000);
+    expect(settled.card.calls()).toEqual([]);
+    const toolless = await opened("running", [], false);
+    await toolless.clock.advance(60_000);
+    expect(toolless.card.calls()).toEqual([]);
+  });
+
+  it("is a card like any other without refreshSeconds", async () => {
+    const card = runPage(cardPage({ ...followed, refreshSeconds: undefined }), manualClock());
+    expect(cardPage({ ...followed, refreshSeconds: undefined })).toContain("const REFRESH = null;");
+    await card.initialize();
+    await card.open({ job_id: "j1" }, { state: "running", outputs: [] }, null);
+    expect(card.calls()).toEqual([]);
   });
 });

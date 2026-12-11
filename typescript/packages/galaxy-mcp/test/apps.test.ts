@@ -3,9 +3,19 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createGalaxyContext } from "@galaxyproject/galaxy-ops";
 import { cardPage, galaxyLabel } from "../src/apps/card-page";
-import { DATASETS_CARD_URI, HISTORIES_CARD_URI, HISTORY_CARD_URI, datasetsCard, historiesCard, historyCard } from "../src/apps/cards";
+import {
+  DATASETS_CARD_URI,
+  HISTORIES_CARD_URI,
+  HISTORY_CARD_URI,
+  RUN_STATUS_CARD_URI,
+  datasetsCard,
+  historiesCard,
+  historyCard,
+  runStatusCard,
+} from "../src/apps/cards";
 import { buildServer, toolNames } from "../src/server";
-import { runCard } from "./card-host";
+import { readFileSync } from "node:fs";
+import { manualClock, runCard } from "./card-host";
 
 const histories = [
   { id: "h1", name: "RNA-seq", count: 4, update_time: "2026-10-21T12:00:00.000000" },
@@ -58,7 +68,7 @@ describe("MCP Apps cards", () => {
   it("add a show_* tool beside each read, pointing at its card, and change nothing else", async () => {
     const off = (await (await connect(false)).listTools()).tools;
     const { tools } = await (await connect(true)).listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual([...toolNames(), "show_datasets", "show_histories", "show_history"].sort());
+    expect(tools.map((t) => t.name).sort()).toEqual([...toolNames(), "show_datasets", "show_histories", "show_history", "show_run_status"].sort());
     // The one difference: tools the cards do not call are kept to the model (see the next test).
     const withoutVisibility = tools.filter((t) => !t.name.startsWith("show_")).map(({ _meta, ...rest }) => {
       const { visibility: _v, ...ui } = ((_meta?.ui ?? {}) as Record<string, unknown>);
@@ -68,6 +78,7 @@ describe("MCP Apps cards", () => {
     for (const [show, read, uri] of [
       ["show_histories", "get_histories", HISTORIES_CARD_URI],
       ["show_history", "get_history_contents", HISTORY_CARD_URI],
+      ["show_run_status", "get_run_status", RUN_STATUS_CARD_URI],
     ] as const) {
       const shown = tools.find((t) => t.name === show)!;
       const plain = tools.find((t) => t.name === read)!;
@@ -82,11 +93,12 @@ describe("MCP Apps cards", () => {
   it("let a card's frame call only the reads it pages through, keeping every other tool to the model", async () => {
     const { tools } = await (await connect(true)).listTools();
     const visibility = (name: string) => (tools.find((t) => t.name === name)!._meta?.ui as { visibility?: string[] } | undefined)?.visibility;
-    for (const name of ["get_histories", "get_history_contents", "show_datasets"]) expect(visibility(name), name).toBeUndefined();
-    // Those three are what the cards' own definitions name, which is where the server reads them from.
-    const named = [historiesCard, historyCard, datasetsCard].flatMap((card) => [card.pageTool, card.openTool]).filter(Boolean);
-    expect([...new Set(named)].sort()).toEqual(["get_histories", "get_history_contents", "show_datasets"]);
-    for (const tool of tools.filter((t) => !["get_histories", "get_history_contents", "show_datasets"].includes(t.name))) {
+    const callable = ["get_histories", "get_history_contents", "get_run_status", "show_datasets"];
+    for (const name of callable) expect(visibility(name), name).toBeUndefined();
+    // Those four are what the cards' own definitions name, which is where the server reads them from.
+    const named = [historiesCard, historyCard, datasetsCard, runStatusCard].flatMap((card) => [card.pageTool, card.openTool]).filter(Boolean);
+    expect([...new Set(named)].sort()).toEqual(callable);
+    for (const tool of tools.filter((t) => !callable.includes(t.name))) {
       expect(visibility(tool.name), tool.name).toEqual(["model"]);
     }
     expect(visibility("run_tool")).toEqual(["model"]);
@@ -97,7 +109,7 @@ describe("MCP Apps cards", () => {
 
   it("serve each card as an MCP App", async () => {
     const client = await connect(true);
-    for (const card of [historiesCard, historyCard, datasetsCard]) {
+    for (const card of [historiesCard, historyCard, datasetsCard, runStatusCard]) {
       const { contents: served } = await client.readResource({ uri: card.uri });
       // Each page names the Galaxy this server is over.
       expect(served).toEqual([expect.objectContaining({ uri: card.uri, mimeType: "text/html;profile=mcp-app", text: cardPage(card, "galaxy.invalid") })]);
@@ -293,5 +305,53 @@ describe("the histories card", () => {
     expect(unnamed.scope()).toBe("Named \u201c\u201d · Showing 0 of 0");
     void card.click("Show more");
     expect(card.sent.at(-1)!.params.arguments).toEqual({ name: "RNA-seq", limit: 20, offset: 1 });
+  });
+});
+
+/** get_run_status's own answer for a case, as both servers give it (contract/envelopes). */
+const runAnswer = (name: string) => ({
+  content: [{ type: "text", text: readFileSync(new URL(`../../../../contract/envelopes/get_run_status/${name}.json`, import.meta.url), "utf8") }],
+});
+
+describe("the run status card", () => {
+  async function open(arguments_: Record<string, unknown>, answer: string) {
+    const clock = manualClock();
+    const card = runCard(cardPage(runStatusCard), clock);
+    await card.initialize();
+    await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: arguments_ } });
+    await card.deliver({ method: "ui/notifications/tool-result", params: runAnswer(answer) });
+    return { card, clock };
+  }
+
+  it("titles a run with its name and says how far it is, then checks it again with the same handle", async () => {
+    const { card, clock } = await open({ job_ids: ["0a0a0a0a0a0a0a0a", "0b0b0b0b0b0b0b0b"] }, "tool_run_by_jobs");
+    expect(card.title()).toBe("Concatenate datasets");
+    expect(card.scope()).toBe("Running \u00b7 1 of 2 jobs completed \u00b7 Showing 2 of 2");
+    expect(card.notice()).toBe("The run is in progress. Check it again later for its latest state.");
+    expect(card.rows()).toEqual(["out_file1", "out_file1"]);
+    await clock.advance(15_000);
+    expect(card.calls()).toEqual([{ name: "get_run_status", arguments: { job_ids: ["0a0a0a0a0a0a0a0a", "0b0b0b0b0b0b0b0b"] } }]);
+    await card.deliver({ id: card.sent.at(-1)!.id, result: runAnswer("tool_request_after_no_invocation") });
+    expect(card.scope()).toBe("Completed \u00b7 1 of 1 job completed \u00b7 Showing 2 of 2");
+    await clock.advance(60_000);
+    expect(card.calls()).toHaveLength(1);
+  });
+
+  it("gives a failed run's reason and does not check it again", async () => {
+    const { card, clock } = await open({ run_id: "1c1c1c1c1c1c1c1c" }, "workflow_failed");
+    expect(card.title()).toBe("RNA-seq QC");
+    expect(card.scope()).toBe("Failed \u00b7 Showing 0 of 0");
+    expect(card.notice()).toContain("Reason: workflow output not found: No output 'x'");
+    expect(card.root.text).toContain("No outputs listed yet.");
+    await clock.advance(60_000);
+    expect(card.calls()).toEqual([]);
+  });
+
+  it("opens an output to its id", async () => {
+    const { card } = await open({ run_id: "1c1c1c1c1c1c1c1c" }, "workflow_completed");
+    expect(card.rows()).toEqual(["Counts table", "Trimmed reads"]);
+    await card.root.all((n) => n.tag === "button" && n.className === "row")[1]!.listeners.click!();
+    expect(card.root.text).toContain("Typecollection");
+    expect(card.root.text).toContain("IDc0000002");
   });
 });
