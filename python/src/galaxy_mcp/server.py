@@ -4474,57 +4474,24 @@ _RUN_STATE_SENTENCES = {
 _RUN_MAX_OUTPUTS = 50
 _RUN_MAX_JOB_IDS = 20
 _RUN_MAX_JOBS_ASKED = 100
-_INVOCATION_STATES = (
-    "new",
-    "requires_materialization",
-    "ready",
-    "scheduled",
-    "cancelled",
-    "cancelling",
-    "failed",
-    "completed",
-)
 _LOOKS_LIKE_HID = re.compile(r"#?\d{1,6}")
+# Said after a failed read that is not "no such run": the state is unconfirmed, and a second
+# submission would run the analysis twice.
+_RUN_UNCONFIRMED = (
+    "The run's state is unconfirmed; check it again with get_run_status, and do not submit "
+    "it again."
+)
 
 
-class _NoSuchRunError(Exception):
-    """Galaxy holds nothing of the kind asked for under this id: a 404, or a 400 for an id
-    it could not decode."""
-
-
-class _RunUnreadError(Exception):
-    """A read that did not answer with a record, for a reason the caller can be told."""
-
-    def __init__(self, why: str):
-        super().__init__(why)
-        self.why = why
-
-
-def _run_get(path: str, params: dict[str, Any] | None = None) -> Any:
-    """GET one answer for get_run_status or wait_for_datasets.
-
-    A failure raises _NoSuchRunError (Galaxy holds nothing under the id) or _RunUnreadError.
-    """
-    state = ensure_connected()
-    base_url = state["url"] or normalized_galaxy_url or ""
+def _run_read(read: Callable[[], Any], not_found: str) -> Any:
+    """One read get_run_status makes: its answer, `not_found` for a 400 (an id Galaxy cannot
+    decode) or a 404, and format_error's sentence for any other failure."""
     try:
-        response = requests.get(
-            f"{base_url}api/{path}",
-            headers={"x-api-key": state["api_key"]},
-            params=params,
-            timeout=30,
-            allow_redirects=False,
-        )
-    except requests.RequestException as e:
-        raise _RunUnreadError("the request to Galaxy did not complete") from e
-    if response.status_code in (400, 404):
-        raise _NoSuchRunError()
-    if not 200 <= response.status_code < 300:
-        raise _RunUnreadError(f"Galaxy answered HTTP {response.status_code}")
-    try:
-        return response.json()
-    except ValueError as e:
-        raise _RunUnreadError("Galaxy's answer was not JSON") from e
+        return read()
+    except Exception as e:
+        if _http_status(e) in (400, 404):
+            raise ValueError(not_found) from None
+        raise ValueError(f"{format_error('Get run status', e)}. {_RUN_UNCONFIRMED}") from e
 
 
 def _text(value: Any) -> str | None:
@@ -4552,8 +4519,6 @@ def _run_outputs(*groups: tuple[Any, str]) -> list[dict[str, str]] | None:
 def _count_jobs(states: dict[str, Any]) -> dict[str, int]:
     counts = {"completed": 0, "failed": 0, "running": 0, "queued": 0, "other": 0, "total": 0}
     for job_state, count in states.items():
-        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
-            raise _RunUnreadError("Galaxy's job counts were not counts")
         counts["total"] += count
         if job_state == "ok":
             counts["completed"] += count
@@ -4609,19 +4574,17 @@ def _new_run(kind: str, run_id: str | None) -> dict[str, Any]:
     }
 
 
-def _read_jobs(run: dict[str, Any], job_ids: list[str]) -> None:
+def _read_jobs(gi: GalaxyInstance, run: dict[str, Any], job_ids: list[str]) -> None:
     """Fill a tool run in from the jobs run_tool answered with."""
     jobs: list[dict[str, Any]] = []
     for job_id in job_ids:
-        try:
-            job = _run_get(f"jobs/{job_id}")
-        except _NoSuchRunError:
-            raise ValueError(
-                f"Galaxy has no job with id '{job_id}'. Pass the ids of the jobs run_tool "
-                "answered with (its data.jobs)."
-            ) from None
+        job = _run_read(
+            lambda job_id=job_id: gi.jobs.show_job(job_id),
+            f"Galaxy has no job with id '{job_id}'. Pass the ids of the jobs run_tool answered "
+            "with (its data.jobs).",
+        )
         if not _is_this_record(job, job_id):
-            raise _RunUnreadError(f"Galaxy's answer for job '{job_id}' was not that job's record")
+            raise ValueError(f"{_not_that_record('job', job_id)} {_RUN_UNCONFIRMED}")
         jobs.append(job)
     states: dict[str, int] = {}
     reason = None
@@ -4644,20 +4607,20 @@ def _read_jobs(run: dict[str, Any], job_ids: list[str]) -> None:
     tool_id = _text(first.get("tool_id"))
     if tool_id:
         # Only the label: a tool that will not give its name leaves the state as read.
-        with contextlib.suppress(_NoSuchRunError, _RunUnreadError):
-            run["name"] = (
-                _text(_record(_run_get(f"tools/{quote(tool_id, safe='')}")).get("name"))
-                or run["name"]
-            )
+        with contextlib.suppress(Exception):
+            run["name"] = _text(_record(gi.tools.show_tool(tool_id)).get("name")) or run["name"]
 
 
-def _read_invocation(run: dict[str, Any], invocation_id: str) -> None:
-    invocation = _run_get(f"invocations/{invocation_id}")
-    if (
-        not _is_this_record(invocation, invocation_id)
-        or invocation.get("state") not in _INVOCATION_STATES
-    ):
-        raise _RunUnreadError("Galaxy's answer was not this invocation's record")
+def _read_invocation(gi: GalaxyInstance, run: dict[str, Any], invocation_id: str) -> None:
+    not_found = (
+        f"Galaxy has no workflow invocation with id '{invocation_id}'. Pass the invocation id "
+        "invoke_workflow answered with, or a tool run's job ids as job_ids -- not a history or "
+        "dataset id."
+    )
+    invocation = _run_read(lambda: gi.invocations.show_invocation(invocation_id), not_found)
+    if not _is_this_record(invocation, invocation_id):
+        raise ValueError(f"{_not_that_record('invocation', invocation_id)} {_RUN_UNCONFIRMED}")
+    state = invocation.get("state")
     run["history_id"] = _text(invocation.get("history_id"))
     run["outputs"] = _run_outputs(
         (invocation.get("outputs"), "hda"), (invocation.get("output_collections"), "hdca")
@@ -4665,11 +4628,11 @@ def _read_invocation(run: dict[str, Any], invocation_id: str) -> None:
     workflow_id = _text(invocation.get("workflow_id"))
     if workflow_id:
         # An invocation's workflow_id names the Workflow version, not the StoredWorkflow.
-        with contextlib.suppress(_NoSuchRunError, _RunUnreadError):
-            workflow = _record(_run_get(f"workflows/{workflow_id}", {"instance": "true"}))
+        with contextlib.suppress(Exception):
+            workflow = _record(gi.workflows.show_workflow(workflow_id, instance=True))
             run["name"] = _text(workflow.get("name")) or run["name"]
-    if invocation["state"] in ("cancelled", "failed"):
-        run["state"] = invocation["state"]
+    if state in ("cancelled", "failed"):
+        run["state"] = state
         messages = invocation.get("messages")
         reasons = []
         for message in (messages if isinstance(messages, list) else [])[:3]:
@@ -4680,27 +4643,29 @@ def _read_invocation(run: dict[str, Any], invocation_id: str) -> None:
                 reasons.append(": ".join(part for part in parts if part))
         run["reason"] = "; ".join(reasons)[:800] or None
         return
-    summary = _run_get(f"invocations/{invocation_id}/jobs_summary")
-    states = _record(summary).get("states")
-    if not isinstance(states, dict):
-        raise _RunUnreadError("Galaxy did not give the invocation's job states")
+    summary = _record(
+        _run_read(lambda: gi.invocations.get_invocation_summary(invocation_id), not_found)
+    )
+    states = {
+        s: n
+        for s, n in _record(summary.get("states")).items()
+        if isinstance(n, int) and not isinstance(n, bool)
+    }
     run["job_counts"] = _count_jobs(states)
     # 'scheduled' and a populated_state of 'ok' say every step was expanded into jobs, not
     # that those jobs succeeded.
-    populated = (
-        invocation["state"] in ("scheduled", "completed") and summary.get("populated_state") == "ok"
-    )
+    populated = state in ("scheduled", "completed") and summary.get("populated_state") == "ok"
     # A failure is the one get_invocations reports for the same invocation, failing while
     # other jobs still move; anything else is read off the jobs, since that outcome can pass
     # on Galaxy's own "completed".
-    outcome = _invocation_outcome(invocation["state"], states)
+    outcome = _invocation_outcome(state, states)
     if outcome == "failing":
         run["state"] = "failing"
     elif summary.get("populated_state") == "failed" or outcome == "failed":
         run["state"] = "failed"
     else:
         run["state"] = _jobs_state(states, run["job_counts"], populated)
-    if invocation["state"] == "cancelling":
+    if state == "cancelling":
         run["state"] = "running"
         run["reason"] = (
             "Cancellation was requested; Galaxy has not yet confirmed that the run stopped."
@@ -4767,25 +4732,13 @@ def get_run_status(
     handles = job_ids if job_ids is not None else [cast(str, invocation_id)]
     for handle in handles:
         _check_run_handle(handle)
-    ensure_connected()
+    gi: GalaxyInstance = ensure_connected()["gi"]
 
     run = _new_run("tool" if job_ids is not None else "workflow", invocation_id)
-    try:
-        if job_ids is not None:
-            _read_jobs(run, job_ids)
-        else:
-            _read_invocation(run, cast(str, invocation_id))
-    except _NoSuchRunError:
-        raise ValueError(
-            f"Galaxy has no workflow invocation with id '{invocation_id}'. Pass the invocation "
-            "id invoke_workflow answered with, or a tool run's job ids as job_ids -- not a "
-            "history or dataset id."
-        ) from None
-    except _RunUnreadError as e:
-        raise ValueError(
-            f"Could not confirm the state of this run: {e.why}. The run itself is not "
-            "affected; check it again with get_run_status, and do not submit it again."
-        ) from e
+    if job_ids is not None:
+        _read_jobs(gi, run, job_ids)
+    else:
+        _read_invocation(gi, run, cast(str, invocation_id))
     return GalaxyResult(
         data=run,
         success=True,
@@ -4821,32 +4774,32 @@ def _wait_read(history_id: str, wanted: list[str] | None) -> list[dict[str, Any]
 
 
 def _wait_read_page(history_id: str, offset: int) -> list[dict[str, Any]]:
+    gi: GalaxyInstance = ensure_connected()["gi"]
+    unconfirmed = "Their states are unconfirmed; call wait_for_datasets again."
     try:
-        contents = _run_get(
-            f"histories/{history_id}/contents",
-            {
+        contents = gi.histories._get(
+            id=history_id,
+            contents=True,
+            params={
                 "v": "dev",
                 "order": "hid-dsc",
-                "limit": str(_WAIT_PAGE),
-                "offset": str(offset),
+                "limit": _WAIT_PAGE,
+                "offset": offset,
                 "keys": "id,hid,name,state",
                 "q": ["deleted", "history_content_type"],
                 "qv": ["false", "dataset"],
             },
         )
-    except _NoSuchRunError:
-        raise ValueError(
-            f"Galaxy has no history with id '{history_id}'. Take the id from get_histories."
-        ) from None
-    except _RunUnreadError as e:
-        raise ValueError(
-            f"Could not read the datasets of history '{history_id}': {e.why}. Their states are "
-            "unconfirmed; call wait_for_datasets again."
-        ) from e
+    except Exception as e:
+        if _http_status(e) in (400, 404):
+            raise ValueError(
+                f"Galaxy has no history with id '{history_id}'. Take the id from get_histories."
+            ) from None
+        raise ValueError(f"{format_error('Wait for datasets', e)}. {unconfirmed}") from e
     if not isinstance(contents, list):
         raise ValueError(
-            f"Could not read the datasets of history '{history_id}': Galaxy's answer was not a "
-            "list. Their states are unconfirmed; call wait_for_datasets again."
+            f"Galaxy's answer for the datasets of history '{history_id}' was not a list. "
+            + unconfirmed
         )
     datasets = []
     for value in contents:

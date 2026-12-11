@@ -20,7 +20,7 @@ function galaxy(routes: Record<string, Reply>) {
       const reply = routes[path] ?? { status: 404, data: undefined };
       const status = reply.status ?? 200;
       return status < 300
-        ? { data: JSON.stringify(reply.data), response: { status } }
+        ? { data: reply.data, response: { status } }
         : { error: "{}", response: { status } };
     },
   });
@@ -151,7 +151,7 @@ describe("get_run_status", () => {
     const { ctx } = galaxy({ [`/api/invocations/${INVOCATION}`]: { status: 503 } });
     const err = await getRunStatus({ invocationId: INVOCATION }, ctx).catch((e) => e);
     expect(err).toBeInstanceOf(GalaxyConnectionError);
-    expect(err.message).toMatch(/Galaxy answered HTTP 503.*do not submit it again/);
+    expect(err.http?.status).toBe(503);
   });
 
   it.each([

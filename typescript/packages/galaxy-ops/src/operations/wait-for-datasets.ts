@@ -1,8 +1,10 @@
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
-import { GalaxyConnectionError, GalaxyNotFoundError, GalaxyValidationError } from "../errors";
+import { GalaxyConnectionError, GalaxyError, GalaxyNotFoundError, GalaxyValidationError } from "../errors";
+import { legacyGet } from "../legacy";
+import { pyFormatError } from "../python-failure";
 import { isEncodedId } from "./encoded-id";
-import { LOOKS_LIKE_HID, NoSuchRun, readRecord, RunUnread } from "./get-run-status";
+import { LOOKS_LIKE_HID } from "./get-run-status";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, Operation } from "./types";
 
@@ -50,23 +52,31 @@ async function readDatasets(ctx: GalaxyContext, historyId: string, wanted: strin
 async function readPage(ctx: GalaxyContext, historyId: string, offset: number): Promise<WaitItem[]> {
   let contents: unknown;
   try {
-    contents = await readRecord(ctx, `/api/histories/${historyId}/contents`, {
-      v: "dev",
-      order: "hid-dsc",
-      limit: String(PAGE),
-      offset: String(offset),
-      keys: "id,hid,name,state",
-      q: ["deleted", "history_content_type"],
-      qv: ["false", "dataset"],
+    contents = await legacyGet(ctx, `/api/histories/${historyId}/contents`, {
+      params: {
+        query: {
+          v: "dev",
+          order: "hid-dsc",
+          limit: PAGE,
+          offset,
+          keys: "id,hid,name,state",
+          q: ["deleted", "history_content_type"],
+          qv: ["false", "dataset"],
+        },
+      },
     });
   } catch (err) {
-    if (err instanceof NoSuchRun) {
+    const status = err instanceof GalaxyError ? err.http?.status : undefined;
+    if (status === 400 || status === 404) {
       throw new GalaxyNotFoundError(`Galaxy has no history with id '${historyId}'. Take the id from get_histories.`);
     }
-    if (err instanceof RunUnread) throw unconfirmed(historyId, err.message);
     throw err;
   }
-  if (!Array.isArray(contents)) throw unconfirmed(historyId, "Galaxy's answer was not a list");
+  if (!Array.isArray(contents)) {
+    throw new GalaxyConnectionError(
+      `Galaxy's answer for the datasets of history '${historyId}' was not a list. ${UNCONFIRMED}`,
+    );
+  }
   return contents.flatMap((raw) => {
     const value = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     if (typeof value.id !== "string") return [];
@@ -82,11 +92,8 @@ async function readPage(ctx: GalaxyContext, historyId: string, offset: number): 
   });
 }
 
-const unconfirmed = (historyId: string, why: string) =>
-  new GalaxyConnectionError(
-    `Could not read the datasets of history '${historyId}': ${why}. Their states are ` +
-      "unconfirmed; call wait_for_datasets again.",
-  );
+/** Said after a failed read, as server.py's wait_for_datasets says it. */
+const UNCONFIRMED = "Their states are unconfirmed; call wait_for_datasets again.";
 
 function summarize(datasets: WaitItem[], wanted: string[], waited: number): WaitSummary {
   const byId = new Map(datasets.map((dataset) => [dataset.id, dataset]));
@@ -200,6 +207,10 @@ export const waitForDatasetsOp: Operation<typeof input, WaitSummary> = {
   input,
   run,
   project: (out, i) => ({ message: message(out, i.datasetIds == null) }),
+  failure: {
+    shape: "bioblend-get",
+    sentence: (text, status) => `${pyFormatError("Wait for datasets", text, status)}. ${UNCONFIRMED}`,
+  },
 };
 
 register(waitForDatasetsOp as AnyOperation);

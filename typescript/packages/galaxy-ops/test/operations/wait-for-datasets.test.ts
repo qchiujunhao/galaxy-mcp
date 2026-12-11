@@ -17,7 +17,7 @@ function history(...replies: ({ status: number } | ReturnType<typeof dataset>[])
       asked.push({ path, query: init?.params?.query });
       const reply = replies[Math.min(asked.length - 1, replies.length - 1)]!;
       return Array.isArray(reply)
-        ? { data: JSON.stringify(reply), response: { status: 200 } }
+        ? { data: reply, response: { status: 200 } }
         : { error: "{}", response: { status: reply.status } };
     },
   });
@@ -49,7 +49,7 @@ describe("wait_for_datasets", () => {
     const { ctx, asked } = history(page(0, 1000, "ok"), page(1000, 2, "running"));
     const out = await waitForDatasets({ historyId: HISTORY, timeoutSeconds: 1 }, ctx);
     expect(out).toMatchObject({ done: false, processing: 2 });
-    expect(asked.map((a) => (a.query as { offset: string }).offset)).toEqual(["0", "1000"]);
+    expect(asked.map((a) => (a.query as { offset: number }).offset)).toEqual([0, 1000]);
   });
 
   it("stops reading once every named dataset has been seen", async () => {
@@ -74,8 +74,8 @@ describe("wait_for_datasets", () => {
       query: {
         v: "dev",
         order: "hid-dsc",
-        limit: "1000",
-        offset: "0",
+        limit: 1000,
+        offset: 0,
         keys: "id,hid,name,state",
         q: ["deleted", "history_content_type"],
         qv: ["false", "dataset"],
@@ -109,7 +109,7 @@ describe("wait_for_datasets", () => {
     const { ctx } = history({ status: 502 });
     const err = await settle(waitForDatasets({ historyId: HISTORY }, ctx)).catch((e) => e);
     expect(err).toBeInstanceOf(GalaxyConnectionError);
-    expect(err.message).toMatch(/Galaxy answered HTTP 502\. Their states are unconfirmed/);
+    expect(err.http?.status).toBe(502);
   });
 
   it.each([

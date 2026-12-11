@@ -1,11 +1,11 @@
-// /api/tool_requests/{id} and /api/invocations/{id}/jobs_summary are read as text and parsed
-// here, so that every way a read can fail ends in one of this op's own two sentences.
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
 import { GalaxyConnectionError, GalaxyError, GalaxyNotFoundError, GalaxyValidationError } from "../errors";
 import { invocationOutcome, jobTally } from "../invocation-outcome";
+import { legacyGet } from "../legacy";
+import { pyFormatError } from "../python-failure";
 import { JOB_FAILED_STATES } from "../terminal-states";
-import { isEncodedId, isThisRecord } from "./encoded-id";
+import { isEncodedId, isThisRecord, notThatRecord } from "./encoded-id";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, Operation } from "./types";
 
@@ -70,50 +70,24 @@ export const RUN_STATE_SENTENCES: Record<RunState, string> = {
 const MAX_OUTPUTS = 50;
 const MAX_JOB_IDS = 20;
 const MAX_JOBS_ASKED = 100;
-const INVOCATION_STATES = new Set([
-  "new",
-  "requires_materialization",
-  "ready",
-  "scheduled",
-  "cancelled",
-  "cancelling",
-  "failed",
-  "completed",
-]);
 export const LOOKS_LIKE_HID = /^#?\d{1,6}$/;
-
-/** Galaxy holds nothing of the kind asked for under this id: a 404, or a 400 it could not decode. */
-export class NoSuchRun extends Error {}
-
-/** A read that did not answer with a record, for a reason the caller can be told. */
-export class RunUnread extends Error {}
+/**
+ * Said after a failed read that is not "no such run": the state is unconfirmed, and a second
+ * submission would run the analysis twice. server.py's _RUN_UNCONFIRMED, word for word.
+ */
+const RUN_UNCONFIRMED =
+  "The run's state is unconfirmed; check it again with get_run_status, and do not submit it again.";
 
 type Json = Record<string, unknown>;
-type Get = (
-  path: string,
-  init: unknown,
-) => Promise<{ data?: unknown; error?: unknown; response?: { status: number } }>;
 
-/** GET one answer for get_run_status or wait_for_datasets. A failure throws NoSuchRun or RunUnread, and nothing else. */
-export async function readRecord(ctx: GalaxyContext, path: string, query?: Record<string, string | string[]>): Promise<unknown> {
-  const get = ctx.client.GET as unknown as Get;
-  let reply: Awaited<ReturnType<Get>>;
+/** One read get_run_status makes: its answer, or `notFound` for a 400 (an id Galaxy cannot decode) or a 404. */
+async function runRead(ctx: GalaxyContext, path: string, notFound: string, init?: unknown): Promise<unknown> {
   try {
-    reply = await get(path, { params: { query }, parseAs: "text" });
+    return await legacyGet<unknown>(ctx, path, init);
   } catch (err) {
-    // The client throws its own error for a refused redirect, with the status it answered.
     const status = err instanceof GalaxyError ? err.http?.status : undefined;
-    if (typeof status === "number") throw new RunUnread(`Galaxy answered HTTP ${status}`);
-    throw new RunUnread("the request to Galaxy did not complete");
-  }
-  const status = reply.response?.status ?? 0;
-  if (status === 400 || status === 404) throw new NoSuchRun();
-  if (status < 200 || status >= 300) throw new RunUnread(`Galaxy answered HTTP ${status}`);
-  if (typeof reply.data !== "string") return reply.data;
-  try {
-    return JSON.parse(reply.data);
-  } catch {
-    throw new RunUnread("Galaxy's answer was not JSON");
+    if (status === 400 || status === 404) throw new GalaxyNotFoundError(notFound);
+    throw err;
   }
 }
 
@@ -139,12 +113,9 @@ function runOutputs(...groups: [unknown, "hda" | "hdca"][]): RunOutput[] | null 
   return listed.length ? listed.slice(0, MAX_OUTPUTS) : null;
 }
 
-function countJobs(states: Json): RunJobCounts {
+function countJobs(states: Record<string, number>): RunJobCounts {
   const counts: RunJobCounts = { completed: 0, failed: 0, running: 0, queued: 0, other: 0, total: 0 };
   for (const [state, count] of Object.entries(states)) {
-    if (typeof count !== "number" || !Number.isInteger(count) || count < 0) {
-      throw new RunUnread("Galaxy's job counts were not counts");
-    }
     counts.total += count;
     if (state === "ok") counts.completed += count;
     else if ((JOB_FAILED_STATES as readonly string[]).includes(state)) counts.failed += count;
@@ -159,11 +130,11 @@ function countJobs(states: Json): RunJobCounts {
  * One word for a set of jobs. `populated` is whether every job the run will have exists.
  * Failed, paused and still moving are counted as get_invocations counts them (jobTally).
  */
-function jobsState(states: Json, counts: RunJobCounts, populated: boolean): RunState {
-  const { failed, paused, active } = jobTally(states as Record<string, number>);
+function jobsState(states: Record<string, number>, counts: RunJobCounts, populated: boolean): RunState {
+  const { failed, paused, active } = jobTally(states);
   if (failed) return active ? "failing" : "failed";
   if (active) return active === counts.queued ? "queued" : "running";
-  if (typeof states.stopped === "number" && states.stopped) return "cancelled";
+  if (states.stopped) return "cancelled";
   if (paused) return "unknown";
   if (!populated) return counts.total ? "queued" : "accepted";
   return counts.completed ? "completed" : "empty";
@@ -199,16 +170,12 @@ function newRun(kind: "tool" | "workflow", id: string | null): RunStatus {
 async function readJobs(ctx: GalaxyContext, run: RunStatus, jobIds: string[]): Promise<void> {
   const jobs: Json[] = [];
   for (const jobId of jobIds) {
-    let job: unknown;
-    try {
-      job = await readRecord(ctx, `/api/jobs/${jobId}`);
-    } catch (err) {
-      if (!(err instanceof NoSuchRun)) throw err;
-      throw new GalaxyNotFoundError(
-        `Galaxy has no job with id '${jobId}'. Pass the ids of the jobs run_tool answered with (its data.jobs).`,
-      );
-    }
-    if (!isThisRecord(job, jobId)) throw new RunUnread(`Galaxy's answer for job '${jobId}' was not that job's record`);
+    const job = await runRead(
+      ctx,
+      `/api/jobs/${jobId}`,
+      `Galaxy has no job with id '${jobId}'. Pass the ids of the jobs run_tool answered with (its data.jobs).`,
+    );
+    if (!isThisRecord(job, jobId)) throw new GalaxyConnectionError(`${notThatRecord("job", jobId)} ${RUN_UNCONFIRMED}`);
     jobs.push(job as Json);
   }
   const states: Record<string, number> = {};
@@ -231,30 +198,36 @@ async function readJobs(ctx: GalaxyContext, run: RunStatus, jobIds: string[]): P
   if (toolId) {
     // Only the label: a tool that will not give its name leaves the state as read.
     try {
-      run.name = text(record(await readRecord(ctx, `/api/tools/${encodeURIComponent(toolId)}`)).name) ?? run.name;
-    } catch (err) {
-      if (!(err instanceof NoSuchRun || err instanceof RunUnread)) throw err;
+      run.name = text(record(await legacyGet(ctx, `/api/tools/${encodeURIComponent(toolId)}`)).name) ?? run.name;
+    } catch {
+      // The name only labels the run.
     }
   }
 }
 
 async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: string): Promise<void> {
-  const answer = await readRecord(ctx, `/api/invocations/${invocationId}`);
+  const notFound =
+    `Galaxy has no workflow invocation with id '${invocationId}'. Pass the invocation id ` +
+    "invoke_workflow answered with, or a tool run's job ids as job_ids -- not a history or " +
+    "dataset id.";
+  const answer = await runRead(ctx, `/api/invocations/${invocationId}`, notFound);
+  if (!isThisRecord(answer, invocationId)) {
+    throw new GalaxyConnectionError(`${notThatRecord("invocation", invocationId)} ${RUN_UNCONFIRMED}`);
+  }
   const invocation = record(answer);
   const state = invocation.state as string;
-  if (!isThisRecord(answer, invocationId) || !INVOCATION_STATES.has(state)) {
-    throw new RunUnread("Galaxy's answer was not this invocation's record");
-  }
   run.history_id = text(invocation.history_id);
   run.outputs = runOutputs([invocation.outputs, "hda"], [invocation.output_collections, "hdca"]);
   const workflowId = text(invocation.workflow_id);
   if (workflowId) {
     // An invocation's workflow_id names the Workflow version, not the StoredWorkflow.
     try {
-      const workflow = record(await readRecord(ctx, `/api/workflows/${workflowId}`, { instance: "true" }));
+      const workflow = record(
+        await legacyGet(ctx, `/api/workflows/${workflowId}`, { params: { query: { instance: true } } }),
+      );
       run.name = text(workflow.name) ?? run.name;
-    } catch (err) {
-      if (!(err instanceof NoSuchRun || err instanceof RunUnread)) throw err;
+    } catch {
+      // The name only labels the run.
     }
   }
   if (state === "cancelled" || state === "failed") {
@@ -271,22 +244,21 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
     run.reason = reasons.join("; ").slice(0, 800) || null;
     return;
   }
-  const summary = record(await readRecord(ctx, `/api/invocations/${invocationId}/jobs_summary`));
-  const states = summary.states;
-  if (!states || typeof states !== "object" || Array.isArray(states)) {
-    throw new RunUnread("Galaxy did not give the invocation's job states");
-  }
-  run.job_counts = countJobs(states as Json);
+  const summary = record(await runRead(ctx, `/api/invocations/${invocationId}/jobs_summary`, notFound));
+  const states = Object.fromEntries(
+    Object.entries(record(summary.states)).filter(([, n]) => typeof n === "number"),
+  ) as Record<string, number>;
+  run.job_counts = countJobs(states);
   // 'scheduled' and a populated_state of 'ok' say every step was expanded into jobs, not that
   // those jobs succeeded.
   const populated = (state === "scheduled" || state === "completed") && summary.populated_state === "ok";
   // A failure is the one get_invocations reports for the same invocation, failing while other
   // jobs still move; anything else is read off the jobs, since that outcome can pass on
   // Galaxy's own "completed".
-  const outcome = invocationOutcome(state, states as Record<string, number>);
+  const outcome = invocationOutcome(state, states);
   if (outcome === "failing") run.state = "failing";
   else if (summary.populated_state === "failed" || outcome === "failed") run.state = "failed";
-  else run.state = jobsState(states as Json, run.job_counts, populated);
+  else run.state = jobsState(states, run.job_counts, populated);
   if (state === "cancelling") {
     run.state = "running";
     run.reason = "Cancellation was requested; Galaxy has not yet confirmed that the run stopped.";
@@ -341,25 +313,8 @@ async function run(i: In, ctx: GalaxyContext): Promise<RunStatus> {
   for (const handle of jobIds ?? [invocationId as string]) checkRunHandle(handle);
 
   const status = newRun(jobIds !== null ? "tool" : "workflow", invocationId);
-  try {
-    if (jobIds !== null) await readJobs(ctx, status, jobIds);
-    else await readInvocation(ctx, status, invocationId as string);
-  } catch (err) {
-    if (err instanceof NoSuchRun) {
-      throw new GalaxyNotFoundError(
-        `Galaxy has no workflow invocation with id '${invocationId}'. Pass the invocation ` +
-          "id invoke_workflow answered with, or a tool run's job ids as job_ids -- not a history " +
-          "or dataset id.",
-      );
-    }
-    if (err instanceof RunUnread) {
-      throw new GalaxyConnectionError(
-        `Could not confirm the state of this run: ${err.message}. The run itself is not ` +
-          "affected; check it again with get_run_status, and do not submit it again.",
-      );
-    }
-    throw err;
-  }
+  if (jobIds !== null) await readJobs(ctx, status, jobIds);
+  else await readInvocation(ctx, status, invocationId as string);
   return status;
 }
 
@@ -379,6 +334,10 @@ export const getRunStatusOp: Operation<typeof input, RunStatus> = {
   input,
   run,
   project: (out) => ({ message: RUN_STATE_SENTENCES[out.state] }),
+  failure: {
+    shape: "bioblend-get",
+    sentence: (text, status) => `${pyFormatError("Get run status", text, status)}. ${RUN_UNCONFIRMED}`,
+  },
 };
 
 register(getRunStatusOp as AnyOperation);

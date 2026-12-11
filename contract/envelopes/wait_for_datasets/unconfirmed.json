@@ -5,10 +5,10 @@
     "content": [
       {
         "type": "text",
-        "text": "Error calling tool 'wait_for_datasets': Could not read the datasets of history '2d2d2d2d2d2d2d2d': Galaxy answered HTTP 500. Their states are unconfirmed; call wait_for_datasets again."
+        "text": "Error calling tool 'wait_for_datasets': Wait for datasets failed: GET: error 500: b'{\"err_msg\": \"Uncaught exception\", \"err_code\": 0}', 0 attempts left: {\"err_msg\": \"Uncaught exception\", \"err_code\": 0} (Server error - try again later or contact admin). Their states are unconfirmed; call wait_for_datasets again."
       }
     ],
     "isError": true
   },
-  "sentence": "Could not read the datasets of history '2d2d2d2d2d2d2d2d': Galaxy answered HTTP 500. Their states are unconfirmed; call wait_for_datasets again."
+  "sentence": "Wait for datasets failed: GET: error 500: b'{\"err_msg\": \"Uncaught exception\", \"err_code\": 0}', 0 attempts left: {\"err_msg\": \"Uncaught exception\", \"err_code\": 0} (Server error - try again later or contact admin). Their states are unconfirmed; call wait_for_datasets again."
 }

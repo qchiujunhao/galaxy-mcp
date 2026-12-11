@@ -2,6 +2,7 @@
 
 import pytest
 import responses
+from bioblend.galaxy import GalaxyInstance
 
 from galaxy_mcp import server
 from galaxy_mcp.server import galaxy_state
@@ -15,7 +16,7 @@ CONTENTS = f"{BASE}/api/histories/{HISTORY}/contents"
 @pytest.fixture(autouse=True)
 def connected():
     galaxy_state["connected"] = True
-    galaxy_state["gi"] = type("MockGI", (), {})()
+    galaxy_state["gi"] = GalaxyInstance(url=BASE, key="test_key")
     galaxy_state["url"] = f"{BASE}/"
     galaxy_state["api_key"] = "test_key"
     yield
@@ -158,7 +159,7 @@ def test_a_history_galaxy_does_not_have(status, clock):
 def test_a_read_that_fails_leaves_the_states_unconfirmed(clock):
     contents(status=502)
 
-    with pytest.raises(ValueError, match="Galaxy answered HTTP 502. Their states are unconfirmed"):
+    with pytest.raises(ValueError, match="failed: .*502.*states are unconfirmed"):
         wait_for_datasets_fn(HISTORY)
 
 

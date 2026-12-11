@@ -3,6 +3,7 @@
 import pytest
 import requests
 import responses
+from bioblend.galaxy import GalaxyInstance
 
 from galaxy_mcp.server import galaxy_state
 from tests.test_helpers import get_run_status_fn
@@ -16,7 +17,7 @@ JOB_B = "bbbbbbbbbbbbbbbb"
 @pytest.fixture(autouse=True)
 def connected():
     galaxy_state["connected"] = True
-    galaxy_state["gi"] = type("MockGI", (), {})()
+    galaxy_state["gi"] = GalaxyInstance(url=BASE, key="test_key")
     galaxy_state["url"] = f"{BASE}/"
     galaxy_state["api_key"] = "test_key"
     yield
@@ -167,7 +168,7 @@ class TestWorkflowRun:
             {"name": "Trimmed reads", "id": "c2", "src": "hdca"},
         ]
         # The workflow's name is asked of the version the invocation ran.
-        assert responses.calls[1].request.url.endswith("/api/workflows/w0001?instance=true")
+        assert responses.calls[1].request.url.endswith("/api/workflows/w0001?instance=True")
         assert len(responses.calls) == 3
 
     @pytest.mark.parametrize(
@@ -267,7 +268,7 @@ class TestRefusals:
     def test_a_read_that_fails_otherwise_is_not_a_missing_run(self):
         add(f"invocations/{INVOCATION}", {"err_msg": "busy"}, status=503)
 
-        with pytest.raises(ValueError, match="Galaxy answered HTTP 503.*do not submit it again"):
+        with pytest.raises(ValueError, match="failed: .*503.*do not submit"):
             get_run_status_fn(invocation_id=INVOCATION)
 
     @responses.activate
@@ -276,5 +277,5 @@ class TestRefusals:
             responses.GET, f"{BASE}/api/jobs/{JOB_A}", body=requests.ConnectionError("down")
         )
 
-        with pytest.raises(ValueError, match="the request to Galaxy did not complete"):
+        with pytest.raises(ValueError, match="Get run status failed: .*do not submit it again"):
             get_run_status_fn(job_ids=[JOB_A])
