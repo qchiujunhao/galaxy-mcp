@@ -4676,8 +4676,6 @@ def _read_tool_request(run: dict[str, Any], request_id: str) -> None:
         run["state"] = "unknown"
     if run["reason"]:
         run["reason"] = run["reason"][:800]
-    if not run["history_id"]:
-        run["history_id"] = _text(_record(request.get("request")).get("history_id"))
 
 
 def _read_invocation(run: dict[str, Any], invocation_id: str) -> None:

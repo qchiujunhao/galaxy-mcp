@@ -263,7 +263,6 @@ async function readToolRequest(ctx: GalaxyContext, run: RunStatus, requestId: st
     run.state = "unknown";
   }
   if (run.reason) run.reason = run.reason.slice(0, 800);
-  if (!run.history_id) run.history_id = text(record(body.request).history_id);
 }
 
 async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: string): Promise<void> {

@@ -268,13 +268,14 @@ class TestKinds:
     def test_kind_tool_asks_only_for_the_tool_request(self):
         add(
             f"tool_requests/{REQUEST}",
-            {"state": "new", "jobs": [], "request": {"history_id": "h0002"}},
+            {"state": "new", "jobs": [], "request": {"input1": {"src": "hda", "id": "d1"}}},
         )
 
         result = get_run_status_fn(run_id=REQUEST, kind="tool")
 
         assert result.data["state"] == "accepted"
-        assert result.data["history_id"] == "h0002"
+        # The request holds the tool's inputs; the history comes from a job, and there is none.
+        assert result.data["history_id"] is None
         assert len(responses.calls) == 1
 
     @responses.activate

@@ -147,11 +147,12 @@ describe("get_run_status", () => {
 
   it("asks only for the tool request when kind says tool", async () => {
     const { ctx, asked } = galaxy({
-      [`/api/tool_requests/${INVOCATION}`]: { data: { state: "new", jobs: [], request: { history_id: "h2" } } },
+      [`/api/tool_requests/${INVOCATION}`]: { data: { state: "new", jobs: [], request: { input1: { src: "hda", id: "d1" } } } },
     });
     const out = await getRunStatus({ runId: INVOCATION, kind: "tool" }, ctx);
     expect(out.state).toBe("accepted");
-    expect(out.history_id).toBe("h2");
+    // The request holds the tool's inputs; the history comes from a job, and there is none yet.
+    expect(out.history_id).toBeNull();
     expect(asked).toHaveLength(1);
   });
 
