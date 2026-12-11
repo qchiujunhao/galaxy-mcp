@@ -5,7 +5,7 @@
     "name": "RNA-seq QC",
     "state": "completed",
     "history_id": "h0001",
-    "jobs": {
+    "job_counts": {
       "completed": 3,
       "failed": 0,
       "running": 0,

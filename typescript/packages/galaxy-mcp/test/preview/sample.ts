@@ -176,7 +176,7 @@ function runAnswer(): Envelope {
       name: "RNA-seq: trim, align and count",
       state,
       history_id: "h1",
-      jobs: { completed, failed: 0, running: 4 - completed, queued: 0, other: 0, total: 4 },
+      job_counts: { completed, failed: 0, running: 4 - completed, queued: 0, other: 0, total: 4 },
       job_ids: null,
       outputs: outputs.slice(0, step + 1),
       reason: null,

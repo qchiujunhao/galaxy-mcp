@@ -128,7 +128,7 @@ export const runStatusCard: CardSpec = {
   refreshSeconds: 15,
   read: `(answer) => {
     const run = answer.data || {};
-    const jobs = run.jobs;
+    const jobs = run.job_counts;
     const items = run.outputs || [];
     return {
       items,

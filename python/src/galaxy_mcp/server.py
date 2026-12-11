@@ -4593,7 +4593,7 @@ def _new_run(kind: str, run_id: str | None) -> dict[str, Any]:
         "name": "Tool run" if kind == "tool" else "Workflow run",
         "state": "unknown",
         "history_id": None,
-        "jobs": None,
+        "job_counts": None,
         "job_ids": None,
         "outputs": None,
         "reason": None,
@@ -4621,8 +4621,8 @@ def _read_jobs(run: dict[str, Any], job_ids: list[str]) -> None:
         states[job_state] = states.get(job_state, 0) + 1
         if job_state in ("error", "failed") and reason is None:
             reason = _job_failure(job)
-    run["jobs"] = _count_jobs(states)
-    run["state"] = _jobs_state(states, run["jobs"], populated=True)
+    run["job_counts"] = _count_jobs(states)
+    run["state"] = _jobs_state(states, run["job_counts"], populated=True)
     run["job_ids"] = job_ids[:_RUN_MAX_JOB_IDS] or None
     groups: list[tuple[Any, str]] = []
     for job in jobs:
@@ -4675,7 +4675,7 @@ def _read_invocation(run: dict[str, Any], invocation_id: str) -> None:
     states = _record(summary).get("states")
     if not isinstance(states, dict):
         raise _RunUnreadError("Galaxy did not give the invocation's job states")
-    run["jobs"] = _count_jobs(states)
+    run["job_counts"] = _count_jobs(states)
     # 'scheduled' and a populated_state of 'ok' say every step was expanded into jobs, not
     # that those jobs succeeded.
     populated = (
@@ -4687,7 +4687,7 @@ def _read_invocation(run: dict[str, Any], invocation_id: str) -> None:
     if summary.get("populated_state") == "failed" or outcome in ("failed", "failing"):
         run["state"] = "failed"
     else:
-        run["state"] = _jobs_state(states, run["jobs"], populated)
+        run["state"] = _jobs_state(states, run["job_counts"], populated)
     if invocation["state"] == "cancelling":
         run["state"] = "running"
         run["reason"] = (
@@ -4733,7 +4733,7 @@ def get_run_status(
         job_ids: The ids of the jobs run_tool answered with, at most 100
 
     Returns:
-        GalaxyResult with data.kind, id, name, state, history_id, jobs (counts by state),
+        GalaxyResult with data.kind, id, name, state, history_id, job_counts,
         job_ids (the first 20), outputs (the first 50) and reason (why it failed, or null)
     """
     if invocation_id is not None and job_ids is not None:

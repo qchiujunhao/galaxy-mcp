@@ -53,7 +53,7 @@ describe("get_run_status", () => {
       name: "Concatenate datasets",
       state: "running",
       history_id: "h0001",
-      jobs: { completed: 1, failed: 0, running: 1, queued: 0, other: 0, total: 2 },
+      job_counts: { completed: 1, failed: 0, running: 1, queued: 0, other: 0, total: 2 },
       job_ids: [JOB_A, JOB_B],
       outputs: [
         { name: "out_file1", id: "d1", src: "hda" },

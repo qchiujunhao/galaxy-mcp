@@ -33,7 +33,7 @@ export interface RunStatus {
   name: string;
   state: RunState;
   history_id: string | null;
-  jobs: RunJobCounts | null;
+  job_counts: RunJobCounts | null;
   job_ids: string[] | null;
   outputs: RunOutput[] | null;
   reason: string | null;
@@ -181,7 +181,7 @@ function newRun(kind: "tool" | "workflow", id: string | null): RunStatus {
     name: kind === "tool" ? "Tool run" : "Workflow run",
     state: "unknown",
     history_id: null,
-    jobs: null,
+    job_counts: null,
     job_ids: null,
     outputs: null,
     reason: null,
@@ -211,8 +211,8 @@ async function readJobs(ctx: GalaxyContext, run: RunStatus, jobIds: string[]): P
     states[state] = (states[state] ?? 0) + 1;
     if ((state === "error" || state === "failed") && reason === null) reason = jobFailure(job);
   }
-  run.jobs = countJobs(states);
-  run.state = jobsState(states, run.jobs, true);
+  run.job_counts = countJobs(states);
+  run.state = jobsState(states, run.job_counts, true);
   run.job_ids = jobIds.length ? jobIds.slice(0, MAX_JOB_IDS) : null;
   const groups: [unknown, "hda" | "hdca"][] = [];
   for (const job of jobs) groups.push([job.outputs, "hda"], [job.output_collections, "hdca"]);
@@ -269,7 +269,7 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
   if (!states || typeof states !== "object" || Array.isArray(states)) {
     throw new RunUnread("Galaxy did not give the invocation's job states");
   }
-  run.jobs = countJobs(states as Json);
+  run.job_counts = countJobs(states as Json);
   // 'scheduled' and a populated_state of 'ok' say every step was expanded into jobs, not that
   // those jobs succeeded.
   const populated = (state === "scheduled" || state === "completed") && summary.populated_state === "ok";
@@ -277,7 +277,7 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
   // off the jobs, since that outcome can pass on Galaxy's own "completed".
   const outcome = invocationOutcome(state, states as Record<string, number>);
   if (summary.populated_state === "failed" || outcome === "failed" || outcome === "failing") run.state = "failed";
-  else run.state = jobsState(states as Json, run.jobs, populated);
+  else run.state = jobsState(states as Json, run.job_counts, populated);
   if (state === "cancelling") {
     run.state = "running";
     run.reason = "Cancellation was requested; Galaxy has not yet confirmed that the run stopped.";

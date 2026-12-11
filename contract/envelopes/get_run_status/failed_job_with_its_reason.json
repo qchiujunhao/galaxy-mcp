@@ -5,7 +5,7 @@
     "name": "Tool run",
     "state": "failed",
     "history_id": "h0001",
-    "jobs": {
+    "job_counts": {
       "completed": 0,
       "failed": 1,
       "running": 0,

@@ -57,7 +57,7 @@ class TestToolRunByJobs:
             "name": "Concatenate datasets",
             "state": "running",
             "history_id": "h0001",
-            "jobs": {
+            "job_counts": {
                 "completed": 1,
                 "failed": 0,
                 "running": 1,
@@ -160,7 +160,7 @@ class TestWorkflowRun:
         assert result.data["kind"] == "workflow"
         assert result.data["name"] == "RNA-seq QC"
         assert result.data["state"] == "completed"
-        assert result.data["jobs"]["total"] == 3
+        assert result.data["job_counts"]["total"] == 3
         assert result.data["outputs"] == [
             {"name": "Counts table", "id": "d5", "src": "hda"},
             {"name": "Trimmed reads", "id": "c2", "src": "hdca"},
@@ -236,7 +236,6 @@ class TestWorkflowRun:
 
         assert result.data["state"] == "running"
         assert "Cancellation was requested" in result.data["reason"]
-
 
     @responses.activate
     def test_an_id_that_names_no_invocation_is_named(self):
