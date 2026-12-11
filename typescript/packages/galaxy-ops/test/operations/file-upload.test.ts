@@ -100,9 +100,7 @@ describe("start_file_upload", () => {
     const { ctx } = galaxy(() => Response.json({ err_msg: "Provided API key is not valid.", err_code: 403001 }, { status: 403 }));
     const refused = startFileUpload({ fileName: "counts.tsv", size: 12 }, ctx);
     await expect(refused).rejects.toBeInstanceOf(GalaxyAuthError);
-    await expect(refused).rejects.toThrow(
-      "Galaxy did not open the upload (HTTP 403): Provided API key is not valid.. Nothing was uploaded.",
-    );
+    await expect(refused).rejects.toThrow("Provided API key is not valid.");
   });
 
   it("does not follow a redirect", async () => {

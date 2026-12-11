@@ -1,12 +1,13 @@
 /**
  * What the upload operations share: the checks made before anything is sent, the raw requests
- * the typed client has no route for, how a refusal from Galaxy is worded, and the fetch request
+ * the typed client has no route for, how a failure is worded, and the fetch request
  * that turns a finished upload into a dataset. Nothing here touches the bytes, so nothing here
  * needs Node.
  */
 
 import type { GalaxyContext } from "../context";
-import { classifyHttp, GalaxyConnectionError, GalaxyError, GalaxyValidationError } from "../errors";
+import { classifyHttp, GalaxyConnectionError, GalaxyError, GalaxyValidationError, isRedirectStatus } from "../errors";
+import type { FailureContract } from "./types";
 import { legacyPost } from "../legacy";
 import { UPLOAD_ROUTE } from "../upload-route";
 
@@ -47,39 +48,31 @@ type Verb = (path: string, init?: unknown) => Promise<Reply>;
 
 /**
  * One request on a route the typed client does not know, through that client -- so the key,
- * the no-redirect rule and the origin check come with it. A request that never got an answer is
- * worded as `doing` it; a redirect refused on the way keeps the client's own sentence.
+ * the no-redirect rule, the origin check and the wording of a failure come with it. The reply
+ * is handed back whatever its status: these routes answer in headers, which the caller reads.
  */
-export async function rawRequest(
+export function rawRequest(
   ctx: GalaxyContext,
   method: "POST" | "HEAD",
   path: string,
   init: Record<string, unknown>,
-  doing: string,
 ): Promise<Reply> {
   const verb = (method === "POST" ? ctx.client.POST : ctx.client.HEAD) as unknown as Verb;
-  try {
-    return await verb(path, { parseAs: "text", ...init });
-  } catch (err) {
-    if ((err as Error)?.name === "AbortError" || err instanceof GalaxyValidationError) throw err;
-    if (err instanceof GalaxyError && err.http?.status) throw err;
-    const said = err instanceof Error ? err.message : String(err);
-    throw new GalaxyConnectionError(`Galaxy could not be reached to ${doing}: ${said}`, undefined, err);
-  }
+  return verb(path, { parseAs: "text", ...init });
 }
 
-/** Galaxy's own err_msg, as a clause, when its reply has one. */
-export function galaxyReason(error: unknown): string {
-  let body = error;
-  if (typeof body === "string") {
-    try {
-      body = JSON.parse(body);
-    } catch {
-      return "";
-    }
-  }
-  const reason = body && typeof body === "object" ? (body as { err_msg?: unknown }).err_msg : undefined;
-  return typeof reason === "string" && reason !== "" ? `: ${reason}` : "";
+/**
+ * How an upload op's HTTP failures are worded, as server.py words them: format_error around the
+ * library's text -- requests' for the tus routes, bioblend's for the fetch -- and a refused
+ * redirect on its own, as the Python server raises it.
+ */
+export function uploadFailure<Input>(action: string, context: (i: Input) => Record<string, unknown>): FailureContract<Input> {
+  return {
+    shape: (facts) => (facts.url.includes("/api/tools/fetch") ? "bioblend-write" : "raise-for-status"),
+    action,
+    context,
+    sentence: (text, status) => (status !== null && isRedirectStatus(status) ? text : undefined),
+  };
 }
 
 /** A sentence of our own about an HTTP answer, of the kind its status calls for. */

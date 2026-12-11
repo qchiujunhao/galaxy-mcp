@@ -10,17 +10,17 @@
 
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
-import { GalaxyConnectionError, GalaxyValidationError } from "../errors";
+import { GalaxyConnectionError, GalaxyValidationError, httpError } from "../errors";
 import { UPLOAD_CHUNK_BYTES, uploadPathIn } from "../upload-route";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, InputOf, Operation } from "./types";
 import {
   checkUploadName,
-  galaxyReason,
   LARGEST_SIZE,
   rawRequest,
   statusError,
   TUS_VERSION,
+  uploadFailure,
   uploadRoute,
 } from "./upload-common";
 
@@ -70,7 +70,6 @@ async function run(i: In, ctx: GalaxyContext): Promise<StartFileUploadResult> {
         "Upload-Metadata": `filename ${metadataValue(i.fileName)},filetype ${metadataValue("application/octet-stream")}`,
       },
     },
-    "open the upload",
   );
   const status = response.status;
   if (status === 413) {
@@ -80,9 +79,7 @@ async function run(i: In, ctx: GalaxyContext): Promise<StartFileUploadResult> {
         "Nothing was uploaded.",
     );
   }
-  if (!response.ok) {
-    throw statusError(status, `Galaxy did not open the upload (HTTP ${status})${galaxyReason(error)}. Nothing was uploaded.`);
-  }
+  if (!response.ok) throw httpError(response, error);
   // The address goes to whoever sends the bytes, so it has to be this Galaxy's upload route and
   // nothing else: Galaxy builds the Location from the Host it saw, which need not be the
   // configured URL, and a query or a second segment could point the bytes elsewhere.
@@ -122,6 +119,7 @@ export const startFileUploadOp: Operation<typeof input, StartFileUploadResult> =
       `Opened an upload for ${out.file_name} (${out.size} bytes). Send the bytes to upload_url, ` +
       "then call finish_file_upload with session_id.",
   }),
+  failure: uploadFailure("Start file upload", (i) => ({ file_name: i.fileName })),
 };
 
 register(startFileUploadOp as AnyOperation);

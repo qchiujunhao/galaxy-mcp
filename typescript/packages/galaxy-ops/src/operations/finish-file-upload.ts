@@ -7,7 +7,7 @@
 
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
-import { GalaxyValidationError, isRedirectStatus } from "../errors";
+import { GalaxyValidationError } from "../errors";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, InputOf, Operation } from "./types";
 import {
@@ -17,6 +17,7 @@ import {
   statusError,
   TUS_VERSION,
   UPLOAD_SESSION,
+  uploadFailure,
   uploadRoute,
   type UploadResult,
 } from "./upload-common";
@@ -40,7 +41,7 @@ async function run(i: In, ctx: GalaxyContext): Promise<FinishFileUploadResult> {
     );
   }
   const { route } = uploadRoute(ctx);
-  const head = await rawRequest(ctx, "HEAD", `${route}${i.sessionId}`, { headers: TUS_VERSION }, "check the upload");
+  const head = await rawRequest(ctx, "HEAD", `${route}${i.sessionId}`, { headers: TUS_VERSION });
   const received = head.response.headers.get("upload-offset") ?? "";
   const expected = head.response.headers.get("upload-length") ?? "";
   if (!head.response.ok || !DIGITS.test(received) || !DIGITS.test(expected)) {
@@ -73,14 +74,7 @@ export const finishFileUploadOp: Operation<typeof input, FinishFileUploadResult>
   project: (out, i) => ({
     message: `Galaxy is adding ${i.fileName} to history ${i.historyId} (${Array.isArray(out.jobs) ? out.jobs.length : 0} job(s)).`,
   }),
-  // server.py, finish_file_upload: bioblend's post_to_fetch. A refused redirect is worded alone, as
-  // the HEAD before it is there.
-  failure: {
-    shape: "bioblend-write",
-    action: "Finish file upload",
-    context: (i) => ({ history_id: i.historyId }),
-    sentence: (text, status) => (status !== null && isRedirectStatus(status) ? text : undefined),
-  },
+  failure: uploadFailure("Finish file upload", (i) => ({ history_id: i.historyId })),
 };
 
 register(finishFileUploadOp as AnyOperation);

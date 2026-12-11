@@ -4433,16 +4433,6 @@ def _credential_headers(gi: GalaxyInstance) -> dict[str, str]:
     }
 
 
-def _galaxy_reason(response: requests.Response) -> str:
-    """Galaxy's own err_msg, as a clause, when its reply has one."""
-    try:
-        body = response.json()
-    except ValueError:
-        return ""
-    reason = body.get("err_msg") if isinstance(body, dict) else None
-    return f": {reason}" if isinstance(reason, str) and reason else ""
-
-
 @mcp.tool(tags={"datasets", "write", "extended"})
 def start_file_upload(file_name: str, size: int) -> GalaxyResult:
     """
@@ -4499,8 +4489,10 @@ def start_file_upload(file_name: str, size: int) -> GalaxyResult:
             verify=gi.verify,
             allow_redirects=False,
         )
+        if response.status_code != 413 and not is_redirect_status(response.status_code):
+            response.raise_for_status()
     except requests.RequestException as e:
-        raise ValueError(f"Galaxy could not be reached to open the upload: {e}") from e
+        raise ValueError(format_error("Start file upload", e, {"file_name": file_name})) from e
 
     status = response.status_code
     if is_redirect_status(status):
@@ -4509,11 +4501,6 @@ def start_file_upload(file_name: str, size: int) -> GalaxyResult:
         raise ValueError(
             f"Galaxy refused an upload of {size} bytes: the file is larger than this Galaxy "
             "accepts (HTTP 413). Nothing was uploaded."
-        )
-    if not 200 <= status < 300:
-        raise ValueError(
-            f"Galaxy did not open the upload (HTTP {status}){_galaxy_reason(response)}. "
-            "Nothing was uploaded."
         )
     # The address goes to whoever sends the bytes, so it has to be this Galaxy's upload
     # route and nothing else: Galaxy builds the Location from the Host it saw, which need not
@@ -4582,7 +4569,9 @@ def finish_file_upload(history_id: str, session_id: str, file_name: str) -> Gala
             allow_redirects=False,
         )
     except requests.RequestException as e:
-        raise ValueError(f"Galaxy could not be reached to check the upload: {e}") from e
+        raise ValueError(
+            format_error("Finish file upload", e, {"history_id": history_id})
+        ) from e
     if is_redirect_status(head.status_code):
         raise ValueError(
             redirect_refusal(head.status_code, head.headers.get("location"), upload_url)
