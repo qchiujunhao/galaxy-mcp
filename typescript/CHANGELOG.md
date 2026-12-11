@@ -6,6 +6,18 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### Purpose notes: `run_tool` and `create_history` take a `purpose`, and `update_purpose`
+
+On both servers, `run_tool` and `create_history` take an optional `purpose`, saved in Galaxy
+as an annotation prefixed `AI assistant: `: on the output datasets (the first 100) and
+collections a run's reply lists, or on the history straight after it is made. A collection's
+note counts only when Galaxy keeps it (26.1 and newer). A purpose that is empty, has a line
+break, or runs over 300 characters for a run or 1000 for a history is a `validation` failure
+before anything is sent; a note that fails to save is said in the message and never fails the
+run. The new `update_purpose` rewrites the note on a history or up to 100 of its datasets,
+and replaces only an empty note or one these tools wrote; it answers with the ids updated and,
+under `unchanged`, each one left with the reason.
+
 ### `create_collection`: datasets in a history, as one collection
 
 A new write operation on both servers over `POST /api/histories/{id}/contents`, the request

@@ -396,11 +396,11 @@ describe("bin name", () => {
 describe("size", () => {
   // The skill is loaded whole when an agent activates it, and every token is paid on each use.
   // The Agent Skills spec says under 500 lines and about 5000 tokens (roughly 20 KB). The budget
-  // is tighter: 260 lines and 17500 bytes (about 4400 tokens) against 231 lines and 15.4 KB today.
+  // is tighter: 260 lines and 18000 bytes (about 4500 tokens) against 239 lines and 17.6 KB today.
   // Adding operations grows it; if this fails, shorten the prose or the summaries, or raise the
   // budget on purpose.
   const MAX_LINES = 260;
-  const MAX_BYTES = 17_500;
+  const MAX_BYTES = 18_000;
   const text = renderSkill(program(), version);
 
   it(`stays within ${MAX_LINES} lines`, () => {

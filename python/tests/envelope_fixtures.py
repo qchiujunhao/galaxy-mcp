@@ -98,6 +98,7 @@ from .test_helpers import (
     search_tools_fn,
     update_history_fn,
     update_page_fn,
+    update_purpose_fn,
 )
 
 FIXTURE_ROOT = Path(__file__).resolve().parents[2] / "contract" / "envelopes"
@@ -3266,6 +3267,72 @@ def history_mutation_cases(add: AddCase) -> None:
         lambda: create_history_fn("RNA-seq Sample A"),
         [route("/api/histories", created, method="POST")],
     )
+    history_note = "AI assistant: Find genes that respond to heat in sample A"
+    add(
+        "create_history",
+        "with_purpose",
+        "the purpose written as the annotation straight after the history is made",
+        {
+            "history_name": "RNA-seq Sample A",
+            "purpose": "Find genes that respond to heat in sample A",
+        },
+        lambda: create_history_fn(
+            "RNA-seq Sample A", purpose="Find genes that respond to heat in sample A"
+        ),
+        [
+            route("/api/histories", created, method="POST"),
+            route(
+                "/api/histories/h0000new",
+                {**created, "annotation": history_note},
+                method="PUT",
+                json_body={"annotation": history_note},
+            ),
+        ],
+    )
+    add(
+        "update_purpose",
+        "history_note",
+        "the history's own note, written by these tools before, rewritten",
+        {"history_id": "h0000new", "purpose": "Found 12 heat-responsive genes"},
+        lambda: update_purpose_fn("h0000new", "Found 12 heat-responsive genes"),
+        [
+            route("/api/histories/h0000new", {**created, "annotation": history_note}),
+            route(
+                "/api/histories/h0000new",
+                {**created, "annotation": "AI assistant: Found 12 heat-responsive genes"},
+                method="PUT",
+                json_body={"annotation": "AI assistant: Found 12 heat-responsive genes"},
+            ),
+        ],
+    )
+    add(
+        "update_purpose",
+        "datasets_one_left",
+        "two datasets: one with no note is written, one a person annotated is left and said so",
+        {
+            "history_id": "h0000new",
+            "purpose": "Trimmed reads for sample A",
+            "dataset_ids": ["d0000001", "d0000002"],
+        },
+        lambda: update_purpose_fn(
+            "h0000new", "Trimmed reads for sample A", dataset_ids=["d0000001", "d0000002"]
+        ),
+        [
+            route(
+                "/api/histories/h0000new/contents/d0000001", {"id": "d0000001", "annotation": None}
+            ),
+            route(
+                "/api/histories/h0000new/contents/d0000002",
+                {"id": "d0000002", "annotation": "From the sequencing core"},
+            ),
+            route(
+                "/api/histories/h0000new/contents/d0000001",
+                {"id": "d0000001", "annotation": "AI assistant: Trimmed reads for sample A"},
+                method="PUT",
+                json_body={"annotation": "AI assistant: Trimmed reads for sample A"},
+            ),
+        ],
+    )
     add(
         "update_history",
         "name_only",
@@ -3834,6 +3901,41 @@ def run_tool_cases(add: AddCase) -> None:
         "produces_entry_points": False,
     }
     tools_post = route("/api/tools", submission, method="POST")
+    run_note = "AI assistant: Check read quality before trimming"
+    add(
+        "run_tool",
+        "with_purpose",
+        "a purpose saved on the output dataset; the collection's note is dropped, as Galaxy "
+        "before 26.1 drops it, so only the dataset counts",
+        {
+            "history_id": "h0000",
+            "tool_id": "fastqc",
+            "inputs": {"contaminants": ""},
+            "purpose": "Check read quality before trimming",
+        },
+        lambda: run_tool_fn(
+            "h0000", "fastqc", {"contaminants": ""}, purpose="Check read quality before trimming"
+        ),
+        [
+            route(
+                "/api/tools",
+                {**submission, "output_collections": [{"id": "c0000021", "name": "reports"}]},
+                method="POST",
+            ),
+            route(
+                "/api/histories/h0000/contents/d0000020",
+                {"id": "d0000020", "annotation": run_note},
+                method="PUT",
+                json_body={"annotation": run_note},
+            ),
+            route(
+                "/api/histories/h0000/contents/dataset_collections/c0000021",
+                {"id": "c0000021", "annotation": None},
+                method="PUT",
+                json_body={"annotation": run_note},
+            ),
+        ],
+    )
     add(
         "run_tool",
         "scalar_inputs",
@@ -4840,6 +4942,13 @@ def http_failure_cases(add: AddFailure) -> None:
 def more_http_failure_cases(add: AddFailure) -> None:
     """The rest of the tools' refused requests, one shape each."""
     add(
+        "update_purpose",
+        "a_person_wrote_the_note",
+        "the only note named is a person's, so nothing is written and the reason is the answer",
+        {"history_id": "h0001", "purpose": "Found 12 heat-responsive genes"},
+        [route("/api/histories/h0001", {"id": "h0001", "annotation": "Heat stress, rep 1"})],
+    )
+    add(
         "create_collection",
         "dataset_not_found",
         "Galaxy's own 404 for an element id that names no dataset, quoted by format_error",
@@ -5495,6 +5604,31 @@ def refusal_cases(add: AddFailure) -> None:
     These sentences are the server's own from end to end -- no exception text, no hint and
     no context -- so they are the ones a port has to get exactly right on its own.
     """
+    add(
+        "run_tool",
+        "purpose_over_300_characters",
+        "a run purpose longer than a note on an output should be",
+        {"history_id": "h0001", "tool_id": "fastqc", "inputs": {}, "purpose": "x" * 301},
+        [],
+    )
+    add(
+        "update_purpose",
+        "purpose_with_a_line_break",
+        "a purpose of two paragraphs",
+        {"history_id": "h0001", "purpose": "Trimmed reads.\nThen aligned."},
+        [],
+    )
+    add(
+        "update_purpose",
+        "over_100_datasets",
+        "more datasets than one call rewrites",
+        {
+            "history_id": "h0001",
+            "purpose": "Trimmed reads",
+            "dataset_ids": [f"d{n:07d}" for n in range(101)],
+        },
+        [],
+    )
     add(
         "create_collection",
         "pair_without_a_reverse",
