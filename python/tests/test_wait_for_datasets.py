@@ -1,0 +1,147 @@
+"""wait_for_datasets: a bounded wait on a history's datasets, which only reads."""
+
+import pytest
+import responses
+
+from galaxy_mcp import server
+from galaxy_mcp.server import galaxy_state
+from tests.test_helpers import wait_for_datasets_fn
+
+BASE = "http://localhost:8080"
+HISTORY = "0123456789abcdef"
+CONTENTS = f"{BASE}/api/histories/{HISTORY}/contents"
+
+
+@pytest.fixture(autouse=True)
+def connected():
+    galaxy_state["connected"] = True
+    galaxy_state["gi"] = type("MockGI", (), {})()
+    galaxy_state["url"] = f"{BASE}/"
+    galaxy_state["api_key"] = "test_key"
+    yield
+    galaxy_state["connected"] = False
+    galaxy_state["gi"] = None
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """A clock that only moves when the tool sleeps."""
+    now = [100.0]
+    slept = []
+    monkeypatch.setattr(server.time, "monotonic", lambda: now[0])
+
+    def sleep(seconds):
+        slept.append(seconds)
+        now[0] += seconds
+
+    monkeypatch.setattr(server.time, "sleep", sleep)
+    return slept
+
+
+def dataset(dataset_id, hid, state):
+    return {"id": dataset_id, "hid": hid, "name": f"data {hid}", "state": state}
+
+
+def contents(*rows, status=200):
+    responses.add(responses.GET, CONTENTS, json=list(rows), status=status)
+
+
+@responses.activate
+def test_waits_until_what_was_processing_is_done(clock):
+    contents(dataset("d1", 1, "ok"), dataset("d2", 2, "running"))
+    contents(dataset("d1", 1, "ok"), dataset("d2", 2, "running"), dataset("d3", 3, "queued"))
+    contents(dataset("d1", 1, "ok"), dataset("d2", 2, "ok"), dataset("d3", 3, "queued"))
+
+    result = wait_for_datasets_fn(HISTORY)
+
+    # d3 arrived after the call began, so it does not extend the wait.
+    assert result.data == {
+        "done": True,
+        "ready": 1,
+        "processing": 0,
+        "failed": 0,
+        "missing": [],
+        "waited_seconds": 6,
+        "items": [],
+    }
+    assert result.message == "Nothing in this history is still processing."
+    assert clock == [3, 3]
+    query = responses.calls[0].request.url
+    for part in ("v=dev", "q=deleted&q=history_content_type", "qv=false&qv=dataset"):
+        assert part in query
+
+
+@responses.activate
+def test_stops_at_the_timeout_and_says_to_call_again(clock):
+    contents(dataset("d1", 1, "running"))
+
+    result = wait_for_datasets_fn(HISTORY, timeout_seconds=7)
+
+    assert result.data["done"] is False
+    assert result.data["waited_seconds"] == 6
+    assert result.data["items"] == [dataset("d1", 1, "running")]
+    assert result.message.startswith("1 dataset(s) still processing after 6s.")
+    assert "Call wait_for_datasets again" in result.message
+
+
+@responses.activate
+def test_named_ids_report_failed_and_missing_ones(clock):
+    contents(dataset("d1", 1, "ok"), dataset("d2", 2, "error"), dataset("d3", 3, "deferred"))
+
+    result = wait_for_datasets_fn(HISTORY, dataset_ids=["d1", "d2", "d3", "7"])
+
+    assert result.data["ready"] == 1
+    assert result.data["failed"] == 1
+    assert result.data["missing"] == ["7"]
+    assert [item["id"] for item in result.data["items"]] == ["d2", "d3"]
+    assert result.message == (
+        "Nothing is still processing, but 1 dataset(s) failed or are paused. 1 requested id(s) "
+        "were not found in this history. Some look like history item numbers (hid): pass each "
+        "dataset's id instead. Inspect them with get_job_details before continuing."
+    )
+    assert clock == []
+
+
+@responses.activate
+def test_all_named_ready(clock):
+    contents(dataset("d1", 1, "ok"))
+
+    assert (
+        wait_for_datasets_fn(HISTORY, dataset_ids=["d1"]).message == "All 1 dataset(s) are ready."
+    )
+
+
+@pytest.mark.parametrize("status", [400, 404])
+@responses.activate
+def test_a_history_galaxy_does_not_have(status, clock):
+    contents(status=status)
+
+    with pytest.raises(ValueError, match=f"Galaxy has no history with id '{HISTORY}'"):
+        wait_for_datasets_fn(HISTORY)
+
+
+@responses.activate
+def test_a_read_that_fails_leaves_the_states_unconfirmed(clock):
+    contents(status=502)
+
+    with pytest.raises(ValueError, match="Galaxy answered HTTP 502. Their states are unconfirmed"):
+        wait_for_datasets_fn(HISTORY)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"timeout_seconds": 0}, "timeout_seconds must be 1 to 45; 0 was given"),
+        ({"timeout_seconds": 46}, "timeout_seconds must be 1 to 45; 46 was given"),
+        ({"dataset_ids": []}, "dataset_ids takes 1 to 200 ids; 0 were given"),
+        ({"dataset_ids": ["d"] * 201}, "dataset_ids takes 1 to 200 ids; 201 were given"),
+    ],
+)
+def test_refused_before_anything_is_sent(kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        wait_for_datasets_fn(HISTORY, **kwargs)
+
+
+def test_a_history_id_that_is_not_an_id():
+    with pytest.raises(ValueError, match="'my history' is not a Galaxy id"):
+        wait_for_datasets_fn("my history")

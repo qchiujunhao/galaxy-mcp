@@ -1,0 +1,24 @@
+{
+  "data": {
+    "done": true,
+    "ready": 1,
+    "processing": 0,
+    "failed": 1,
+    "missing": [
+      "3"
+    ],
+    "waited_seconds": 0,
+    "items": [
+      {
+        "id": "d0000002",
+        "hid": 2,
+        "name": "reads_2.fastq",
+        "state": "error"
+      }
+    ]
+  },
+  "success": true,
+  "message": "Nothing is still processing, but 1 dataset(s) failed or are paused. 1 requested id(s) were not found in this history. Some look like history item numbers (hid): pass each dataset's id instead. Inspect them with get_job_details before continuing.",
+  "count": null,
+  "pagination": null
+}

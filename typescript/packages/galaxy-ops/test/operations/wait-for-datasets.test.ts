@@ -1,0 +1,103 @@
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { waitForDatasets } from "../../src/operations/wait-for-datasets";
+import { mockClient } from "../util/mock-client";
+import { DEFAULT_POLL } from "../../src/context";
+import type { GalaxyContext } from "../../src/context";
+import { GalaxyConnectionError, GalaxyNotFoundError, GalaxyValidationError } from "../../src/errors";
+
+const HISTORY = "0123456789abcdef";
+
+const dataset = (id: string, hid: number, state: string) => ({ id, hid, name: `data ${hid}`, state });
+
+/** A history whose contents answer with each reply in turn, the last one for good. */
+function history(...replies: ({ status: number } | ReturnType<typeof dataset>[])[]) {
+  const asked: { path: string; query: unknown }[] = [];
+  const client = mockClient({
+    GET: (path, init) => {
+      asked.push({ path, query: init?.params?.query });
+      const reply = replies[Math.min(asked.length - 1, replies.length - 1)]!;
+      return Array.isArray(reply)
+        ? { data: JSON.stringify(reply), response: { status: 200 } }
+        : { error: "{}", response: { status: reply.status } };
+    },
+  });
+  return { ctx: { client, poll: DEFAULT_POLL } as GalaxyContext, asked };
+}
+
+describe("wait_for_datasets", () => {
+  beforeEach(() => vi.useFakeTimers({ now: 0 }));
+  afterEach(() => vi.useRealTimers());
+
+  /** Run the wait to its end, moving the clock a poll at a time. */
+  async function settle<T>(promise: Promise<T>): Promise<T> {
+    let result: { value?: T; error?: unknown } | undefined;
+    promise.then((value) => (result = { value }), (error) => (result = { error }));
+    while (!result) await vi.advanceTimersByTimeAsync(1000);
+    if ("error" in result) throw result.error;
+    return result.value as T;
+  }
+
+  it("waits for what was processing when it began, not what arrived since", async () => {
+    const { ctx, asked } = history(
+      [dataset("d1", 1, "ok"), dataset("d2", 2, "running")],
+      [dataset("d1", 1, "ok"), dataset("d2", 2, "running"), dataset("d3", 3, "queued")],
+      [dataset("d1", 1, "ok"), dataset("d2", 2, "ok"), dataset("d3", 3, "queued")],
+    );
+    const out = await settle(waitForDatasets({ historyId: HISTORY }, ctx));
+    expect(out).toEqual({ done: true, ready: 1, processing: 0, failed: 0, missing: [], waited_seconds: 6, items: [] });
+    expect(asked).toHaveLength(3);
+    expect(asked[0]).toEqual({
+      path: `/api/histories/${HISTORY}/contents`,
+      query: {
+        v: "dev",
+        order: "hid-dsc",
+        limit: "1000",
+        keys: "id,hid,name,state",
+        q: ["deleted", "history_content_type"],
+        qv: ["false", "dataset"],
+      },
+    });
+  });
+
+  it("stops before a poll would pass the timeout", async () => {
+    const { ctx } = history([dataset("d1", 1, "running")]);
+    const out = await settle(waitForDatasets({ historyId: HISTORY, timeoutSeconds: 7 }, ctx));
+    expect(out.done).toBe(false);
+    expect(out.waited_seconds).toBe(6);
+    expect(out.items).toEqual([dataset("d1", 1, "running")]);
+  });
+
+  it("reports named ids that failed or are missing, failed ones first", async () => {
+    const { ctx } = history([dataset("d1", 1, "ok"), dataset("d2", 2, "error"), dataset("d3", 3, "deferred")]);
+    const out = await settle(waitForDatasets({ historyId: HISTORY, datasetIds: ["d1", "d2", "d3", "7"] }, ctx));
+    expect(out).toMatchObject({ ready: 1, failed: 1, missing: ["7"] });
+    expect(out.items.map((item) => item.id)).toEqual(["d2", "d3"]);
+  });
+
+  it.each([400, 404])("says Galaxy has no such history on a %i", async (status) => {
+    const { ctx } = history({ status });
+    const err = await settle(waitForDatasets({ historyId: HISTORY }, ctx)).catch((e) => e);
+    expect(err).toBeInstanceOf(GalaxyNotFoundError);
+    expect(err.message).toBe(`Galaxy has no history with id '${HISTORY}'. Take the id from get_histories.`);
+  });
+
+  it("leaves the states unconfirmed when the read fails otherwise", async () => {
+    const { ctx } = history({ status: 502 });
+    const err = await settle(waitForDatasets({ historyId: HISTORY }, ctx)).catch((e) => e);
+    expect(err).toBeInstanceOf(GalaxyConnectionError);
+    expect(err.message).toMatch(/Galaxy answered HTTP 502\. Their states are unconfirmed/);
+  });
+
+  it.each([
+    [{ timeoutSeconds: 0 }, "timeout_seconds must be 1 to 45; 0 was given"],
+    [{ timeoutSeconds: 46 }, "timeout_seconds must be 1 to 45; 46 was given"],
+    [{ datasetIds: [] }, "dataset_ids takes 1 to 200 ids; 0 were given"],
+    [{ historyId: "my history" }, "'my history' is not a Galaxy id"],
+  ])("refuses %j before anything is sent", async (input, message) => {
+    const { ctx, asked } = history([]);
+    const err = await waitForDatasets({ historyId: HISTORY, ...input }, ctx).catch((e) => e);
+    expect(err).toBeInstanceOf(GalaxyValidationError);
+    expect(err.message).toContain(message);
+    expect(asked).toEqual([]);
+  });
+});

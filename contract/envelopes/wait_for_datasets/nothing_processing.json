@@ -1,0 +1,15 @@
+{
+  "data": {
+    "done": true,
+    "ready": 0,
+    "processing": 0,
+    "failed": 0,
+    "missing": [],
+    "waited_seconds": 0,
+    "items": []
+  },
+  "success": true,
+  "message": "Nothing in this history is still processing.",
+  "count": null,
+  "pagination": null
+}

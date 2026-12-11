@@ -1,0 +1,193 @@
+import { z } from "zod";
+import type { GalaxyContext } from "../context";
+import { GalaxyConnectionError, GalaxyNotFoundError, GalaxyValidationError } from "../errors";
+import { isEncodedId } from "./encoded-id";
+import { LOOKS_LIKE_HID, NoSuchRun, readRecord, RunUnread } from "./get-run-status";
+import { register, runOperation } from "./registry";
+import type { AnyOperation, Operation } from "./types";
+
+// Dataset states that are still on their way to an answer, and those that will not get there
+// without somebody acting. Word for word as server.py's _WAIT_PENDING and _WAIT_FAILED.
+const PENDING = new Set(["new", "upload", "queued", "running", "setting_metadata"]);
+const FAILED = new Set(["error", "failed_metadata", "paused"]);
+export const WAIT_POLL_MS = 3000;
+const SCAN_LIMIT = 1000;
+const LISTED = 50;
+const MAX_IDS = 200;
+
+export interface WaitItem {
+  id: string;
+  hid?: number;
+  name?: string;
+  state: string;
+}
+
+export interface WaitSummary {
+  done: boolean;
+  ready: number;
+  processing: number;
+  failed: number;
+  missing: string[];
+  waited_seconds: number;
+  items: WaitItem[];
+}
+
+/** The history's non-deleted datasets, newest first. */
+async function readDatasets(ctx: GalaxyContext, historyId: string): Promise<WaitItem[]> {
+  let contents: unknown;
+  try {
+    contents = await readRecord(ctx, `/api/histories/${historyId}/contents`, {
+      v: "dev",
+      order: "hid-dsc",
+      limit: String(SCAN_LIMIT),
+      keys: "id,hid,name,state",
+      q: ["deleted", "history_content_type"],
+      qv: ["false", "dataset"],
+    });
+  } catch (err) {
+    if (err instanceof NoSuchRun) {
+      throw new GalaxyNotFoundError(`Galaxy has no history with id '${historyId}'. Take the id from get_histories.`);
+    }
+    if (err instanceof RunUnread) throw unconfirmed(historyId, err.message);
+    throw err;
+  }
+  if (!Array.isArray(contents)) throw unconfirmed(historyId, "Galaxy's answer was not a list");
+  return contents.flatMap((raw) => {
+    const value = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    if (typeof value.id !== "string") return [];
+    // Keys in the other server's order: id, hid, name, state.
+    return [
+      {
+        id: value.id,
+        ...(typeof value.hid === "number" && Number.isInteger(value.hid) && { hid: value.hid }),
+        ...(typeof value.name === "string" && { name: value.name }),
+        state: typeof value.state === "string" ? value.state : "unknown",
+      },
+    ];
+  });
+}
+
+const unconfirmed = (historyId: string, why: string) =>
+  new GalaxyConnectionError(
+    `Could not read the datasets of history '${historyId}': ${why}. Their states are ` +
+      "unconfirmed; call wait_for_datasets again.",
+  );
+
+function summarize(datasets: WaitItem[], wanted: string[], waited: number): WaitSummary {
+  const byId = new Map(datasets.map((dataset) => [dataset.id, dataset]));
+  const chosen = wanted.flatMap((id) => byId.get(id) ?? []);
+  const processing = chosen.filter((d) => PENDING.has(d.state));
+  const failed = chosen.filter((d) => FAILED.has(d.state));
+  const others = chosen.filter((d) => d.state !== "ok" && !PENDING.has(d.state) && !FAILED.has(d.state));
+  return {
+    done: processing.length === 0,
+    ready: chosen.filter((d) => d.state === "ok").length,
+    processing: processing.length,
+    failed: failed.length,
+    missing: wanted.filter((id) => !byId.has(id)),
+    waited_seconds: waited,
+    items: [...failed, ...processing, ...others].slice(0, LISTED),
+  };
+}
+
+function message(summary: WaitSummary, everything: boolean): string {
+  let missing = "";
+  if (summary.missing.length) {
+    missing = ` ${summary.missing.length} requested id(s) were not found in this history.`;
+    if (summary.missing.some((id) => LOOKS_LIKE_HID.test(id))) {
+      missing += " Some look like history item numbers (hid): pass each dataset's id instead.";
+    }
+  }
+  if (!summary.done) {
+    return (
+      `${summary.processing} dataset(s) still processing after ${summary.waited_seconds}s.${missing} ` +
+      "Call wait_for_datasets again to keep waiting, and continue the user's request when they " +
+      "are ready; do not ask the user to watch them."
+    );
+  }
+  if (summary.failed) {
+    return (
+      `Nothing is still processing, but ${summary.failed} dataset(s) failed or are paused.${missing} ` +
+      "Inspect them with get_job_details before continuing."
+    );
+  }
+  if (everything) return `Nothing in this history is still processing.${missing}`;
+  return `All ${summary.ready} dataset(s) are ready.${missing}`;
+}
+
+/** Resolves after `ms`, or as soon as the signal aborts. */
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
+  });
+}
+
+const input = {
+  historyId: z.string().describe("Encoded id of the history that holds the datasets"),
+  datasetIds: z
+    .array(z.string())
+    .nullish()
+    .describe("Encoded dataset ids to wait for, at most 200. Omit to wait for every dataset in the history that is still processing."),
+  timeoutSeconds: z.number().int().default(30).describe("How long to wait in this call, 1-45 seconds; default 30"),
+};
+type In = { historyId: string; datasetIds?: string[] | null; timeoutSeconds?: number };
+
+async function run(i: In, ctx: GalaxyContext): Promise<WaitSummary> {
+  // server.py, wait_for_datasets: refused there before anything is sent, in these words.
+  const timeoutSeconds = i.timeoutSeconds ?? 30;
+  if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 45) {
+    throw new GalaxyValidationError(
+      `timeout_seconds must be 1 to 45; ${timeoutSeconds} was given. Nothing was sent to Galaxy.`,
+    );
+  }
+  const datasetIds = i.datasetIds ?? null;
+  if (datasetIds !== null && (datasetIds.length < 1 || datasetIds.length > MAX_IDS)) {
+    throw new GalaxyValidationError(
+      `dataset_ids takes 1 to ${MAX_IDS} ids; ${datasetIds.length} were given. Omit it ` +
+        "to wait for every dataset still processing. Nothing was sent to Galaxy.",
+    );
+  }
+  if (!isEncodedId(i.historyId)) {
+    throw new GalaxyValidationError(
+      `'${i.historyId}' is not a Galaxy id: Galaxy's ids are hex strings, as get_histories ` +
+        "reports them. Nothing was sent to Galaxy.",
+    );
+  }
+
+  const started = Date.now();
+  const deadline = started + timeoutSeconds * 1000;
+  // Without ids, the datasets that were processing when the call began, so that datasets
+  // added meanwhile do not extend the wait.
+  let wanted = datasetIds;
+  for (;;) {
+    const datasets = await readDatasets(ctx, i.historyId);
+    const now = Date.now();
+    wanted ??= datasets.filter((d) => PENDING.has(d.state)).map((d) => d.id);
+    const summary = summarize(datasets, wanted, Math.round((now - started) / 1000));
+    if (summary.done || now + WAIT_POLL_MS > deadline || ctx.signal?.aborted) {
+      return summary;
+    }
+    await pause(WAIT_POLL_MS, ctx.signal);
+  }
+}
+
+export const waitForDatasetsOp: Operation<typeof input, WaitSummary> = {
+  name: "wait_for_datasets",
+  domain: "datasets",
+  summary:
+    "Wait up to 45 seconds for a history's uploads or job outputs to finish. It then reports " +
+    "their states. Use it after starting uploads or jobs: call it again while done is false, " +
+    "and continue with the next step as soon as the inputs are ready, instead of asking the " +
+    "user to watch. Reads only; never changes Galaxy. Without datasetIds it waits for the " +
+    "datasets that were still processing when the call began, so datasets added meanwhile do " +
+    "not extend the wait.",
+  input,
+  run,
+  project: (out, i) => ({ message: message(out, i.datasetIds == null) }),
+};
+
+register(waitForDatasetsOp as AnyOperation);
+
+export const waitForDatasets = (i: In, ctx: GalaxyContext) =>
+  runOperation(waitForDatasetsOp, { ...i, timeoutSeconds: i.timeoutSeconds ?? 30 }, ctx);

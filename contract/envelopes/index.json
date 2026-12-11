@@ -1,8 +1,8 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 317,
-  "failureCaseCount": 113,
+  "caseCount": 324,
+  "failureCaseCount": 117,
   "cases": [
     {
       "tool": "search_tools_by_name",
@@ -1730,6 +1730,45 @@
       },
       "envelope": "get_run_status/tool_request_after_no_invocation.json",
       "replies": "get_run_status/tool_request_after_no_invocation.galaxy.json"
+    },
+    {
+      "tool": "wait_for_datasets",
+      "case": "nothing_processing",
+      "note": "no ids named and nothing in the history is processing",
+      "outcome": "success",
+      "input": {
+        "history_id": "2d2d2d2d2d2d2d2d"
+      },
+      "envelope": "wait_for_datasets/nothing_processing.json",
+      "replies": "wait_for_datasets/nothing_processing.galaxy.json"
+    },
+    {
+      "tool": "wait_for_datasets",
+      "case": "named_with_failed_and_missing",
+      "note": "named ids: one ready, one failed, and a hid where an id belongs, reported missing",
+      "outcome": "success",
+      "input": {
+        "history_id": "2d2d2d2d2d2d2d2d",
+        "dataset_ids": [
+          "d0000001",
+          "d0000002",
+          "3"
+        ]
+      },
+      "envelope": "wait_for_datasets/named_with_failed_and_missing.json",
+      "replies": "wait_for_datasets/named_with_failed_and_missing.galaxy.json"
+    },
+    {
+      "tool": "wait_for_datasets",
+      "case": "still_processing",
+      "note": "a one-second wait ends on its first read, with the datasets still running",
+      "outcome": "success",
+      "input": {
+        "history_id": "2d2d2d2d2d2d2d2d",
+        "timeout_seconds": 1
+      },
+      "envelope": "wait_for_datasets/still_processing.json",
+      "replies": "wait_for_datasets/still_processing.galaxy.json"
     },
     {
       "tool": "get_job_logs",
@@ -3749,6 +3788,51 @@
         "kind": "workflow"
       },
       "envelope": "get_run_status/job_ids_for_a_workflow.json",
+      "replies": "get_invocations/malformed_id.galaxy.json"
+    },
+    {
+      "tool": "wait_for_datasets",
+      "case": "no_such_history",
+      "note": "Galaxy has no history under the id",
+      "outcome": "failure",
+      "input": {
+        "history_id": "2d2d2d2d2d2d2d2d"
+      },
+      "envelope": "wait_for_datasets/no_such_history.json",
+      "replies": "wait_for_datasets/no_such_history.galaxy.json"
+    },
+    {
+      "tool": "wait_for_datasets",
+      "case": "unconfirmed",
+      "note": "the read failed some other way: the states are unconfirmed, not missing",
+      "outcome": "failure",
+      "input": {
+        "history_id": "2d2d2d2d2d2d2d2d"
+      },
+      "envelope": "wait_for_datasets/unconfirmed.json",
+      "replies": "wait_for_datasets/unconfirmed.galaxy.json"
+    },
+    {
+      "tool": "wait_for_datasets",
+      "case": "timeout_out_of_range",
+      "note": "a wait longer than one call may take, refused before anything is sent",
+      "outcome": "failure",
+      "input": {
+        "history_id": "2d2d2d2d2d2d2d2d",
+        "timeout_seconds": 60
+      },
+      "envelope": "wait_for_datasets/timeout_out_of_range.json",
+      "replies": "get_invocations/malformed_id.galaxy.json"
+    },
+    {
+      "tool": "wait_for_datasets",
+      "case": "history_id_not_an_id",
+      "note": "a history's name where its id belongs, refused before anything is sent",
+      "outcome": "failure",
+      "input": {
+        "history_id": "RNA-seq"
+      },
+      "envelope": "wait_for_datasets/history_id_not_an_id.json",
       "replies": "get_invocations/malformed_id.galaxy.json"
     },
     {

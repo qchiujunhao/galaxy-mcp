@@ -66,13 +66,13 @@ const INVOCATION_STATES = new Set([
   "failed",
   "completed",
 ]);
-const LOOKS_LIKE_HID = /^#?\d{1,6}$/;
+export const LOOKS_LIKE_HID = /^#?\d{1,6}$/;
 
 /** Galaxy holds nothing of the kind asked for under this id: a 404, or a 400 it could not decode. */
-class NoSuchRun extends Error {}
+export class NoSuchRun extends Error {}
 
 /** A read that did not answer with a record, for a reason the caller can be told. */
-class RunUnread extends Error {}
+export class RunUnread extends Error {}
 
 type Json = Record<string, unknown>;
 type Get = (
@@ -80,8 +80,8 @@ type Get = (
   init: unknown,
 ) => Promise<{ data?: unknown; error?: unknown; response?: { status: number } }>;
 
-/** GET one record. A failure throws NoSuchRun or RunUnread, and nothing else. */
-async function readRecord(ctx: GalaxyContext, path: string, query?: Record<string, string>): Promise<unknown> {
+/** GET one answer for get_run_status or wait_for_datasets. A failure throws NoSuchRun or RunUnread, and nothing else. */
+export async function readRecord(ctx: GalaxyContext, path: string, query?: Record<string, string | string[]>): Promise<unknown> {
   const get = ctx.client.GET as unknown as Get;
   let reply: Awaited<ReturnType<Get>>;
   try {
