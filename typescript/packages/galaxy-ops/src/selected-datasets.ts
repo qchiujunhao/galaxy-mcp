@@ -71,6 +71,32 @@ function project(item: Record<string, unknown>, id: string): SelectedDatasetFiel
   return out as unknown as SelectedDatasetFields;
 }
 
+/**
+ * A history's datasets with these ids, with these keys, in one request whatever the history's
+ * size. An id that is not in the history does not come back; one Galaxy cannot decode fails the
+ * read with a 400. server.py's _read_history_datasets is the same read.
+ */
+export async function readHistoryDatasets(
+  ctx: GalaxyContext,
+  historyId: string,
+  ids: string[],
+  keys: readonly string[],
+): Promise<Record<string, unknown>[]> {
+  const { data, error, response } = await ctx.client.GET("/api/histories/{history_id}/contents", {
+    params: {
+      path: { history_id: historyId },
+      query: {
+        v: "dev",
+        q: ["type_id-in"],
+        qv: [ids.map((id) => `dataset-${id}`).join(",")],
+        keys: keys.join(","),
+      },
+    },
+  });
+  if (error || !Array.isArray(data)) throw httpError(response, error);
+  return data as Record<string, unknown>[];
+}
+
 export async function getSelectedDatasets(args: SelectedDatasetsArgs, ctx: GalaxyContext): Promise<SelectedDatasets> {
   // A repeated id is shown once, where it was first chosen.
   const ids = [...new Set(args.datasetIds)];
@@ -79,21 +105,10 @@ export async function getSelectedDatasets(args: SelectedDatasetsArgs, ctx: Galax
     throw new GalaxyValidationError(`dataset_ids can name at most ${MAX_SELECTED_DATASETS} datasets (got ${ids.length})`);
   }
 
-  const { data, error, response } = await ctx.client.GET("/api/histories/{history_id}/contents", {
-    params: {
-      path: { history_id: args.historyId },
-      query: {
-        v: "dev",
-        q: ["type_id-in"],
-        qv: [ids.map((id) => `dataset-${id}`).join(",")],
-        keys: ["id", ...FIELDS].join(","),
-      },
-    },
-  });
-  if (error || !Array.isArray(data)) throw httpError(response, error);
-
   const returned = new Map<string, Record<string, unknown>>();
-  for (const item of data as Record<string, unknown>[]) if (typeof item?.id === "string") returned.set(item.id, item);
+  for (const item of await readHistoryDatasets(ctx, args.historyId, ids, ["id", ...FIELDS])) {
+    if (typeof item?.id === "string") returned.set(item.id, item);
+  }
   const selected = ids.map((id): SelectedDataset => {
     const item = returned.get(id);
     if (!item) return { id, status: "unavailable" };

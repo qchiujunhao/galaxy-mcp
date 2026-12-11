@@ -4756,55 +4756,80 @@ _WAIT_LISTED = 50
 _WAIT_MAX_IDS = 200
 
 
-def _wait_read(history_id: str, wanted: list[str] | None) -> list[dict[str, Any]]:
-    """The history's non-deleted datasets, newest first, as {id, hid?, name?, state}.
+_WAIT_KEYS = ("id", "hid", "name", "state", "deleted")
 
-    Reads page by page until the history ends or every wanted id has been seen.
-    """
-    datasets: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    offset = 0
+
+def _read_history_datasets(
+    gi: GalaxyInstance, history_id: str, ids: list[str], keys: Sequence[str]
+) -> Any:
+    """A history's datasets with these ids, with these keys, in one request whatever the
+    history's size. An id that is not in the history does not come back; one Galaxy cannot
+    decode fails the read with a 400. selected-datasets.ts's readHistoryDatasets is the same
+    read."""
+    return gi.histories._get(
+        id=history_id,
+        contents=True,
+        params={
+            "v": "dev",
+            "q": ["type_id-in"],
+            "qv": [",".join(f"dataset-{dataset_id}" for dataset_id in ids)],
+            "keys": ",".join(keys),
+        },
+    )
+
+
+def _wait_read_history(gi: GalaxyInstance, history_id: str) -> list[Any]:
+    rows: list[Any] = []
     while True:
-        page = _wait_read_page(history_id, offset)
-        datasets.extend(page)
-        seen.update(d["id"] for d in page)
-        if len(page) < _WAIT_PAGE or (wanted is not None and seen.issuperset(wanted)):
-            return datasets
-        offset += _WAIT_PAGE
-
-
-def _wait_read_page(history_id: str, offset: int) -> list[dict[str, Any]]:
-    gi: GalaxyInstance = ensure_connected()["gi"]
-    unconfirmed = "Their states are unconfirmed; call wait_for_datasets again."
-    try:
-        contents = gi.histories._get(
+        page = gi.histories._get(
             id=history_id,
             contents=True,
             params={
                 "v": "dev",
                 "order": "hid-dsc",
                 "limit": _WAIT_PAGE,
-                "offset": offset,
-                "keys": "id,hid,name,state",
+                "offset": len(rows),
+                "keys": ",".join(_WAIT_KEYS),
                 "q": ["deleted", "history_content_type"],
                 "qv": ["false", "dataset"],
             },
         )
+        if not isinstance(page, list):
+            return rows
+        rows += page
+        if len(page) < _WAIT_PAGE:
+            return rows
+
+
+def _wait_read(history_id: str, ids: list[str] | None) -> list[dict[str, Any]]:
+    """Without ids, the history's non-deleted datasets, newest first, page by page: the one
+    read that has to find what is processing. With ids, those datasets alone, in one request.
+    Each as {id, hid?, name?, state}."""
+    gi: GalaxyInstance = ensure_connected()["gi"]
+    try:
+        if ids is None:
+            rows = _wait_read_history(gi, history_id)
+        else:
+            rows = _read_history_datasets(gi, history_id, ids, _WAIT_KEYS)
     except Exception as e:
-        if _http_status(e) in (400, 404):
+        status = _http_status(e)
+        if status == 400 and ids is not None:
+            raise ValueError(
+                "Galaxy could not read one of dataset_ids as a dataset id. Pass each dataset's "
+                "id as get_history_contents reports it, not its hid (history item number)."
+            ) from None
+        if status in (400, 404):
             raise ValueError(
                 f"Galaxy has no history with id '{history_id}'. Take the id from get_histories."
             ) from None
-        raise ValueError(f"{format_error('Wait for datasets', e)}. {unconfirmed}") from e
-    if not isinstance(contents, list):
         raise ValueError(
-            f"Galaxy's answer for the datasets of history '{history_id}' was not a list. "
-            + unconfirmed
-        )
+            f"{format_error('Wait for datasets', e)}. Their states are unconfirmed; call "
+            "wait_for_datasets again."
+        ) from e
     datasets = []
-    for value in contents:
+    for value in rows if isinstance(rows, list) else []:
         value = _record(value)
-        if not isinstance(value.get("id"), str):
+        if not isinstance(value.get("id"), str) or value.get("deleted") is True:
             continue
         item: dict[str, Any] = {"id": value["id"]}
         hid = value.get("hid")
@@ -4842,8 +4867,6 @@ def _wait_message(summary: dict[str, Any], everything: bool) -> str:
     missing = ""
     if summary["missing"]:
         missing = f" {len(summary['missing'])} requested id(s) were not found in this history."
-        if any(_LOOKS_LIKE_HID.fullmatch(dataset_id) for dataset_id in summary["missing"]):
-            missing += " Some look like history item numbers (hid): pass each dataset's id instead."
     if not summary["done"]:
         return (
             f"{summary['processing']} dataset(s) still processing after "

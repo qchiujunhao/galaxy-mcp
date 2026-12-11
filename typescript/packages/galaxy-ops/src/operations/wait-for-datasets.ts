@@ -1,10 +1,10 @@
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
-import { GalaxyConnectionError, GalaxyError, GalaxyNotFoundError, GalaxyValidationError } from "../errors";
+import { GalaxyError, GalaxyNotFoundError, GalaxyValidationError } from "../errors";
 import { legacyGet } from "../legacy";
 import { pyFormatError } from "../python-failure";
+import { readHistoryDatasets } from "../selected-datasets";
 import { isEncodedId } from "./encoded-id";
-import { LOOKS_LIKE_HID } from "./get-run-status";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, Operation } from "./types";
 
@@ -14,6 +14,7 @@ const PENDING = new Set(["new", "upload", "queued", "running", "setting_metadata
 const FAILED = new Set(["error", "failed_metadata", "paused", "discarded"]);
 export const WAIT_POLL_MS = 3000;
 const PAGE = 1000;
+const KEYS = ["id", "hid", "name", "state", "deleted"];
 const LISTED = 50;
 const MAX_IDS = 200;
 
@@ -35,51 +36,29 @@ export interface WaitSummary {
 }
 
 /**
- * The history's non-deleted datasets, newest first. Reads page by page until the history ends
- * or every wanted id has been seen.
+ * Without ids, the history's non-deleted datasets, newest first, page by page: the one read
+ * that has to find what is processing. With ids, those datasets alone, in one request.
  */
-async function readDatasets(ctx: GalaxyContext, historyId: string, wanted: string[] | null): Promise<WaitItem[]> {
-  const datasets: WaitItem[] = [];
-  const seen = new Set<string>();
-  for (let offset = 0; ; offset += PAGE) {
-    const page = await readPage(ctx, historyId, offset);
-    datasets.push(...page);
-    for (const dataset of page) seen.add(dataset.id);
-    if (page.length < PAGE || (wanted !== null && wanted.every((id) => seen.has(id)))) return datasets;
-  }
-}
-
-async function readPage(ctx: GalaxyContext, historyId: string, offset: number): Promise<WaitItem[]> {
-  let contents: unknown;
+async function readDatasets(ctx: GalaxyContext, historyId: string, ids: string[] | null): Promise<WaitItem[]> {
+  let rows: unknown[];
   try {
-    contents = await legacyGet(ctx, `/api/histories/${historyId}/contents`, {
-      params: {
-        query: {
-          v: "dev",
-          order: "hid-dsc",
-          limit: PAGE,
-          offset,
-          keys: "id,hid,name,state",
-          q: ["deleted", "history_content_type"],
-          qv: ["false", "dataset"],
-        },
-      },
-    });
+    rows = ids === null ? await readHistory(ctx, historyId) : await readHistoryDatasets(ctx, historyId, ids, KEYS);
   } catch (err) {
     const status = err instanceof GalaxyError ? err.http?.status : undefined;
+    if (status === 400 && ids !== null) {
+      throw new GalaxyValidationError(
+        "Galaxy could not read one of dataset_ids as a dataset id. Pass each dataset's id as " +
+          "get_history_contents reports it, not its hid (history item number).",
+      );
+    }
     if (status === 400 || status === 404) {
       throw new GalaxyNotFoundError(`Galaxy has no history with id '${historyId}'. Take the id from get_histories.`);
     }
     throw err;
   }
-  if (!Array.isArray(contents)) {
-    throw new GalaxyConnectionError(
-      `Galaxy's answer for the datasets of history '${historyId}' was not a list. ${UNCONFIRMED}`,
-    );
-  }
-  return contents.flatMap((raw) => {
+  return rows.flatMap((raw) => {
     const value = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-    if (typeof value.id !== "string") return [];
+    if (typeof value.id !== "string" || value.deleted === true) return [];
     // Keys in the other server's order: id, hid, name, state.
     return [
       {
@@ -90,6 +69,28 @@ async function readPage(ctx: GalaxyContext, historyId: string, offset: number): 
       },
     ];
   });
+}
+
+async function readHistory(ctx: GalaxyContext, historyId: string): Promise<unknown[]> {
+  const rows: unknown[] = [];
+  for (;;) {
+    const page = await legacyGet<unknown>(ctx, `/api/histories/${historyId}/contents`, {
+      params: {
+        query: {
+          v: "dev",
+          order: "hid-dsc",
+          limit: PAGE,
+          offset: rows.length,
+          keys: KEYS.join(","),
+          q: ["deleted", "history_content_type"],
+          qv: ["false", "dataset"],
+        },
+      },
+    });
+    if (!Array.isArray(page)) return rows;
+    rows.push(...page);
+    if (page.length < PAGE) return rows;
+  }
 }
 
 /** Said after a failed read, as server.py's wait_for_datasets says it. */
@@ -114,12 +115,7 @@ function summarize(datasets: WaitItem[], wanted: string[], waited: number): Wait
 
 function message(summary: WaitSummary, everything: boolean): string {
   let missing = "";
-  if (summary.missing.length) {
-    missing = ` ${summary.missing.length} requested id(s) were not found in this history.`;
-    if (summary.missing.some((id) => LOOKS_LIKE_HID.test(id))) {
-      missing += " Some look like history item numbers (hid): pass each dataset's id instead.";
-    }
-  }
+  if (summary.missing.length) missing = ` ${summary.missing.length} requested id(s) were not found in this history.`;
   if (!summary.done) {
     return (
       `${summary.processing} dataset(s) still processing after ${summary.waited_seconds}s.${missing} ` +

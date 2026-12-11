@@ -70,6 +70,8 @@ def test_waits_until_what_was_processing_is_done(clock):
     query = responses.calls[0].request.url
     for part in ("v=dev", "q=deleted&q=history_content_type", "qv=false&qv=dataset"):
         assert part in query
+    # Later reads ask for what was processing, by id.
+    assert [call.request.params["qv"] for call in responses.calls[1:]] == ["dataset-d2"] * 2
 
 
 @responses.activate
@@ -89,17 +91,16 @@ def test_stops_at_the_timeout_and_says_to_call_again(clock):
 def test_named_ids_report_failed_and_missing_ones(clock):
     contents(dataset("d1", 1, "ok"), dataset("d2", 2, "error"), dataset("d3", 3, "deferred"))
 
-    result = wait_for_datasets_fn(HISTORY, dataset_ids=["d1", "d2", "d3", "7"])
+    result = wait_for_datasets_fn(HISTORY, dataset_ids=["d1", "d2", "d3", "d9"])
 
     assert result.data["ready"] == 1
     assert result.data["failed"] == 1
-    assert result.data["missing"] == ["7"]
+    assert result.data["missing"] == ["d9"]
     assert [item["id"] for item in result.data["items"]] == ["d2", "d3"]
     assert result.message == (
         "Nothing is still processing, but 1 dataset(s) failed, are paused or were discarded. "
-        "1 requested id(s) "
-        "were not found in this history. Some look like history item numbers (hid): pass each "
-        "dataset's id instead. Inspect them with get_job_details before continuing."
+        "1 requested id(s) were not found in this history. Inspect them with get_job_details "
+        "before continuing."
     )
     assert clock == []
 
@@ -117,13 +118,19 @@ def test_reads_past_the_first_page_of_a_long_history(clock):
 
 
 @responses.activate
-def test_stops_reading_once_every_named_dataset_is_seen(clock):
-    contents(*(dataset(f"e{k}", 2000 - k, "ok") for k in range(1000)))
+def test_reads_named_datasets_alone_by_id(clock):
+    contents(dataset("e0", 2, "ok"), dataset("e1", 1, "ok"))
 
     result = wait_for_datasets_fn(HISTORY, dataset_ids=["e0", "e1"])
 
     assert result.data["ready"] == 2
     assert len(responses.calls) == 1
+    assert responses.calls[0].request.params == {
+        "v": "dev",
+        "q": "type_id-in",
+        "qv": "dataset-e0,dataset-e1",
+        "keys": "id,hid,name,state,deleted",
+    }
 
 
 @responses.activate
@@ -153,6 +160,16 @@ def test_a_history_galaxy_does_not_have(status, clock):
 
     with pytest.raises(ValueError, match=f"Galaxy has no history with id '{HISTORY}'"):
         wait_for_datasets_fn(HISTORY)
+
+
+@responses.activate
+def test_a_named_id_galaxy_cannot_decode_is_not_a_dataset_id(clock):
+    contents(status=400)
+
+    with pytest.raises(
+        ValueError, match="^Galaxy could not read one of dataset_ids as a dataset id"
+    ):
+        wait_for_datasets_fn(HISTORY, dataset_ids=["7"])
 
 
 @responses.activate

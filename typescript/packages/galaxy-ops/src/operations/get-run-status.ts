@@ -70,7 +70,7 @@ export const RUN_STATE_SENTENCES: Record<RunState, string> = {
 const MAX_OUTPUTS = 50;
 const MAX_JOB_IDS = 20;
 const MAX_JOBS_ASKED = 100;
-export const LOOKS_LIKE_HID = /^#?\d{1,6}$/;
+const LOOKS_LIKE_HID = /^#?\d{1,6}$/;
 /**
  * Said after a failed read that is not "no such run": the state is unconfirmed, and a second
  * submission would run the analysis twice. server.py's _RUN_UNCONFIRMED, word for word.

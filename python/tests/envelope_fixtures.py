@@ -4702,9 +4702,11 @@ def wait_for_datasets_cases(add: AddCase) -> None:
     add(
         "wait_for_datasets",
         "named_with_failed_and_missing",
-        "named ids: one ready, one failed, and a hid where an id belongs, reported missing",
-        {"history_id": WAIT_HISTORY, "dataset_ids": ["d0000001", "d0000002", "3"]},
-        lambda: wait_for_datasets_fn(WAIT_HISTORY, dataset_ids=["d0000001", "d0000002", "3"]),
+        "named ids, read by id: one ready, one failed, and one not in the history",
+        {"history_id": WAIT_HISTORY, "dataset_ids": ["d0000001", "d0000002", "d0000009"]},
+        lambda: wait_for_datasets_fn(
+            WAIT_HISTORY, dataset_ids=["d0000001", "d0000002", "d0000009"]
+        ),
         [route(contents, [wait_row("d0000002", 2, "error"), wait_row("d0000001", 1, "ok")])],
     )
     add(
@@ -4734,6 +4736,13 @@ def wait_for_datasets_failure_cases(add: AddFailure) -> None:
         "Galaxy has no history under the id",
         {"history_id": WAIT_HISTORY},
         [fail(contents, 404, NO_SUCH_RUN)],
+    )
+    add(
+        "wait_for_datasets",
+        "dataset_id_not_an_id",
+        "a named id Galaxy cannot decode: not a dataset id, not a missing history",
+        {"history_id": WAIT_HISTORY, "dataset_ids": ["3"]},
+        [fail(contents, 400, '{"err_msg": "Invalid id", "err_code": 400009}')],
     )
     add(
         "wait_for_datasets",

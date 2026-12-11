@@ -286,6 +286,7 @@ const EXIT_CODES: Record<string, number> = {
   "get_job_details/neither_id_given": 64,
   "get_run_status/hid_refused": 64,
   "get_run_status/neither_given": 64,
+  "wait_for_datasets/dataset_id_not_an_id": 64,
   "wait_for_datasets/history_id_not_an_id": 64,
   "wait_for_datasets/timeout_out_of_range": 64,
   "get_job_logs/negative_log_bytes": 64,

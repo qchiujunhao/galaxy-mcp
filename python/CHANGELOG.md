@@ -73,7 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `wait_for_datasets` waits up to 45 seconds (`timeout_seconds`, default 30) for a
   history's datasets to finish and reports which are ready, still processing, failed
   (`error`, `failed_metadata`, `paused` or `discarded`) or missing. Without `dataset_ids` it waits for
-  the datasets that were still processing when the call began. While anything is still
+  the datasets that were still processing when the call began; named datasets are read by
+  id, whatever the history's size. While anything is still
   processing it says to call again, so an agent can continue in the same turn instead of
   asking the user to watch the history.
 - `connect` takes `name` to keep a second Galaxy beside the current one instead of replacing

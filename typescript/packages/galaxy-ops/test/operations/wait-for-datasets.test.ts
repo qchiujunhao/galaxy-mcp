@@ -52,12 +52,16 @@ describe("wait_for_datasets", () => {
     expect(asked.map((a) => (a.query as { offset: number }).offset)).toEqual([0, 1000]);
   });
 
-  it("stops reading once every named dataset has been seen", async () => {
-    const page = Array.from({ length: 1000 }, (_, k) => dataset(`e${k}`, 2000 - k, "ok"));
-    const { ctx, asked } = history(page);
+  it("reads named datasets alone, by id", async () => {
+    const { ctx, asked } = history([dataset("e0", 2, "ok"), dataset("e1", 1, "ok")]);
     const out = await waitForDatasets({ historyId: HISTORY, datasetIds: ["e0", "e1"] }, ctx);
     expect(out).toMatchObject({ done: true, ready: 2 });
-    expect(asked).toHaveLength(1);
+    expect(asked).toEqual([
+      {
+        path: "/api/histories/{history_id}/contents",
+        query: { v: "dev", q: ["type_id-in"], qv: ["dataset-e0,dataset-e1"], keys: "id,hid,name,state,deleted" },
+      },
+    ]);
   });
 
   it("waits for what was processing when it began, not what arrived since", async () => {
@@ -76,11 +80,13 @@ describe("wait_for_datasets", () => {
         order: "hid-dsc",
         limit: 1000,
         offset: 0,
-        keys: "id,hid,name,state",
+        keys: "id,hid,name,state,deleted",
         q: ["deleted", "history_content_type"],
         qv: ["false", "dataset"],
       },
     });
+    // Later reads ask for what was processing, by id.
+    expect(asked.slice(1).map((a) => (a.query as { qv: string[] }).qv)).toEqual([["dataset-d2"], ["dataset-d2"]]);
   });
 
   it("stops before a poll would pass the timeout", async () => {
@@ -93,8 +99,8 @@ describe("wait_for_datasets", () => {
 
   it("reports named ids that failed or are missing, failed ones first", async () => {
     const { ctx } = history([dataset("d1", 1, "ok"), dataset("d2", 2, "error"), dataset("d3", 3, "deferred")]);
-    const out = await settle(waitForDatasets({ historyId: HISTORY, datasetIds: ["d1", "d2", "d3", "7"] }, ctx));
-    expect(out).toMatchObject({ ready: 1, failed: 1, missing: ["7"] });
+    const out = await settle(waitForDatasets({ historyId: HISTORY, datasetIds: ["d1", "d2", "d3", "d9"] }, ctx));
+    expect(out).toMatchObject({ ready: 1, failed: 1, missing: ["d9"] });
     expect(out.items.map((item) => item.id)).toEqual(["d2", "d3"]);
   });
 
@@ -103,6 +109,13 @@ describe("wait_for_datasets", () => {
     const err = await settle(waitForDatasets({ historyId: HISTORY }, ctx)).catch((e) => e);
     expect(err).toBeInstanceOf(GalaxyNotFoundError);
     expect(err.message).toBe(`Galaxy has no history with id '${HISTORY}'. Take the id from get_histories.`);
+  });
+
+  it("says a named id is not a dataset id when Galaxy cannot decode it", async () => {
+    const { ctx } = history({ status: 400 });
+    const err = await waitForDatasets({ historyId: HISTORY, datasetIds: ["7"] }, ctx).catch((e) => e);
+    expect(err).toBeInstanceOf(GalaxyValidationError);
+    expect(err.message).toMatch(/^Galaxy could not read one of dataset_ids as a dataset id\./);
   });
 
   it("leaves the states unconfirmed when the read fails otherwise", async () => {

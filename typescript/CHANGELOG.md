@@ -22,7 +22,7 @@ Python server.
 
 A new read operation on both servers. It waits up to 45 seconds (`timeoutSeconds`, default 30) for
 a history's datasets to finish -- those named in `datasetIds`, or those still processing when the
-call began -- reading the history every 3 seconds, and reports which are ready, still processing,
+call began -- reading them every 3 seconds, by id once they are known, and reports which are ready, still processing,
 failed (`error`, `failed_metadata`, `paused` or `discarded`) or missing. While anything is still processing it
 says to call again. Held to the same golden envelopes as the Python server.
 
