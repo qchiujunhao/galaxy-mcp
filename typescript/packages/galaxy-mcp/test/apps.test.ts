@@ -351,7 +351,7 @@ describe("the run status card", () => {
   it("gives a failed run's reason and does not check it again", async () => {
     const { card, clock } = await open({ invocation_id: "1c1c1c1c1c1c1c1c" }, "workflow_failed");
     expect(card.title()).toBe("RNA-seq QC");
-    expect(card.scope()).toBe("Failed \u00b7 Showing 0 of 0");
+    expect(card.scope()).toBe("Failed \u00b7 1 of 1 job completed \u00b7 Showing 0 of 0");
     expect(card.notice()).toContain("Reason: when not boolean: Type is: str");
     expect(card.root.text).toContain("No outputs listed yet.");
     await clock.advance(60_000);

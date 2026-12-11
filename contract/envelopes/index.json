@@ -1712,7 +1712,7 @@
     {
       "tool": "get_run_status",
       "case": "workflow_failed",
-      "note": "a failed invocation carries Galaxy's reason and is not asked for its jobs",
+      "note": "a failed invocation carries Galaxy's reason and counts its jobs",
       "outcome": "success",
       "input": {
         "invocation_id": "1c1c1c1c1c1c1c1c"

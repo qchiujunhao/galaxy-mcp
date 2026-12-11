@@ -242,7 +242,9 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
       if (parts.length) reasons.push(parts.join(": "));
     }
     run.reason = reasons.join("; ").slice(0, 800) || null;
-    return;
+    // A failed invocation can still have jobs running: read on, so it is failing until they
+    // settle, as get_invocations has it.
+    if (state === "cancelled") return;
   }
   const summary = record(await runRead(ctx, `/api/invocations/${invocationId}/jobs_summary`, notFound));
   const states = Object.fromEntries(

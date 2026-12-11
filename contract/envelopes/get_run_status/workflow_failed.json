@@ -5,7 +5,14 @@
     "name": "RNA-seq QC",
     "state": "failed",
     "history_id": "h0001",
-    "job_counts": null,
+    "job_counts": {
+      "completed": 1,
+      "failed": 0,
+      "running": 0,
+      "queued": 0,
+      "other": 0,
+      "total": 1
+    },
     "job_ids": null,
     "outputs": null,
     "reason": "when not boolean: Type is: str"

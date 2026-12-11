@@ -36,6 +36,20 @@
         "id": "w0000001",
         "name": "RNA-seq QC"
       }
+    },
+    {
+      "method": "GET",
+      "path": "/api/invocations/1c1c1c1c1c1c1c1c/jobs_summary",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "populated_state": "ok",
+        "states": {
+          "ok": 1
+        },
+        "model": "WorkflowInvocation"
+      }
     }
   ]
 }

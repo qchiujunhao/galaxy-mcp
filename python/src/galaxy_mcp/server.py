@@ -4642,7 +4642,10 @@ def _read_invocation(gi: GalaxyInstance, run: dict[str, Any], invocation_id: str
             if any(parts):
                 reasons.append(": ".join(part for part in parts if part))
         run["reason"] = "; ".join(reasons)[:800] or None
-        return
+        # A failed invocation can still have jobs running: read on, so it is failing until
+        # they settle, as get_invocations has it.
+        if state == "cancelled":
+            return
     summary = _record(
         _run_read(lambda: gi.invocations.get_invocation_summary(invocation_id), not_found)
     )

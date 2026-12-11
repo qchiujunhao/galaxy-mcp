@@ -176,6 +176,7 @@ class TestWorkflowRun:
             # Galaxy 26.x says completed for a run whose jobs failed; get_invocations says failed.
             ("completed", "ok", {"ok": 2, "error": 1}, "failed"),
             ("scheduled", "ok", {"running": 1, "error": 1}, "failing"),
+            ("failed", "ok", {"running": 1, "error": 1}, "failing"),
             ("scheduled", "ok", {"finishing": 1, "ok": 1}, "running"),
             ("scheduled", "ok", {"paused": 1, "ok": 1}, "unknown"),
             ("scheduled", "new", {"ok": 2}, "queued"),
@@ -219,6 +220,7 @@ class TestWorkflowRun:
             ),
         )
         add("workflows/w0001", {"name": "RNA-seq QC"})
+        add(f"invocations/{INVOCATION}/jobs_summary", {"populated_state": "ok", "states": {}})
 
         result = get_run_status_fn(invocation_id=INVOCATION)
 

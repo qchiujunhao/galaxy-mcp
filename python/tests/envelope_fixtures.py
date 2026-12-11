@@ -4609,7 +4609,7 @@ def run_status_cases(add: AddCase) -> None:
     add(
         "get_run_status",
         "workflow_failed",
-        "a failed invocation carries Galaxy's reason and is not asked for its jobs",
+        "a failed invocation carries Galaxy's reason and counts its jobs",
         {"invocation_id": RUN_INVOCATION},
         lambda: get_run_status_fn(invocation_id=RUN_INVOCATION),
         [
@@ -4629,6 +4629,10 @@ def run_status_cases(add: AddCase) -> None:
                 ),
             ),
             route("/api/workflows/w0000001", {"id": "w0000001", "name": "RNA-seq QC"}),
+            route(
+                f"/api/invocations/{RUN_INVOCATION}/jobs_summary",
+                {"populated_state": "ok", "states": {"ok": 1}, "model": "WorkflowInvocation"},
+            ),
         ],
     )
 

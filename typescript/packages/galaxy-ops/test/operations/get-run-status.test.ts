@@ -111,6 +111,7 @@ describe("get_run_status", () => {
   it.each([
     ["completed", "ok", { ok: 2, error: 1 }, "failed"],
     ["scheduled", "ok", { running: 1, error: 1 }, "failing"],
+    ["failed", "ok", { running: 1, error: 1 }, "failing"],
     ["scheduled", "ok", { finishing: 1, ok: 1 }, "running"],
     ["scheduled", "ok", { paused: 1, ok: 1 }, "unknown"],
     ["scheduled", "new", { ok: 2 }, "queued"],
