@@ -28,8 +28,6 @@ export interface StartFileUploadResult {
   upload_url: string;
   session_id: string;
   chunk_bytes: number;
-  file_name: string;
-  size: number;
 }
 
 const input = {
@@ -93,8 +91,6 @@ async function run(i: In, ctx: GalaxyContext): Promise<StartFileUploadResult> {
     upload_url: `${origin}${kept}`,
     session_id: kept.slice(prefix.length),
     chunk_bytes: UPLOAD_CHUNK_BYTES,
-    file_name: i.fileName,
-    size: i.size,
   };
 }
 
@@ -114,9 +110,9 @@ export const startFileUploadOp: Operation<typeof input, StartFileUploadResult> =
     "server's machine use upload_file, and for a file on the web use upload_file_from_url.",
   input,
   run,
-  project: (out) => ({
+  project: (_out, i) => ({
     message:
-      `Opened an upload for ${out.file_name} (${out.size} bytes). Send the bytes to upload_url, ` +
+      `Opened an upload for ${i.fileName} (${i.size} bytes). Send the bytes to upload_url, ` +
       "then call finish_file_upload with session_id.",
   }),
   failure: uploadFailure("Start file upload", (i) => ({ file_name: i.fileName })),

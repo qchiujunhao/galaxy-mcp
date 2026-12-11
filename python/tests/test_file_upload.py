@@ -43,8 +43,6 @@ def test_start_opens_the_upload_with_the_key_and_hands_back_only_its_address(con
         "upload_url": f"{ROUTE}{SESSION}",
         "session_id": SESSION,
         "chunk_bytes": 10**7,
-        "file_name": "counts.tsv",
-        "size": 12,
     }
     assert "test_key" not in json.dumps(result.data) + result.message
 

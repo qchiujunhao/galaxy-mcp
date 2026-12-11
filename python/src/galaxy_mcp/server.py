@@ -4459,8 +4459,8 @@ def start_file_upload(file_name: str, size: int) -> GalaxyResult:
               size larger than it allows.
 
     Returns:
-        GalaxyResult whose data carries upload_url, session_id (for finish_file_upload),
-        chunk_bytes, file_name and size.
+        GalaxyResult whose data carries upload_url, session_id (for finish_file_upload)
+        and chunk_bytes.
     """
     refusal = _upload_name_refusal(file_name)
     if refusal:
@@ -4517,8 +4517,6 @@ def start_file_upload(file_name: str, size: int) -> GalaxyResult:
             "upload_url": f"{origin}{kept}",
             "session_id": session_id,
             "chunk_bytes": UPLOAD_CHUNK_SIZE,
-            "file_name": file_name,
-            "size": size,
         },
         success=True,
         message=(

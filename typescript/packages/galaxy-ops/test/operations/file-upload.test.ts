@@ -50,8 +50,6 @@ describe("start_file_upload", () => {
       upload_url: `${ROUTE}${SESSION}`,
       session_id: SESSION,
       chunk_bytes: 10_000_000,
-      file_name: "counts.tsv",
-      size: 12,
     });
     expect(seen).toHaveLength(1);
     expect(seen[0]!.method).toBe("POST");
