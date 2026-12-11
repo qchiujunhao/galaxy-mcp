@@ -130,6 +130,13 @@ so it never holds a Galaxy credential, and the server declares that it may call 
 pages through; hosts that honour `_meta.ui.visibility` enforce this. Hosts
 without MCP Apps just see the `show_*` tools' results.
 
+Where the server offers `start_file_upload` and `finish_file_upload` (HTTP without
+`GALAXY_MCP_ALLOW_LOCAL_FILES`), the `show_history` card has an Upload file button. The user picks a
+file, the card opens the upload with `start_file_upload`, sends the bytes from the frame straight to
+Galaxy with tus, adds the dataset with `finish_file_upload` and refreshes. The card may call those two
+tools as well, and its resource declares the Galaxy origins in `_meta.ui.csp.connectDomains` so the
+host lets the frame reach them. A host that does not shows a plain error instead.
+
 ## Tool arguments
 
 Parameters are spelled the way the [Python MCP server](https://github.com/galaxyproject/galaxy-mcp/tree/main/python)

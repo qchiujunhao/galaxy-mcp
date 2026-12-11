@@ -200,14 +200,16 @@ const readCards: { name: string; operation: string; card: CardSpec; guidance: st
 /**
  * With the cards on, a card's frame can call this server's tools. A card only pages through and
  * reopens the reads its own definition names, so every other tool is kept to the model: a fault in
- * a card's page can then reach nothing that writes. The list is read off the cards, so a card
- * that pages through another tool is allowed that tool by being defined.
+ * a card's page can then reach nothing that writes but the upload of a file the user picked. The
+ * list is read off the cards, so a card that pages through another tool is allowed that tool by
+ * being defined; CARD_UPLOAD is added where the server offers it.
  */
 const CARD_CALLABLE = new Set(
   [...readCards.map(({ card }) => card), datasetsCard]
     .flatMap((card) => [card.pageTool, card.openTool])
     .filter((tool): tool is string => tool !== undefined),
 );
+const CARD_UPLOAD = ["start_file_upload", "finish_file_upload"];
 
 /**
  * One MCP server over one Galaxy context, or over several by name (see servers.ts). Contexts
@@ -232,15 +234,22 @@ export function buildServer(
   const server = new McpServer({ name: "galaxy", version });
   const annotations = toolAnnotations();
   const shapes = new Map<string, ZodRawShape>();
-  const register = (name: string, op: (typeof allOperations)[number], extra: { guidance?: string; _meta?: Record<string, unknown>; also?: Also } = {}) => {
+  // Where the server offers the client upload, the history card offers it to the user too.
+  const cardUploads = apps && !allowLocalFiles;
+  const cardCallable = cardUploads ? new Set([...CARD_CALLABLE, ...CARD_UPLOAD]) : CARD_CALLABLE;
+  const register = (
+    name: string,
+    op: (typeof allOperations)[number],
+    extra: { guidance?: string; note?: string; _meta?: Record<string, unknown>; also?: Also } = {},
+  ) => {
     // Advertised, validated and decoded under the Python parameter names; the op is handed
     // back its own. See wire-names.ts for why the rename stops at the top level.
     const use = galaxyUse(name, op.readOnly !== false);
     // A tool that never reaches Galaxy has no Galaxy to choose.
     const { shape, object, toInput } = wireShape(op, use === "none" ? {} : serverParam);
     shapes.set(name, shape);
-    const description = inWireNames(describeOperation(op), op.input);
-    const meta = apps && !CARD_CALLABLE.has(name)
+    const description = inWireNames(describeOperation(op), op.input) + (extra.note ? ` ${extra.note}` : "");
+    const meta = apps && !cardCallable.has(name)
       ? { ...extra._meta, ui: { ...(extra._meta?.["ui"] as Record<string, unknown> | undefined), visibility: ["model"] } }
       : extra._meta;
     server.registerTool(
@@ -273,7 +282,11 @@ export function buildServer(
     );
   };
   const other = otherUpload(allowLocalFiles);
-  for (const op of allOperations) if (!other.has(op.name)) register(op.name, op);
+  const uploadNote =
+    "Or have the user press Upload file on a show_history card, which sends a file from their device to that history.";
+  for (const op of allOperations) {
+    if (!other.has(op.name)) register(op.name, op, cardUploads && op.name === "start_file_upload" ? { note: uploadNote } : {});
+  }
   // Every connection here was made when the server was built, so each is connected.
   const connections = galaxies.names.map((name) => ({
     server: name,
@@ -314,8 +327,11 @@ export function buildServer(
     const origin = galaxies.named
       ? Object.fromEntries([...labels].map(([name, label]) => [name, shared(label) ? `${name} \u00b7 ${label}` : label]))
       : labelOf(galaxies.names[0]!);
+    const uploadTo = cardUploads
+      ? [...new Set(galaxies.names.flatMap((name) => galaxies.contexts.get(name)!.baseUrl ?? []).map((url) => new URL(url).origin))]
+      : undefined;
     for (const { name, operation, card, guidance, also } of readCards) {
-      registerCard(server, name, card, origin);
+      registerCard(server, name, card, origin, uploadTo);
       const op = allOperations.find((candidate) => candidate.name === operation)!;
       register(name, op, { guidance, _meta: { ui: { resourceUri: card.uri } }, ...(also && { also }) });
     }

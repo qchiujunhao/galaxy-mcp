@@ -8,7 +8,7 @@ import { cardPage } from "../../src/apps/card-page";
 import { datasetsCard, historiesCard, historyCard } from "../../src/apps/cards";
 import { toolResult } from "../../src/server";
 import { hostPage } from "./host";
-import { answer, openings } from "./sample";
+import { answer, openings, UPLOAD_PATH, uploads } from "./sample";
 
 const cards = {
   histories: { card: historiesCard, label: "show_histories" },
@@ -28,12 +28,26 @@ createServer(async (request, response) => {
   if (request.method === "GET" && path === "/") {
     send(200, "text/html; charset=utf-8", hostPage(Object.entries(cards).map(([name, { label }]) => ({ name, label, ...openings[name]! }))));
   } else if (request.method === "GET" && shown) {
-    send(200, "text/html; charset=utf-8", cardPage(shown.card, "usegalaxy.example"));
+    // The history card offers Upload file, as on a server that lists the client upload.
+    send(200, "text/html; charset=utf-8", cardPage(shown.card, "usegalaxy.example", true));
+  } else if (path.startsWith(UPLOAD_PATH)) {
+    // Galaxy's tus endpoint, as the card's frame (a sandboxed, opaque origin) reaches it.
+    const upload = uploads.get(path.slice(UPLOAD_PATH.length));
+    const cors = {
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "PATCH, HEAD",
+      "access-control-allow-headers": "tus-resumable, upload-offset, content-type",
+      "access-control-expose-headers": "upload-offset",
+    };
+    if (request.method === "PATCH" && upload) for await (const chunk of request) upload.received += (chunk as Buffer).length;
+    const status = !upload ? 404 : request.method === "PATCH" ? 204 : 200;
+    response.writeHead(status, { ...cors, ...(upload && { "upload-offset": String(upload.received) }) });
+    response.end();
   } else if (request.method === "POST" && path === "/call") {
     let body = "";
     for await (const chunk of request) body += chunk;
     const { name, arguments: args } = JSON.parse(body) as { name: string; arguments?: Record<string, unknown> };
-    send(200, "application/json", JSON.stringify(toolResult(name, answer(name, args ?? {}))));
+    send(200, "application/json", JSON.stringify(toolResult(name, answer(name, args ?? {}, `http://127.0.0.1:${port}`))));
   } else {
     send(404, "text/plain", "Not found");
   }

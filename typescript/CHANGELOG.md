@@ -23,6 +23,11 @@ galaxy-mcp offers one way to upload a file of the user's. Where `upload_file` ca
 setting these two are listed and `upload_file` is not, where before it was listed and refused.
 `toolNames()` takes `{ allowLocalFiles }` to say which a server lists.
 
+With the cards on, such a server's `show_history` card has an Upload file button: the user picks a
+file and the frame sends it straight to Galaxy with tus between `start_file_upload` and
+`finish_file_upload`, showing progress, then refreshes the list. The card may call those two tools,
+and its resource lists the Galaxy origins in `_meta.ui.csp.connectDomains`.
+
 ### galaxy-mcp can serve several Galaxies
 
 `buildServer` takes one Galaxy context as before, or several under names. Over several, every
