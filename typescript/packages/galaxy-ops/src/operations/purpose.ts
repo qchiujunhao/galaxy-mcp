@@ -68,8 +68,11 @@ export async function saveRunPurpose(
   let saved = 0;
   for (const datasetId of itemIds(r["outputs"]).slice(0, MAX_PURPOSE_DATASETS)) {
     try {
-      await legacyPut(ctx, contentsPath(historyId, datasetId), { body: { annotation: note } });
-      saved += 1;
+      const updated = await legacyPut<Record<string, unknown>>(ctx, contentsPath(historyId, datasetId), {
+        body: { annotation: note },
+      });
+      // Galaxy answers {} and changes nothing for a dataset that is not in this history.
+      if (updated && Object.keys(updated).length > 0) saved += 1;
     } catch {
       // The run stands; the sentence says how many notes were saved.
     }
