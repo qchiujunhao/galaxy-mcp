@@ -38,12 +38,13 @@ from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pydantic_core
 import responses
 from bioblend.galaxy import GalaxyInstance
 
-from galaxy_mcp import server
+from galaxy_mcp import http_security, server
 from galaxy_mcp.server import GalaxyResult, galaxy_state
 from galaxy_mcp.version import clear_version_cache
 
@@ -5804,7 +5805,12 @@ def run_case(case: Case, session: LiveMCPSession | None = None) -> GalaxyResult 
                 )
             if case.failure:
                 assert session is not None, "a failure case needs an MCP session"
-                return session.wire_result(case.tool, case.input)
+                # The upload the client sends itself is listed only where upload_file is not.
+                client_upload = case.tool in ("start_file_upload", "finish_file_upload")
+                with patch.object(
+                    http_security, "local_files_allowed", return_value=not client_upload
+                ):
+                    return session.wire_result(case.tool, case.input)
             assert case.call is not None, "a success case needs something to call"
             return case.call()
     finally:

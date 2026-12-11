@@ -18,6 +18,11 @@ the dataset through `POST /api/tools/fetch`, as `upload_file` does. A partial up
 nothing and says how many bytes arrived; a file name with a folder, a size out of range or a
 session id that is not one is refused before anything is sent. Both run in the browser build.
 
+galaxy-mcp offers one way to upload a file of the user's. Where `upload_file` can run (stdio, or
+`GALAXY_MCP_ALLOW_LOCAL_FILES=1`) it is listed and these two are not; over HTTP without that
+setting these two are listed and `upload_file` is not, where before it was listed and refused.
+`toolNames()` takes `{ allowLocalFiles }` to say which a server lists.
+
 ### galaxy-mcp can serve several Galaxies
 
 `buildServer` takes one Galaxy context as before, or several under names. Over several, every

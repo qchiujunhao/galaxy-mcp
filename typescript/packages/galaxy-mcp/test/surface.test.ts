@@ -57,7 +57,9 @@ describe("MCP surface is a mechanical projection", () => {
     try {
       const { tools } = await client.listTools();
       const byName = new Map(tools.map((t) => [t.name, t.description ?? ""]));
-      for (const op of allOperations) {
+      // The client upload is offered where upload_file is not; its descriptions are the ops' own.
+      const offered = new Set(toolNames());
+      for (const op of allOperations.filter((op) => offered.has(op.name))) {
         const described = byName.get(op.name) ?? "";
         // The op's summary, with any parameter it names spelled the way this wire takes it,
         // and then the bound. The spelling has tests of its own in wire-names.test.ts.

@@ -1345,7 +1345,9 @@ describe("the keywords the two surfaces use", () => {
 
 describe("the tools this package advertises", () => {
   it("are exactly the registered ops, with nothing dropped on the way to MCP", () => {
-    expect([...advertised.keys()].sort()).toEqual([...toolNames()].sort());
+    // Both kinds of server: one offers upload_file, the other the upload the client sends itself.
+    const offered = new Set([...toolNames(), ...toolNames({ allowLocalFiles: false })]);
+    expect([...advertised.keys()].sort()).toEqual([...offered].sort());
   });
 
   it("all carry a read-only hint, which is the only thing that says they do not write", () => {

@@ -617,7 +617,7 @@
         "kind": "missing-builtin-tool",
         "observed": "python=write (tag) params=[file_name type=string required=true default=none; size type=integer required=true default=none]",
         "status": "intentional",
-        "reason": "Only here. A server that runs apart from the client cannot read the client's files, so this opens a tus upload on Galaxy and hands back its address; the client sends the bytes there itself and they never pass through the server. Galaxy's server runs inside Galaxy and uploads only from a URL."
+        "reason": "Only here. A server that runs apart from the client cannot read the client's files, so this opens a tus upload on Galaxy and hands back its address; the client sends the bytes there itself and they never pass through the server. Galaxy's server runs inside Galaxy and uploads only from a URL. A server lists this pair or upload_file, never both: this pair where it cannot read the caller's files (HTTP without GALAXY_MCP_ALLOW_LOCAL_FILES)."
       },
       {
         "tool": "update_history",
@@ -657,7 +657,7 @@
         "kind": "missing-builtin-tool",
         "observed": "python=write (tag) params=[history_id type=string required=false default=none; path type=string required=true default=none]",
         "status": "unreviewed-gap",
-        "reason": "Only here. Galaxy's server uploads only from a URL; there is no tool for a local path (the tus upload)."
+        "reason": "Only here. Galaxy's server uploads only from a URL; there is no tool for a local path (the tus upload). Listed only where the server can read the caller's files (stdio, or GALAXY_MCP_ALLOW_LOCAL_FILES=1); elsewhere start_file_upload and finish_file_upload stand in."
       },
       {
         "tool": "upload_file_from_url",

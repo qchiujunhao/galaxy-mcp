@@ -49,7 +49,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The address is checked to be this Galaxy's upload route and is given on the configured
   origin, and the API key is not in the answer. `finish_file_upload` asks Galaxy how much of
   the upload it holds and creates the dataset only when it has every byte; a partial upload
-  creates nothing and says how many bytes arrived. Both work over stdio and HTTP.
+  creates nothing and says how many bytes arrived.
+- Each server offers one way to upload a file of the user's. Where `upload_file` can run
+  (stdio, or `GALAXY_MCP_ALLOW_LOCAL_FILES=1`) it is listed and the two above are not; over
+  HTTP without that setting `start_file_upload` and `finish_file_upload` are listed and
+  `upload_file` is not, where before it was listed and refused.
 - `import_workflow` imports a workflow from its definition: a `.ga` or Format2 dict, the
   same as a JSON object string, or Format2 YAML text. It posts to `POST /api/workflows`,
   with `fill_defaults` (default false) passed through, and answers with `missing_tools`:

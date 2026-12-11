@@ -66,9 +66,11 @@ There is no OAuth on this server yet, so every caller acts with the configured
   `GALAXY_MCP_ALLOWED_HOSTS` and `GALAXY_MCP_ALLOWED_ORIGINS` (comma-separated; `*`
   disables the check).
 - **No server-filesystem access.** `upload_file` and `download_dataset` with
-  `file_path` would use paths on the machine running the server, so they are refused
-  over HTTP. A trusted single-user deployment can turn them back on with
-  `GALAXY_MCP_ALLOW_LOCAL_FILES=1`.
+  `file_path` would use paths on the machine running the server. Over HTTP the server
+  offers `start_file_upload` and `finish_file_upload` in place of `upload_file`, so the
+  client sends the bytes to Galaxy itself, and `download_dataset` refuses a `file_path`.
+  A trusted single-user deployment can turn local files back on with
+  `GALAXY_MCP_ALLOW_LOCAL_FILES=1`, which offers `upload_file` instead.
 
 The older HTTP+SSE transport the Python server also offers (`--transport sse`) is deprecated
 in MCP and not provided here.

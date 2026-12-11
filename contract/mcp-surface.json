@@ -354,6 +354,7 @@
     {
       "name": "finish_file_upload",
       "tags": [
+        "client_upload",
         "datasets",
         "extended",
         "write"
@@ -1853,6 +1854,7 @@
     {
       "name": "start_file_upload",
       "tags": [
+        "client_upload",
         "datasets",
         "extended",
         "write"
@@ -2052,6 +2054,7 @@
       "tags": [
         "core",
         "datasets",
+        "local_files",
         "write"
       ],
       "annotations": {},
