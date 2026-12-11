@@ -4719,12 +4719,11 @@ def _read_invocation(run: dict[str, Any], invocation_id: str) -> None:
     populated = (
         invocation["state"] in ("scheduled", "completed") and summary.get("populated_state") == "ok"
     )
-    # The outcome get_invocations gives the same invocation, then what is still under way.
+    # A failure is the one get_invocations reports for the same invocation; anything else is
+    # read off the jobs, since that outcome can pass on Galaxy's own "completed".
     outcome = _invocation_outcome(invocation["state"], states)
     if summary.get("populated_state") == "failed" or outcome in ("failed", "failing"):
         run["state"] = "failed"
-    elif outcome == "completed":
-        run["state"] = "completed" if populated else "queued"
     else:
         run["state"] = _jobs_state(states, run["jobs"], populated)
     if invocation["state"] == "cancelling":

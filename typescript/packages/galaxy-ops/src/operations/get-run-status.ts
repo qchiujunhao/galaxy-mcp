@@ -308,10 +308,10 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
   // 'scheduled' and a populated_state of 'ok' say every step was expanded into jobs, not that
   // those jobs succeeded.
   const populated = (state === "scheduled" || state === "completed") && summary.populated_state === "ok";
-  // The outcome get_invocations gives the same invocation, then what is still under way.
+  // A failure is the one get_invocations reports for the same invocation; anything else is read
+  // off the jobs, since that outcome can pass on Galaxy's own "completed".
   const outcome = invocationOutcome(state, states as Record<string, number>);
   if (summary.populated_state === "failed" || outcome === "failed" || outcome === "failing") run.state = "failed";
-  else if (outcome === "completed") run.state = populated ? "completed" : "queued";
   else run.state = jobsState(states as Json, run.jobs, populated);
   if (state === "cancelling") {
     run.state = "running";

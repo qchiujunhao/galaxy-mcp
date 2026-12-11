@@ -183,6 +183,10 @@ class TestWorkflowRun:
             ("scheduled", "ok", {"finishing": 1, "ok": 1}, "running"),
             ("scheduled", "ok", {"paused": 1, "ok": 1}, "unknown"),
             ("scheduled", "new", {"ok": 2}, "queued"),
+            # Galaxy's own "completed" is not a success when nothing came back ok.
+            ("completed", "ok", {"ok": 1, "paused": 1}, "unknown"),
+            ("completed", "ok", {"skipped": 2}, "empty"),
+            ("completed", "ok", {"stopped": 1}, "cancelled"),
         ],
     )
     @responses.activate
