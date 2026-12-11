@@ -94,13 +94,6 @@ describe("start_file_upload", () => {
     );
   });
 
-  it("passes on Galaxy's reason for a refusal, as the kind its status calls for", async () => {
-    const { ctx } = galaxy(() => Response.json({ err_msg: "Provided API key is not valid.", err_code: 403001 }, { status: 403 }));
-    const refused = startFileUpload({ fileName: "counts.tsv", size: 12 }, ctx);
-    await expect(refused).rejects.toBeInstanceOf(GalaxyAuthError);
-    await expect(refused).rejects.toThrow("Provided API key is not valid.");
-  });
-
   it("does not follow a redirect", async () => {
     const { ctx, seen } = galaxy(() => new Response(null, { status: 302, headers: { location: "https://attacker.example/" } }));
     await expect(startFileUpload({ fileName: "counts.tsv", size: 12 }, ctx)).rejects.toThrow(/redirects are not followed/);
@@ -192,6 +185,18 @@ describe("finish_file_upload", () => {
     const gone = finishFileUpload({ historyId: "h1", sessionId: SESSION, fileName: "counts.tsv" }, ctx);
     await expect(gone).rejects.toBeInstanceOf(GalaxyNotFoundError);
     await expect(gone).rejects.toThrow(/no upload with this session_id/);
+  });
+
+  it("says a refused key is an authentication failure", async () => {
+    // Galaxy's tus route opens and checks an upload without the key; the fetch is where it is refused.
+    const { ctx } = galaxy((request) =>
+      request.method === "HEAD"
+        ? whole(request)
+        : Response.json({ err_msg: "Provided API key is not valid.", err_code: 401001 }, { status: 401 }),
+    );
+    const refused = finishFileUpload({ historyId: "h1", sessionId: SESSION, fileName: "counts.tsv" }, ctx);
+    await expect(refused).rejects.toBeInstanceOf(GalaxyAuthError);
+    await expect(refused).rejects.toThrow("Provided API key is not valid.");
   });
 
   it.each(["../../histories", `${SESSION}?x=1`, "", "a/b"])(

@@ -5,10 +5,10 @@
     "content": [
       {
         "type": "text",
-        "text": "Error calling tool 'finish_file_upload': Finish file upload failed: Unexpected HTTP status code: 403: {\"err_msg\": \"History is not owned by user\", \"err_code\": 403002} (Permission denied - check your account permissions). Context: history_id=h0001"
+        "text": "Error calling tool 'finish_file_upload': Finish file upload failed: Unexpected HTTP status code: 403: {\"err_msg\":\"History is not owned by user\",\"err_code\":403003} (Permission denied - check your account permissions). Context: history_id=h0001"
       }
     ],
     "isError": true
   },
-  "sentence": "Finish file upload failed: Unexpected HTTP status code: 403: {\"err_msg\": \"History is not owned by user\", \"err_code\": 403002} (Permission denied - check your account permissions). Context: history_id=h0001"
+  "sentence": "Finish file upload failed: Unexpected HTTP status code: 403: {\"err_msg\":\"History is not owned by user\",\"err_code\":403003} (Permission denied - check your account permissions). Context: history_id=h0001"
 }

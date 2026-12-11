@@ -5470,7 +5470,7 @@ def refusal_cases(add: AddFailure) -> None:
             fail(
                 "/api/tools/fetch",
                 403,
-                '{"err_msg": "History is not owned by user", "err_code": 403002}',
+                '{"err_msg":"History is not owned by user","err_code":403003}',
                 method="POST",
             ),
         ],
