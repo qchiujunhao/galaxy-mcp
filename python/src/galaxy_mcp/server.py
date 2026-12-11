@@ -4569,9 +4569,7 @@ def finish_file_upload(history_id: str, session_id: str, file_name: str) -> Gala
             allow_redirects=False,
         )
     except requests.RequestException as e:
-        raise ValueError(
-            format_error("Finish file upload", e, {"history_id": history_id})
-        ) from e
+        raise ValueError(format_error("Finish file upload", e, {"history_id": history_id})) from e
     if is_redirect_status(head.status_code):
         raise ValueError(
             redirect_refusal(head.status_code, head.headers.get("location"), upload_url)
@@ -4594,9 +4592,7 @@ def finish_file_upload(history_id: str, session_id: str, file_name: str) -> Gala
         # The name stands in for a path: bioblend only takes the file's name from it.
         result = gi.tools.post_to_fetch(file_name, history_id, session_id)
     except Exception as e:
-        raise ValueError(
-            format_error("Finish file upload", e, {"history_id": history_id})
-        ) from e
+        raise ValueError(format_error("Finish file upload", e, {"history_id": history_id})) from e
     jobs = result.get("jobs") if isinstance(result, dict) else None
     return GalaxyResult(
         data=result,
