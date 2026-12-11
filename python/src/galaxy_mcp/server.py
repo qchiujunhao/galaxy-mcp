@@ -4441,6 +4441,415 @@ def _with_outcome(invocation: Any, job_states: dict[str, int] | None) -> Any:
     return {**invocation, "job_states": job_states, "outcome": outcome}
 
 
+# What a run's jobs and steps add up to. Shared word for word with the TypeScript op
+# (run-status.ts in galaxy-ops), so both surfaces say the same thing about the same run.
+_RUN_STATE_SENTENCES = {
+    "accepted": "Galaxy accepted the run and is preparing its jobs.",
+    "queued": "Waiting for jobs to start or for remaining steps to be scheduled.",
+    "running": "The run is in progress. Check it again later for its latest state.",
+    "completed": "Every job completed successfully. Read the outputs to review the results.",
+    "failed": (
+        "Galaxy reported a failed job or step. Other jobs may still be running; inspect the "
+        "failed jobs with get_job_details and get_job_logs before considering a new run."
+    ),
+    "cancelled": "The run was cancelled, or its jobs were stopped or deleted.",
+    "empty": "No jobs ran. This is not evidence of a successful analysis.",
+    "unknown": (
+        "Galaxy reports job states that do not add up to one answer; check the jobs with "
+        "get_job_details before relying on this run."
+    ),
+}
+_RUN_MAX_OUTPUTS = 50
+_RUN_MAX_JOB_IDS = 20
+_RUN_MAX_JOBS_ASKED = 100
+_INVOCATION_STATES = (
+    "new",
+    "requires_materialization",
+    "ready",
+    "scheduled",
+    "cancelled",
+    "cancelling",
+    "failed",
+    "completed",
+)
+_LOOKS_LIKE_HID = re.compile(r"#?\d{1,6}")
+
+
+class _NoSuchRunError(Exception):
+    """Galaxy holds nothing of the kind asked for under this id: a 404, or a 400 for an id
+    it could not decode."""
+
+
+class _RunUnreadError(Exception):
+    """A read that did not answer with a record, for a reason the caller can be told."""
+
+    def __init__(self, why: str):
+        super().__init__(why)
+        self.why = why
+
+
+def _run_get(path: str, params: dict[str, Any] | None = None) -> Any:
+    """GET one record for get_run_status; a failure raises _NoSuchRunError or _RunUnreadError."""
+    state = ensure_connected()
+    base_url = state["url"] or normalized_galaxy_url or ""
+    try:
+        response = requests.get(
+            f"{base_url}api/{path}",
+            headers={"x-api-key": state["api_key"]},
+            params=params,
+            timeout=30,
+            allow_redirects=False,
+        )
+    except requests.RequestException as e:
+        raise _RunUnreadError("the request to Galaxy did not complete") from e
+    if response.status_code in (400, 404):
+        raise _NoSuchRunError()
+    if not 200 <= response.status_code < 300:
+        raise _RunUnreadError(f"Galaxy answered HTTP {response.status_code}")
+    try:
+        return response.json()
+    except ValueError as e:
+        raise _RunUnreadError("Galaxy's answer was not JSON") from e
+
+
+def _text(value: Any) -> str | None:
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _record(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _run_outputs(*groups: tuple[Any, str]) -> list[dict[str, str]] | None:
+    """Output name to {id, src} maps, as a job and an invocation give them: each once, the
+    first _RUN_MAX_OUTPUTS."""
+    listed: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for value, src in groups:
+        for name, ref in _record(value).items():
+            output_id = _text(_record(ref).get("id"))
+            if output_id and f"{src}:{output_id}" not in seen:
+                seen.add(f"{src}:{output_id}")
+                listed.append({"name": name, "id": output_id, "src": src})
+    return listed[:_RUN_MAX_OUTPUTS] or None
+
+
+def _count_jobs(states: dict[str, Any]) -> dict[str, int]:
+    counts = {"completed": 0, "failed": 0, "running": 0, "queued": 0, "other": 0, "total": 0}
+    for job_state, count in states.items():
+        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+            raise _RunUnreadError("Galaxy's job counts were not counts")
+        counts["total"] += count
+        if job_state == "ok":
+            counts["completed"] += count
+        elif job_state in ("error", "failed"):
+            counts["failed"] += count
+        elif job_state == "running":
+            counts["running"] += count
+        elif job_state in ("new", "resubmitted", "upload", "waiting", "queued"):
+            counts["queued"] += count
+        else:
+            counts["other"] += count
+    return counts
+
+
+def _jobs_state(states: dict[str, int], counts: dict[str, int], populated: bool) -> str:
+    """One word for a set of jobs. `populated` is whether every job the run will have exists."""
+    if counts["failed"]:
+        return "failed"
+    if counts["running"]:
+        return "running"
+    if counts["queued"]:
+        return "queued"
+    if states.get("deleted", 0) + states.get("stopped", 0) > 0:
+        return "cancelled"
+    if counts["other"] > states.get("skipped", 0):
+        return "unknown"
+    if not populated:
+        return "queued" if counts["total"] else "accepted"
+    return "completed" if counts["completed"] else "empty"
+
+
+def _job_failure(job: dict[str, Any]) -> str | None:
+    """Why a failed job failed, from what its record already says. Never its logs."""
+    messages = job.get("job_messages")
+    for message in (messages if isinstance(messages, list) else [])[:10]:
+        message = _record(message)
+        level = message.get("error_level")
+        if message.get("type") not in ("exit_code", "regex", "max_discovered_files"):
+            continue
+        if level not in (3, 4) or isinstance(level, bool):
+            continue
+        description = _text(message.get("desc")) or _text(message.get("code_desc"))
+        if description:
+            return description[:400]
+        if level == 4:
+            return "A job exceeded its available memory."
+        if message.get("type") == "max_discovered_files":
+            return "A job produced more output files than Galaxy allows."
+    exit_code = job.get("exit_code")
+    if isinstance(exit_code, int) and not isinstance(exit_code, bool) and exit_code != 0:
+        return f"A job exited with code {exit_code}."
+    return None
+
+
+def _new_run(kind: str, run_id: str | None) -> dict[str, Any]:
+    return {
+        "kind": kind,
+        "id": run_id,
+        "name": "Tool run" if kind == "tool" else "Workflow run",
+        "state": "unknown",
+        "history_id": None,
+        "jobs": None,
+        "job_ids": None,
+        "outputs": None,
+        "reason": None,
+    }
+
+
+def _read_jobs(
+    run: dict[str, Any],
+    job_ids: list[str],
+    populated: bool,
+    implicit_collections: list[Any] | None = None,
+    missing_job: str | None = None,
+) -> None:
+    """Fill a tool run in from its jobs. A job Galaxy has no record of is the caller's
+    mistake when the caller named it (`missing_job` says what to tell them), and otherwise
+    a read that did not answer."""
+    jobs: list[dict[str, Any]] = []
+    for job_id in job_ids:
+        try:
+            job = _run_get(f"jobs/{job_id}")
+        except _NoSuchRunError:
+            if missing_job is not None:
+                raise ValueError(missing_job.format(job_id=job_id)) from None
+            raise _RunUnreadError(f"Galaxy has no record of job '{job_id}'") from None
+        if not _is_this_record(job, job_id):
+            raise _RunUnreadError(f"Galaxy's answer for job '{job_id}' was not that job's record")
+        jobs.append(job)
+    states: dict[str, int] = {}
+    reason = None
+    for job in jobs:
+        job_state = _text(job.get("state")) or "unknown"
+        states[job_state] = states.get(job_state, 0) + 1
+        if job_state in ("error", "failed") and reason is None:
+            reason = _job_failure(job)
+    run["jobs"] = _count_jobs(states)
+    run["state"] = _jobs_state(states, run["jobs"], populated)
+    run["job_ids"] = job_ids[:_RUN_MAX_JOB_IDS] or None
+    # A mapped run's collections first: what Galaxy gathers each job's output into.
+    implicit = {
+        name: ref
+        for ref in implicit_collections or []
+        if (name := _text(_record(ref).get("output_name")))
+    }
+    groups: list[tuple[Any, str]] = [(implicit, "hdca")]
+    for job in jobs:
+        groups += [(job.get("outputs"), "hda"), (job.get("output_collections"), "hdca")]
+    run["outputs"] = _run_outputs(*groups)
+    if run["state"] == "failed" and reason:
+        run["reason"] = reason
+    first = jobs[0] if jobs else {}
+    run["history_id"] = _text(first.get("history_id"))
+    tool_id = _text(first.get("tool_id"))
+    if tool_id:
+        # Only the label: a tool that will not give its name leaves the state as read.
+        with contextlib.suppress(_NoSuchRunError, _RunUnreadError):
+            run["name"] = (
+                _text(_record(_run_get(f"tools/{quote(tool_id, safe='')}")).get("name"))
+                or run["name"]
+            )
+
+
+def _read_tool_request(run: dict[str, Any], request_id: str) -> None:
+    request = _run_get(f"tool_requests/{request_id}")
+    if not isinstance(request, dict) or not isinstance(request.get("jobs", []), list):
+        raise _RunUnreadError("Galaxy's answer was not a tool request")
+    job_ids = [
+        job_id for ref in request.get("jobs", []) if (job_id := _text(_record(ref).get("id")))
+    ]
+    request_state = request.get("state")
+    _read_jobs(
+        run, job_ids, request_state == "submitted", request.get("implicit_collections") or []
+    )
+    if request_state == "failed":
+        run["state"] = "failed"
+        message = request.get("state_message")
+        run["reason"] = (
+            _text(message) or _text(_record(message).get("err_msg")) or run["reason"] or None
+        )
+    elif request_state not in ("new", "submitted"):
+        run["state"] = "unknown"
+    if run["reason"]:
+        run["reason"] = run["reason"][:800]
+    if not run["history_id"]:
+        run["history_id"] = _text(_record(request.get("request")).get("history_id"))
+
+
+def _read_invocation(run: dict[str, Any], invocation_id: str) -> None:
+    invocation = _run_get(f"invocations/{invocation_id}")
+    if (
+        not _is_this_record(invocation, invocation_id)
+        or invocation.get("state") not in _INVOCATION_STATES
+    ):
+        raise _RunUnreadError("Galaxy's answer was not this invocation's record")
+    run["history_id"] = _text(invocation.get("history_id"))
+    run["outputs"] = _run_outputs(
+        (invocation.get("outputs"), "hda"), (invocation.get("output_collections"), "hdca")
+    )
+    workflow_id = _text(invocation.get("workflow_id"))
+    if workflow_id:
+        # An invocation's workflow_id names the Workflow version, not the StoredWorkflow.
+        with contextlib.suppress(_NoSuchRunError, _RunUnreadError):
+            workflow = _record(_run_get(f"workflows/{workflow_id}", {"instance": "true"}))
+            run["name"] = _text(workflow.get("name")) or run["name"]
+    if invocation["state"] in ("cancelled", "failed"):
+        run["state"] = invocation["state"]
+        messages = invocation.get("messages")
+        reasons = []
+        for message in (messages if isinstance(messages, list) else [])[:3]:
+            message = _record(message)
+            reason = _text(message.get("reason"))
+            parts = [reason.replace("_", " ") if reason else None, _text(message.get("details"))]
+            if any(parts):
+                reasons.append(": ".join(part for part in parts if part))
+        run["reason"] = "; ".join(reasons)[:800] or None
+        return
+    summary = _run_get(f"invocations/{invocation_id}/jobs_summary")
+    states = _record(summary).get("states")
+    if not isinstance(states, dict):
+        raise _RunUnreadError("Galaxy did not give the invocation's job states")
+    run["jobs"] = _count_jobs(states)
+    # 'scheduled' and a populated_state of 'ok' say every step was expanded into jobs, not
+    # that those jobs succeeded.
+    populated = (
+        invocation["state"] in ("scheduled", "completed") and summary.get("populated_state") == "ok"
+    )
+    if summary.get("populated_state") == "failed":
+        run["state"] = "failed"
+    else:
+        run["state"] = _jobs_state(states, run["jobs"], populated)
+    if invocation["state"] == "cancelling":
+        run["state"] = "running"
+        run["reason"] = (
+            "Cancellation was requested; Galaxy has not yet confirmed that the run stopped."
+        )
+
+
+def _check_run_handle(value: str) -> None:
+    """Refuse, before anything is sent, a value that cannot name a run or a job."""
+    if _LOOKS_LIKE_HID.fullmatch(value.strip()):
+        raise ValueError(
+            f"'{value}' looks like a history item number (hid), not a run. Pass the invocation "
+            "id invoke_workflow answered with, or the ids of the jobs run_tool answered with as "
+            "job_ids. Nothing was sent to Galaxy."
+        )
+    if not _is_encoded_id(value):
+        raise ValueError(
+            f"'{value}' is not a Galaxy id: Galaxy's ids are hex strings, as invoke_workflow and "
+            "run_tool report them. Nothing was sent to Galaxy."
+        )
+
+
+@mcp.tool(tags={"jobs", "read", "core"})
+def get_run_status(
+    run_id: str | None = None,
+    job_ids: list[str] | None = None,
+    kind: Literal["tool", "workflow"] | None = None,
+) -> GalaxyResult:
+    """
+    Check how a run you started is going: one read of its state, never a new submission.
+
+    Pass the run as run_tool or invoke_workflow answered with it: job_ids for a tool run
+    (the ids in run_tool's data.jobs), or run_id for a workflow invocation (its id from
+    invoke_workflow). A run_id can also be a tool request id. Give one of run_id and
+    job_ids. Without kind, a run_id is read as a workflow invocation first and then as a
+    tool request; the answer's kind says which it was.
+
+    The answer adds the run's jobs up to one state: accepted, queued, running, completed,
+    failed, cancelled, empty (no jobs ran, which is not a success) or unknown. It counts
+    the jobs by state and lists the datasets (hda) and collections (hdca) the run writes,
+    by output name: what to wait for with wait_for_datasets and read next. A failed run
+    carries Galaxy's reason when its records give one; get_job_logs has the logs.
+
+    Args:
+        run_id: A workflow invocation id, or a tool request id (a hex string)
+        job_ids: The ids of the jobs run_tool answered with, at most 100
+        kind: "workflow" or "tool", when you know which a run_id names
+
+    Returns:
+        GalaxyResult with data.kind, id, name, state, history_id, jobs (counts by state),
+        job_ids (the first 20), outputs (the first 50) and reason (why it failed, or null)
+    """
+    if run_id is not None and job_ids is not None:
+        raise ValueError(
+            "get_run_status takes a run_id or job_ids, not both. Nothing was sent to Galaxy."
+        )
+    if not run_id and not job_ids:
+        raise ValueError(
+            "get_run_status needs a run_id (the invocation id invoke_workflow answered with) or "
+            "job_ids (the ids of the jobs run_tool answered with); neither was given."
+        )
+    if job_ids is not None:
+        if kind == "workflow":
+            raise ValueError(
+                "job_ids are a tool run's jobs; a workflow is checked by run_id, the invocation "
+                "id invoke_workflow answered with. Nothing was sent to Galaxy."
+            )
+        if len(job_ids) > _RUN_MAX_JOBS_ASKED:
+            raise ValueError(
+                f"get_run_status reads at most {_RUN_MAX_JOBS_ASKED} jobs at once; "
+                f"{len(job_ids)} were given. Nothing was sent to Galaxy."
+            )
+    handles = job_ids if job_ids is not None else [cast(str, run_id)]
+    for handle in handles:
+        _check_run_handle(handle)
+    ensure_connected()
+
+    kinds = (
+        ["tool"]
+        if job_ids is not None
+        else ["tool", "workflow"]
+        if kind == "tool"
+        else ["workflow", "tool"]
+    )
+    for tried in kinds:
+        run = _new_run(tried, run_id)
+        try:
+            if job_ids is not None:
+                _read_jobs(
+                    run,
+                    job_ids,
+                    populated=True,
+                    missing_job=(
+                        "Galaxy has no job with id '{job_id}'. Pass the ids of the jobs run_tool "
+                        "answered with (its data.jobs)."
+                    ),
+                )
+            elif tried == "tool":
+                _read_tool_request(run, cast(str, run_id))
+            else:
+                _read_invocation(run, cast(str, run_id))
+        except _NoSuchRunError:
+            continue
+        except _RunUnreadError as e:
+            raise ValueError(
+                f"Could not confirm the state of this run: {e.why}. The run itself is not "
+                "affected; check it again with get_run_status, and do not submit it again."
+            ) from e
+        return GalaxyResult(
+            data=run,
+            success=True,
+            message=_RUN_STATE_SENTENCES[run["state"]],
+        )
+    raise ValueError(
+        f"Galaxy has no workflow invocation or tool request with id '{run_id}'. Pass the "
+        "invocation id invoke_workflow answered with, or a tool run's job ids as job_ids -- "
+        "not a history or dataset id."
+    )
+
+
 @mcp.tool(tags={"workflows", "read", "extended"})
 def get_invocations(
     invocation_id: str | None = None,

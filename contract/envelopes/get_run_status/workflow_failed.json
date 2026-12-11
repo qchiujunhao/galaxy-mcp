@@ -1,0 +1,17 @@
+{
+  "data": {
+    "kind": "workflow",
+    "id": "1c1c1c1c1c1c1c1c",
+    "name": "RNA-seq QC",
+    "state": "failed",
+    "history_id": "h0001",
+    "jobs": null,
+    "job_ids": null,
+    "outputs": null,
+    "reason": "workflow output not found: No output 'x'"
+  },
+  "success": true,
+  "message": "Galaxy reported a failed job or step. Other jobs may still be running; inspect the failed jobs with get_job_details and get_job_logs before considering a new run.",
+  "count": null,
+  "pagination": null
+}

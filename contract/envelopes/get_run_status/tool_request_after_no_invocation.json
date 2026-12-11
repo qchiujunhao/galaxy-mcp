@@ -1,0 +1,37 @@
+{
+  "data": {
+    "kind": "tool",
+    "id": "1c1c1c1c1c1c1c1c",
+    "name": "Concatenate datasets",
+    "state": "completed",
+    "history_id": "h0001",
+    "jobs": {
+      "completed": 1,
+      "failed": 0,
+      "running": 0,
+      "queued": 0,
+      "other": 0,
+      "total": 1
+    },
+    "job_ids": [
+      "0a0a0a0a0a0a0a0a"
+    ],
+    "outputs": [
+      {
+        "name": "out_file1",
+        "id": "c0000009",
+        "src": "hdca"
+      },
+      {
+        "name": "out_file1",
+        "id": "d0000001",
+        "src": "hda"
+      }
+    ],
+    "reason": null
+  },
+  "success": true,
+  "message": "Every job completed successfully. Read the outputs to review the results.",
+  "count": null,
+  "pagination": null
+}

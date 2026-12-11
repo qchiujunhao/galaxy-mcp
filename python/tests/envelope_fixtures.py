@@ -68,6 +68,7 @@ from .test_helpers import (
     get_job_logs_fn,
     get_page_fn,
     get_page_revision_fn,
+    get_run_status_fn,
     get_server_info_fn,
     get_tool_citations_fn,
     get_tool_details_fn,
@@ -2291,6 +2292,7 @@ def single_record_cases(add: AddCase) -> None:
     tool_input_template_cases(add)
     workflow_details_cases(add)
     job_details_cases(add)
+    run_status_cases(add)
     job_logs_cases(add)
 
 
@@ -4497,6 +4499,218 @@ NO_STEP_ID = (
 NO_SUCH_TOOL = '{"err_msg": "Could not find tool with id \'nope\'.", "err_code": 404001}'
 
 
+RUN_JOB_A = "0a0a0a0a0a0a0a0a"
+RUN_JOB_B = "0b0b0b0b0b0b0b0b"
+RUN_INVOCATION = "1c1c1c1c1c1c1c1c"
+
+
+def run_job(job_id: str, state: str, **extra: Any) -> dict[str, Any]:
+    """GET /api/jobs/{id} without full: the job's record, as get_run_status reads it."""
+    return {
+        "model_class": "Job",
+        "id": job_id,
+        "state": state,
+        "tool_id": "cat1",
+        "history_id": "h0001",
+        "exit_code": 0 if state == "ok" else None,
+        "create_time": "2026-01-02T03:04:05.000000",
+        "update_time": "2026-01-02T03:14:05.000000",
+        **extra,
+    }
+
+
+def run_invocation(state: str, **extra: Any) -> dict[str, Any]:
+    """GET /api/invocations/{id}: what get_run_status reads of a workflow run."""
+    return {
+        "model_class": "WorkflowInvocation",
+        "id": RUN_INVOCATION,
+        "state": state,
+        "history_id": "h0001",
+        "workflow_id": "w0000001",
+        "create_time": "2026-01-02T03:04:05.000000",
+        "update_time": "2026-01-02T03:14:05.000000",
+        "messages": [],
+        **extra,
+    }
+
+
+def run_status_cases(add: AddCase) -> None:
+    """One read of a run: its jobs or its invocation, added up to one state.
+
+    The tool's and the workflow's names are labels only, read after the state, and a name
+    that does not come back leaves the state as read -- which is what the second case
+    shows, with the tool's record refused.
+    """
+    tool_route = route("/api/tools/cat1", {"id": "cat1", "name": "Concatenate datasets"})
+    add(
+        "get_run_status",
+        "tool_run_by_jobs",
+        "run_tool's two jobs, one done and one running, each output listed once",
+        {"job_ids": [RUN_JOB_A, RUN_JOB_B]},
+        lambda: get_run_status_fn(job_ids=[RUN_JOB_A, RUN_JOB_B]),
+        [
+            route(
+                f"/api/jobs/{RUN_JOB_A}",
+                run_job(RUN_JOB_A, "ok", outputs={"out_file1": {"id": "d0000001", "src": "hda"}}),
+            ),
+            route(
+                f"/api/jobs/{RUN_JOB_B}",
+                run_job(
+                    RUN_JOB_B,
+                    "running",
+                    outputs={
+                        "out_file1": {"id": "d0000002", "src": "hda"},
+                        "again": {"id": "d0000001", "src": "hda"},
+                    },
+                ),
+            ),
+            tool_route,
+        ],
+    )
+    add(
+        "get_run_status",
+        "failed_job_with_its_reason",
+        "a failed job says why from its own record, and a tool that will not give its name "
+        "leaves the run under its plain label",
+        {"job_ids": [RUN_JOB_A]},
+        lambda: get_run_status_fn(job_ids=[RUN_JOB_A]),
+        [
+            route(
+                f"/api/jobs/{RUN_JOB_A}",
+                run_job(
+                    RUN_JOB_A,
+                    "error",
+                    exit_code=1,
+                    job_messages=[
+                        {"type": "regex", "error_level": 3, "desc": "Fatal error: bad header"}
+                    ],
+                ),
+            ),
+            fail("/api/tools/cat1", 500, '{"err_msg": "Uncaught exception", "err_code": 0}'),
+        ],
+    )
+    add(
+        "get_run_status",
+        "workflow_completed",
+        "an invocation whose every step is scheduled and whose jobs all finished",
+        {"run_id": RUN_INVOCATION},
+        lambda: get_run_status_fn(run_id=RUN_INVOCATION),
+        [
+            route(
+                f"/api/invocations/{RUN_INVOCATION}",
+                run_invocation(
+                    "scheduled",
+                    outputs={"Counts table": {"id": "d0000005", "src": "hda"}},
+                    output_collections={"Trimmed reads": {"id": "c0000002", "src": "hdca"}},
+                ),
+            ),
+            route("/api/workflows/w0000001", {"id": "w0000001", "name": "RNA-seq QC"}),
+            route(
+                f"/api/invocations/{RUN_INVOCATION}/jobs_summary",
+                {"populated_state": "ok", "states": {"ok": 3}, "model": "WorkflowInvocation"},
+            ),
+        ],
+    )
+    add(
+        "get_run_status",
+        "workflow_failed",
+        "a failed invocation carries Galaxy's reason and is not asked for its jobs",
+        {"run_id": RUN_INVOCATION},
+        lambda: get_run_status_fn(run_id=RUN_INVOCATION),
+        [
+            route(
+                f"/api/invocations/{RUN_INVOCATION}",
+                run_invocation(
+                    "failed",
+                    messages=[{"reason": "workflow_output_not_found", "details": "No output 'x'"}],
+                ),
+            ),
+            route("/api/workflows/w0000001", {"id": "w0000001", "name": "RNA-seq QC"}),
+        ],
+    )
+    add(
+        "get_run_status",
+        "tool_request_after_no_invocation",
+        "without kind the id is read as an invocation first; Galaxy has none, so it is read "
+        "as a tool request, whose mapped collection comes first among the outputs",
+        {"run_id": RUN_INVOCATION},
+        lambda: get_run_status_fn(run_id=RUN_INVOCATION),
+        [
+            fail(f"/api/invocations/{RUN_INVOCATION}", 404, NO_SUCH_RUN),
+            route(
+                f"/api/tool_requests/{RUN_INVOCATION}",
+                {
+                    "id": RUN_INVOCATION,
+                    "state": "submitted",
+                    "jobs": [{"id": RUN_JOB_A}],
+                    "implicit_collections": [
+                        {"src": "hdca", "id": "c0000009", "output_name": "out_file1"}
+                    ],
+                },
+            ),
+            route(
+                f"/api/jobs/{RUN_JOB_A}",
+                run_job(RUN_JOB_A, "ok", outputs={"out_file1": {"id": "d0000001", "src": "hda"}}),
+            ),
+            tool_route,
+        ],
+    )
+
+
+NO_SUCH_RUN = '{"err_msg": "Object not found", "err_code": 404001}'
+
+
+def run_status_failure_cases(add: AddFailure) -> None:
+    """get_run_status's refusals: before anything is sent, and when Galaxy has no such run."""
+    add(
+        "get_run_status",
+        "names_no_run",
+        "neither an invocation nor a tool request answers to the id; the sentence says where "
+        "the right one comes from",
+        {"run_id": RUN_INVOCATION},
+        [
+            fail(f"/api/invocations/{RUN_INVOCATION}", 400, NO_SUCH_RUN),
+            fail(f"/api/tool_requests/{RUN_INVOCATION}", 404, NO_SUCH_RUN),
+        ],
+    )
+    add(
+        "get_run_status",
+        "job_not_found",
+        "a job id Galaxy has no job under",
+        {"job_ids": [RUN_JOB_A]},
+        [fail(f"/api/jobs/{RUN_JOB_A}", 404, NO_SUCH_RUN)],
+    )
+    add(
+        "get_run_status",
+        "unconfirmed",
+        "Galaxy answered something other than the record or its absence: the run is not "
+        "reported missing, and not to be submitted again",
+        {"run_id": RUN_INVOCATION},
+        [fail(f"/api/invocations/{RUN_INVOCATION}", 503, '{"err_msg": "busy"}')],
+    )
+    add(
+        "get_run_status",
+        "hid_refused",
+        "a history item number where a run belongs, refused before anything is sent",
+        {"run_id": "5"},
+        [],
+    )
+    add(
+        "get_run_status",
+        "neither_given",
+        "no run_id and no job_ids",
+        {},
+        [],
+    )
+    add(
+        "get_run_status",
+        "job_ids_for_a_workflow",
+        "job_ids with kind workflow, which a workflow is not checked by",
+        {"job_ids": [RUN_JOB_A], "kind": "workflow"},
+        [],
+    )
+
+
 def fail(
     path: str,
     status: int,
@@ -4518,6 +4732,7 @@ def failure_cases(add: AddFailure) -> None:
     run_failure_cases(add)
     iwc_failure_cases(add)
     refusal_cases(add)
+    run_status_failure_cases(add)
     argument_refusal_cases(add)
     order_of_refusal_cases(add)
 
