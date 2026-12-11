@@ -4588,8 +4588,8 @@ def run_status_cases(add: AddCase) -> None:
         "get_run_status",
         "workflow_completed",
         "an invocation whose every step is scheduled and whose jobs all finished",
-        {"run_id": RUN_INVOCATION},
-        lambda: get_run_status_fn(run_id=RUN_INVOCATION),
+        {"invocation_id": RUN_INVOCATION},
+        lambda: get_run_status_fn(invocation_id=RUN_INVOCATION),
         [
             route(
                 f"/api/invocations/{RUN_INVOCATION}",
@@ -4610,8 +4610,8 @@ def run_status_cases(add: AddCase) -> None:
         "get_run_status",
         "workflow_failed",
         "a failed invocation carries Galaxy's reason and is not asked for its jobs",
-        {"run_id": RUN_INVOCATION},
-        lambda: get_run_status_fn(run_id=RUN_INVOCATION),
+        {"invocation_id": RUN_INVOCATION},
+        lambda: get_run_status_fn(invocation_id=RUN_INVOCATION),
         [
             route(
                 f"/api/invocations/{RUN_INVOCATION}",
@@ -4631,32 +4631,6 @@ def run_status_cases(add: AddCase) -> None:
             route("/api/workflows/w0000001", {"id": "w0000001", "name": "RNA-seq QC"}),
         ],
     )
-    add(
-        "get_run_status",
-        "tool_request_by_kind",
-        "kind tool reads the id as a tool request, whose mapped collection comes first among "
-        "the outputs",
-        {"run_id": RUN_INVOCATION, "kind": "tool"},
-        lambda: get_run_status_fn(run_id=RUN_INVOCATION, kind="tool"),
-        [
-            route(
-                f"/api/tool_requests/{RUN_INVOCATION}",
-                {
-                    "id": RUN_INVOCATION,
-                    "state": "submitted",
-                    "jobs": [{"id": RUN_JOB_A}],
-                    "implicit_collections": [
-                        {"src": "hdca", "id": "c0000009", "output_name": "out_file1"}
-                    ],
-                },
-            ),
-            route(
-                f"/api/jobs/{RUN_JOB_A}",
-                run_job(RUN_JOB_A, "ok", outputs={"out_file1": {"id": "d0000001", "src": "hda"}}),
-            ),
-            tool_route,
-        ],
-    )
 
 
 NO_SUCH_RUN = '{"err_msg": "Object not found", "err_code": 404001}'
@@ -4666,18 +4640,10 @@ def run_status_failure_cases(add: AddFailure) -> None:
     """get_run_status's refusals: before anything is sent, and when Galaxy has no such run."""
     add(
         "get_run_status",
-        "names_no_run",
-        "no invocation answers to the id, and it is not then tried as a tool request; the "
-        "sentence says where the right one comes from",
-        {"run_id": RUN_INVOCATION},
+        "names_no_invocation",
+        "no invocation answers to the id; the sentence says where the right one comes from",
+        {"invocation_id": RUN_INVOCATION},
         [fail(f"/api/invocations/{RUN_INVOCATION}", 400, NO_SUCH_RUN)],
-    )
-    add(
-        "get_run_status",
-        "names_no_tool_request",
-        "kind tool, and no tool request answers to the id",
-        {"run_id": RUN_INVOCATION, "kind": "tool"},
-        [fail(f"/api/tool_requests/{RUN_INVOCATION}", 404, NO_SUCH_RUN)],
     )
     add(
         "get_run_status",
@@ -4691,28 +4657,21 @@ def run_status_failure_cases(add: AddFailure) -> None:
         "unconfirmed",
         "Galaxy answered something other than the record or its absence: the run is not "
         "reported missing, and not to be submitted again",
-        {"run_id": RUN_INVOCATION},
+        {"invocation_id": RUN_INVOCATION},
         [fail(f"/api/invocations/{RUN_INVOCATION}", 503, '{"err_msg": "busy"}')],
     )
     add(
         "get_run_status",
         "hid_refused",
         "a history item number where a run belongs, refused before anything is sent",
-        {"run_id": "5"},
+        {"invocation_id": "5"},
         [],
     )
     add(
         "get_run_status",
         "neither_given",
-        "no run_id and no job_ids",
+        "no invocation_id and no job_ids",
         {},
-        [],
-    )
-    add(
-        "get_run_status",
-        "job_ids_for_a_workflow",
-        "job_ids with kind workflow, which a workflow is not checked by",
-        {"job_ids": [RUN_JOB_A], "kind": "workflow"},
         [],
     )
 

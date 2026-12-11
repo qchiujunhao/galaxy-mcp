@@ -28,7 +28,7 @@ export interface RunOutput {
 
 export interface RunStatus {
   kind: "tool" | "workflow";
-  /** The run_id asked about, or null when the run was named by its jobs. */
+  /** The invocation id asked about, or null when the run was named by its jobs. */
   id: string | null;
   name: string;
   state: RunState;
@@ -174,10 +174,10 @@ function jobFailure(job: Json): string | null {
   return null;
 }
 
-function newRun(kind: "tool" | "workflow", runId: string | null): RunStatus {
+function newRun(kind: "tool" | "workflow", id: string | null): RunStatus {
   return {
     kind,
-    id: runId,
+    id,
     name: kind === "tool" ? "Tool run" : "Workflow run",
     state: "unknown",
     history_id: null,
@@ -188,19 +188,8 @@ function newRun(kind: "tool" | "workflow", runId: string | null): RunStatus {
   };
 }
 
-/**
- * Fill a tool run in from its jobs. A job Galaxy has no record of is the caller's mistake when
- * the caller named it (`missingJob` says what to tell them), and otherwise a read that did not
- * answer.
- */
-async function readJobs(
-  ctx: GalaxyContext,
-  run: RunStatus,
-  jobIds: string[],
-  populated: boolean,
-  implicitCollections: unknown[] = [],
-  missingJob?: (jobId: string) => string,
-): Promise<void> {
+/** Fill a tool run in from the jobs run_tool answered with. */
+async function readJobs(ctx: GalaxyContext, run: RunStatus, jobIds: string[]): Promise<void> {
   const jobs: Json[] = [];
   for (const jobId of jobIds) {
     let job: unknown;
@@ -208,8 +197,9 @@ async function readJobs(
       job = await readRecord(ctx, `/api/jobs/${jobId}`);
     } catch (err) {
       if (!(err instanceof NoSuchRun)) throw err;
-      if (missingJob) throw new GalaxyNotFoundError(missingJob(jobId));
-      throw new RunUnread(`Galaxy has no record of job '${jobId}'`);
+      throw new GalaxyNotFoundError(
+        `Galaxy has no job with id '${jobId}'. Pass the ids of the jobs run_tool answered with (its data.jobs).`,
+      );
     }
     if (!isThisRecord(job, jobId)) throw new RunUnread(`Galaxy's answer for job '${jobId}' was not that job's record`);
     jobs.push(job as Json);
@@ -222,15 +212,9 @@ async function readJobs(
     if ((state === "error" || state === "failed") && reason === null) reason = jobFailure(job);
   }
   run.jobs = countJobs(states);
-  run.state = jobsState(states, run.jobs, populated);
+  run.state = jobsState(states, run.jobs, true);
   run.job_ids = jobIds.length ? jobIds.slice(0, MAX_JOB_IDS) : null;
-  // A mapped run's collections first: what Galaxy gathers each job's output into.
-  const implicit: Json = {};
-  for (const ref of implicitCollections) {
-    const name = text(record(ref).output_name);
-    if (name) implicit[name] = ref;
-  }
-  const groups: [unknown, "hda" | "hdca"][] = [[implicit, "hdca"]];
+  const groups: [unknown, "hda" | "hdca"][] = [];
   for (const job of jobs) groups.push([job.outputs, "hda"], [job.output_collections, "hdca"]);
   run.outputs = runOutputs(...groups);
   if (run.state === "failed" && reason) run.reason = reason;
@@ -245,24 +229,6 @@ async function readJobs(
       if (!(err instanceof NoSuchRun || err instanceof RunUnread)) throw err;
     }
   }
-}
-
-async function readToolRequest(ctx: GalaxyContext, run: RunStatus, requestId: string): Promise<void> {
-  const request = await readRecord(ctx, `/api/tool_requests/${requestId}`);
-  const body = record(request);
-  if (request !== body || (body.jobs !== undefined && !Array.isArray(body.jobs))) {
-    throw new RunUnread("Galaxy's answer was not a tool request");
-  }
-  const jobIds = list(body.jobs).flatMap((ref) => text(record(ref).id) ?? []);
-  const requestState = body.state;
-  await readJobs(ctx, run, jobIds, requestState === "submitted", list(body.implicit_collections));
-  if (requestState === "failed") {
-    run.state = "failed";
-    run.reason = text(body.state_message) ?? text(record(body.state_message).err_msg) ?? run.reason;
-  } else if (requestState !== "new" && requestState !== "submitted") {
-    run.state = "unknown";
-  }
-  if (run.reason) run.reason = run.reason.slice(0, 800);
 }
 
 async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: string): Promise<void> {
@@ -336,68 +302,44 @@ function checkRunHandle(value: string): void {
 }
 
 const input = {
-  runId: z.string().nullish().describe('A workflow invocation id, or a tool request id with kind="tool"'),
+  invocationId: z.string().nullish().describe("The workflow invocation id invoke_workflow answered with"),
   jobIds: z.array(z.string()).nullish().describe("The ids of the jobs run_tool answered with, at most 100"),
-  kind: z
-    .enum(["tool", "workflow"])
-    .nullish()
-    .describe('"tool" when runId is a tool request id; otherwise "workflow" (the default)'),
 };
-type In = { runId?: string | null; jobIds?: string[] | null; kind?: "tool" | "workflow" | null };
+type In = { invocationId?: string | null; jobIds?: string[] | null };
 
 async function run(i: In, ctx: GalaxyContext): Promise<RunStatus> {
   // server.py, get_run_status: every refusal here is worded there and sent before anything is
   // asked of Galaxy, so none of them carries a status.
   const jobIds = i.jobIds ?? null;
-  if (i.runId != null && jobIds !== null) {
-    throw new GalaxyValidationError("get_run_status takes a run_id or job_ids, not both. Nothing was sent to Galaxy.");
-  }
-  if (!i.runId && !jobIds?.length) {
+  if (i.invocationId != null && jobIds !== null) {
     throw new GalaxyValidationError(
-      "get_run_status needs a run_id (the invocation id invoke_workflow answered with) or " +
+      "get_run_status takes an invocation_id or job_ids, not both. Nothing was sent to Galaxy.",
+    );
+  }
+  if (!i.invocationId && !jobIds?.length) {
+    throw new GalaxyValidationError(
+      "get_run_status needs an invocation_id (the id invoke_workflow answered with) or " +
         "job_ids (the ids of the jobs run_tool answered with); neither was given.",
     );
   }
-  if (jobIds !== null) {
-    if (i.kind === "workflow") {
-      throw new GalaxyValidationError(
-        "job_ids are a tool run's jobs; a workflow is checked by run_id, the invocation " +
-          "id invoke_workflow answered with. Nothing was sent to Galaxy.",
-      );
-    }
-    if (jobIds.length > MAX_JOBS_ASKED) {
-      throw new GalaxyValidationError(
-        `get_run_status reads at most ${MAX_JOBS_ASKED} jobs at once; ` +
-          `${jobIds.length} were given. Nothing was sent to Galaxy.`,
-      );
-    }
+  if (jobIds !== null && jobIds.length > MAX_JOBS_ASKED) {
+    throw new GalaxyValidationError(
+      `get_run_status reads at most ${MAX_JOBS_ASKED} jobs at once; ` +
+        `${jobIds.length} were given. Nothing was sent to Galaxy.`,
+    );
   }
-  const runId = i.runId ?? null;
-  for (const handle of jobIds ?? [runId as string]) checkRunHandle(handle);
+  const invocationId = i.invocationId ?? null;
+  for (const handle of jobIds ?? [invocationId as string]) checkRunHandle(handle);
 
-  const status = newRun(jobIds !== null || i.kind === "tool" ? "tool" : "workflow", runId);
+  const status = newRun(jobIds !== null ? "tool" : "workflow", invocationId);
   try {
-    if (jobIds !== null) {
-      await readJobs(ctx, status, jobIds, true, [], (jobId) =>
-        `Galaxy has no job with id '${jobId}'. Pass the ids of the jobs run_tool ` +
-        "answered with (its data.jobs).",
-      );
-    } else if (i.kind === "tool") {
-      await readToolRequest(ctx, status, runId as string);
-    } else {
-      await readInvocation(ctx, status, runId as string);
-    }
+    if (jobIds !== null) await readJobs(ctx, status, jobIds);
+    else await readInvocation(ctx, status, invocationId as string);
   } catch (err) {
     if (err instanceof NoSuchRun) {
-      if (i.kind === "tool") {
-        throw new GalaxyNotFoundError(
-          `Galaxy has no tool request with id '${runId}'. For a tool run, pass the ids ` +
-            "of the jobs run_tool answered with as job_ids.",
-        );
-      }
       throw new GalaxyNotFoundError(
-        `Galaxy has no workflow invocation with id '${runId}'. Pass the invocation id ` +
-          "invoke_workflow answered with, or a tool run's job ids as job_ids -- not a history " +
+        `Galaxy has no workflow invocation with id '${invocationId}'. Pass the invocation ` +
+          "id invoke_workflow answered with, or a tool run's job ids as job_ids -- not a history " +
           "or dataset id.",
       );
     }
@@ -418,10 +360,8 @@ export const getRunStatusOp: Operation<typeof input, RunStatus> = {
   summary:
     "Check how a run you started is going: one read of its state, never a new submission. " +
     "Pass the run as run_tool or invoke_workflow answered with it: jobIds for a tool run (the " +
-    "ids in run_tool's data.jobs), or runId for a workflow invocation (its id from " +
-    "invoke_workflow). Give one of runId and jobIds. A runId is read as a workflow " +
-    'invocation; pass kind="tool" to read it as a tool request id instead. The answer adds ' +
-    "the run's jobs up to one state: " +
+    "ids in run_tool's data.jobs), or invocationId for a workflow run (its id from " +
+    "invoke_workflow). Give one of the two. The answer adds the run's jobs up to one state: " +
     "accepted, queued, running, completed, failed, cancelled, empty (no jobs ran, which is not " +
     "a success) or unknown. It counts the jobs by state and lists the datasets (hda) and " +
     "collections (hdca) the run writes, by output name: what to wait for with " +

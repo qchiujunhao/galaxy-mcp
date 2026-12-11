@@ -83,7 +83,7 @@ export const contents = [
 export const openings: Record<string, { tool: string; args: Record<string, unknown> }> = {
   histories: { tool: "show_histories", args: { limit: 10 } },
   history: { tool: "show_history", args: { history_id: "h1", limit: 10, order: "hid-dsc" } },
-  run: { tool: "show_run_status", args: { run_id: "0123456789abcdef" } },
+  run: { tool: "show_run_status", args: { invocation_id: "0123456789abcdef" } },
   datasets: {
     tool: "show_datasets",
     args: { history_id: "h1", dataset_ids: ["d24", "d23", "d7", "not-in-this-history", "d-private"], caption: "The reports from today's run, and the read that failed" },

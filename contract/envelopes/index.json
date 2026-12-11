@@ -1,8 +1,8 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 325,
-  "failureCaseCount": 118,
+  "caseCount": 322,
+  "failureCaseCount": 116,
   "cases": [
     {
       "tool": "search_tools_by_name",
@@ -1704,7 +1704,7 @@
       "note": "an invocation whose every step is scheduled and whose jobs all finished",
       "outcome": "success",
       "input": {
-        "run_id": "1c1c1c1c1c1c1c1c"
+        "invocation_id": "1c1c1c1c1c1c1c1c"
       },
       "envelope": "get_run_status/workflow_completed.json",
       "replies": "get_run_status/workflow_completed.galaxy.json"
@@ -1715,22 +1715,10 @@
       "note": "a failed invocation carries Galaxy's reason and is not asked for its jobs",
       "outcome": "success",
       "input": {
-        "run_id": "1c1c1c1c1c1c1c1c"
+        "invocation_id": "1c1c1c1c1c1c1c1c"
       },
       "envelope": "get_run_status/workflow_failed.json",
       "replies": "get_run_status/workflow_failed.galaxy.json"
-    },
-    {
-      "tool": "get_run_status",
-      "case": "tool_request_by_kind",
-      "note": "kind tool reads the id as a tool request, whose mapped collection comes first among the outputs",
-      "outcome": "success",
-      "input": {
-        "run_id": "1c1c1c1c1c1c1c1c",
-        "kind": "tool"
-      },
-      "envelope": "get_run_status/tool_request_by_kind.json",
-      "replies": "get_run_status/tool_request_by_kind.galaxy.json"
     },
     {
       "tool": "wait_for_datasets",
@@ -3724,26 +3712,14 @@
     },
     {
       "tool": "get_run_status",
-      "case": "names_no_run",
-      "note": "no invocation answers to the id, and it is not then tried as a tool request; the sentence says where the right one comes from",
+      "case": "names_no_invocation",
+      "note": "no invocation answers to the id; the sentence says where the right one comes from",
       "outcome": "failure",
       "input": {
-        "run_id": "1c1c1c1c1c1c1c1c"
+        "invocation_id": "1c1c1c1c1c1c1c1c"
       },
-      "envelope": "get_run_status/names_no_run.json",
-      "replies": "get_run_status/names_no_run.galaxy.json"
-    },
-    {
-      "tool": "get_run_status",
-      "case": "names_no_tool_request",
-      "note": "kind tool, and no tool request answers to the id",
-      "outcome": "failure",
-      "input": {
-        "run_id": "1c1c1c1c1c1c1c1c",
-        "kind": "tool"
-      },
-      "envelope": "get_run_status/names_no_tool_request.json",
-      "replies": "get_run_status/names_no_tool_request.galaxy.json"
+      "envelope": "get_run_status/names_no_invocation.json",
+      "replies": "get_run_status/names_no_invocation.galaxy.json"
     },
     {
       "tool": "get_run_status",
@@ -3764,7 +3740,7 @@
       "note": "Galaxy answered something other than the record or its absence: the run is not reported missing, and not to be submitted again",
       "outcome": "failure",
       "input": {
-        "run_id": "1c1c1c1c1c1c1c1c"
+        "invocation_id": "1c1c1c1c1c1c1c1c"
       },
       "envelope": "get_run_status/unconfirmed.json",
       "replies": "get_run_status/unconfirmed.galaxy.json"
@@ -3775,7 +3751,7 @@
       "note": "a history item number where a run belongs, refused before anything is sent",
       "outcome": "failure",
       "input": {
-        "run_id": "5"
+        "invocation_id": "5"
       },
       "envelope": "get_run_status/hid_refused.json",
       "replies": "get_invocations/malformed_id.galaxy.json"
@@ -3783,24 +3759,10 @@
     {
       "tool": "get_run_status",
       "case": "neither_given",
-      "note": "no run_id and no job_ids",
+      "note": "no invocation_id and no job_ids",
       "outcome": "failure",
       "input": {},
       "envelope": "get_run_status/neither_given.json",
-      "replies": "get_invocations/malformed_id.galaxy.json"
-    },
-    {
-      "tool": "get_run_status",
-      "case": "job_ids_for_a_workflow",
-      "note": "job_ids with kind workflow, which a workflow is not checked by",
-      "outcome": "failure",
-      "input": {
-        "job_ids": [
-          "0a0a0a0a0a0a0a0a"
-        ],
-        "kind": "workflow"
-      },
-      "envelope": "get_run_status/job_ids_for_a_workflow.json",
       "replies": "get_invocations/malformed_id.galaxy.json"
     },
     {

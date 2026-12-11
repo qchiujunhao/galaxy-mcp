@@ -851,7 +851,7 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
-          "run_id": {
+          "invocation_id": {
             "anyOf": [
               {
                 "type": "string"
@@ -861,7 +861,7 @@
               }
             ],
             "default": null,
-            "description": "A workflow invocation id, or a tool request id with kind=\"tool\""
+            "description": "The workflow invocation id invoke_workflow answered with"
           },
           "job_ids": {
             "anyOf": [
@@ -877,22 +877,6 @@
             ],
             "default": null,
             "description": "The ids of the jobs run_tool answered with, at most 100"
-          },
-          "kind": {
-            "anyOf": [
-              {
-                "enum": [
-                  "tool",
-                  "workflow"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "\"tool\" when run_id is a tool request id; otherwise \"workflow\" (the default)"
           }
         },
         "type": "object"

@@ -5,10 +5,10 @@
     "content": [
       {
         "type": "text",
-        "text": "Error calling tool 'get_run_status': get_run_status needs a run_id (the invocation id invoke_workflow answered with) or job_ids (the ids of the jobs run_tool answered with); neither was given."
+        "text": "Error calling tool 'get_run_status': get_run_status needs an invocation_id (the id invoke_workflow answered with) or job_ids (the ids of the jobs run_tool answered with); neither was given."
       }
     ],
     "isError": true
   },
-  "sentence": "get_run_status needs a run_id (the invocation id invoke_workflow answered with) or job_ids (the ids of the jobs run_tool answered with); neither was given."
+  "sentence": "get_run_status needs an invocation_id (the id invoke_workflow answered with) or job_ids (the ids of the jobs run_tool answered with); neither was given."
 }

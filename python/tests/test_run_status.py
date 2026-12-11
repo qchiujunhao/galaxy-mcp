@@ -9,7 +9,6 @@ from tests.test_helpers import get_run_status_fn
 
 BASE = "http://localhost:8080"
 INVOCATION = "0123456789abcdef"
-REQUEST = "fedcba9876543210"
 JOB_A = "aaaaaaaaaaaaaaaa"
 JOB_B = "bbbbbbbbbbbbbbbb"
 
@@ -126,10 +125,6 @@ class TestToolRunByJobs:
         with pytest.raises(ValueError, match=f"Galaxy has no job with id '{JOB_A}'"):
             get_run_status_fn(job_ids=[JOB_A])
 
-    def test_job_ids_with_kind_workflow_are_refused(self):
-        with pytest.raises(ValueError, match="job_ids are a tool run's jobs"):
-            get_run_status_fn(job_ids=[JOB_A], kind="workflow")
-
     def test_too_many_jobs_are_refused(self):
         with pytest.raises(ValueError, match="at most 100 jobs at once; 101 were given"):
             get_run_status_fn(job_ids=[JOB_A] * 101)
@@ -160,7 +155,7 @@ class TestWorkflowRun:
             f"invocations/{INVOCATION}/jobs_summary", {"populated_state": "ok", "states": {"ok": 3}}
         )
 
-        result = get_run_status_fn(run_id=INVOCATION)
+        result = get_run_status_fn(invocation_id=INVOCATION)
 
         assert result.data["kind"] == "workflow"
         assert result.data["name"] == "RNA-seq QC"
@@ -198,7 +193,7 @@ class TestWorkflowRun:
             {"populated_state": populated, "states": job_states},
         )
 
-        assert get_run_status_fn(run_id=INVOCATION).data["state"] == expected
+        assert get_run_status_fn(invocation_id=INVOCATION).data["state"] == expected
 
     @responses.activate
     def test_scheduling_alone_is_not_completion(self):
@@ -209,7 +204,7 @@ class TestWorkflowRun:
             {"populated_state": "new", "states": {"ok": 2}},
         )
 
-        assert get_run_status_fn(run_id=INVOCATION).data["state"] == "queued"
+        assert get_run_status_fn(invocation_id=INVOCATION).data["state"] == "queued"
 
     @responses.activate
     def test_a_failed_invocation_gives_galaxy_s_reason(self):
@@ -224,7 +219,7 @@ class TestWorkflowRun:
         )
         add("workflows/w0001", {"name": "RNA-seq QC"})
 
-        result = get_run_status_fn(run_id=INVOCATION)
+        result = get_run_status_fn(invocation_id=INVOCATION)
 
         assert result.data["state"] == "failed"
         assert result.data["reason"] == "when not boolean: Type is: str"
@@ -237,77 +232,18 @@ class TestWorkflowRun:
             f"invocations/{INVOCATION}/jobs_summary", {"populated_state": "ok", "states": {"ok": 1}}
         )
 
-        result = get_run_status_fn(run_id=INVOCATION)
+        result = get_run_status_fn(invocation_id=INVOCATION)
 
         assert result.data["state"] == "running"
         assert "Cancellation was requested" in result.data["reason"]
 
 
-class TestKinds:
     @responses.activate
-    def test_kind_tool_reads_a_tool_request(self):
-        add(
-            f"tool_requests/{REQUEST}",
-            {
-                "state": "submitted",
-                "jobs": [{"id": JOB_A}],
-                "implicit_collections": [{"src": "hdca", "id": "c9", "output_name": "report"}],
-            },
-        )
-        add(f"jobs/{JOB_A}", job(JOB_A, "ok", outputs={"report": {"id": "d1", "src": "hda"}}))
-        add("tools/cat1", {"name": "Concatenate datasets"})
-
-        result = get_run_status_fn(run_id=REQUEST, kind="tool")
-
-        assert result.data["kind"] == "tool"
-        assert result.data["id"] == REQUEST
-        assert result.data["state"] == "completed"
-        assert result.data["outputs"][0] == {"name": "report", "id": "c9", "src": "hdca"}
-
-    @responses.activate
-    def test_kind_tool_asks_only_for_the_tool_request(self):
-        add(
-            f"tool_requests/{REQUEST}",
-            {"state": "new", "jobs": [], "request": {"input1": {"src": "hda", "id": "d1"}}},
-        )
-
-        result = get_run_status_fn(run_id=REQUEST, kind="tool")
-
-        assert result.data["state"] == "accepted"
-        # The request holds the tool's inputs; the history comes from a job, and there is none.
-        assert result.data["history_id"] is None
-        assert len(responses.calls) == 1
-
-    @responses.activate
-    def test_a_failed_tool_request_says_why(self):
-        add(
-            f"tool_requests/{REQUEST}",
-            {
-                "state": "failed",
-                "jobs": [],
-                "state_message": {"err_msg": "Parameter 'x' is required"},
-            },
-        )
-
-        result = get_run_status_fn(run_id=REQUEST, kind="tool")
-
-        assert result.data["state"] == "failed"
-        assert result.data["reason"] == "Parameter 'x' is required"
-
-    @responses.activate
-    def test_an_id_that_names_no_invocation_is_not_tried_as_a_tool_request(self):
+    def test_an_id_that_names_no_invocation_is_named(self):
         add(f"invocations/{INVOCATION}", {"err_msg": "no"}, status=400)
 
         with pytest.raises(ValueError, match="no workflow invocation with id"):
-            get_run_status_fn(run_id=INVOCATION)
-        assert len(responses.calls) == 1
-
-    @responses.activate
-    def test_kind_tool_does_not_fall_back_to_an_invocation(self):
-        add(f"tool_requests/{INVOCATION}", {"err_msg": "no"}, status=404)
-
-        with pytest.raises(ValueError, match="no tool request with id"):
-            get_run_status_fn(run_id=INVOCATION, kind="tool")
+            get_run_status_fn(invocation_id=INVOCATION)
         assert len(responses.calls) == 1
 
 
@@ -315,7 +251,7 @@ class TestRefusals:
     @pytest.mark.parametrize("value", ["5", "#12"])
     def test_a_hid_is_refused_before_anything_is_sent(self, value):
         with pytest.raises(ValueError, match="looks like a history item number"):
-            get_run_status_fn(run_id=value)
+            get_run_status_fn(invocation_id=value)
 
     def test_a_non_id_is_refused(self):
         with pytest.raises(ValueError, match="'../histories' is not a Galaxy id"):
@@ -325,14 +261,14 @@ class TestRefusals:
         with pytest.raises(ValueError, match="neither was given"):
             get_run_status_fn()
         with pytest.raises(ValueError, match="not both"):
-            get_run_status_fn(run_id=INVOCATION, job_ids=[JOB_A])
+            get_run_status_fn(invocation_id=INVOCATION, job_ids=[JOB_A])
 
     @responses.activate
     def test_a_read_that_fails_otherwise_is_not_a_missing_run(self):
         add(f"invocations/{INVOCATION}", {"err_msg": "busy"}, status=503)
 
         with pytest.raises(ValueError, match="Galaxy answered HTTP 503.*do not submit it again"):
-            get_run_status_fn(run_id=INVOCATION)
+            get_run_status_fn(invocation_id=INVOCATION)
 
     @responses.activate
     def test_a_request_that_never_completes(self):

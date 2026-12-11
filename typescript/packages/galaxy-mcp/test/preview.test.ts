@@ -49,7 +49,7 @@ describe("the preview's sample results", () => {
   });
 
   it("move a run on each time it is read, ending completed", () => {
-    const states = [1, 2, 3, 4].map(() => (answer("get_run_status", { run_id: "0123456789abcdef" }).data as { state: string }).state);
+    const states = [1, 2, 3, 4].map(() => (answer("get_run_status", { invocation_id: "0123456789abcdef" }).data as { state: string }).state);
     expect(states.at(-1)).toBe("completed");
     expect(states).toContain("running");
   });

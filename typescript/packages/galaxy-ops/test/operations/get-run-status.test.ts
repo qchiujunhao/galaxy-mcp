@@ -98,7 +98,7 @@ describe("get_run_status", () => {
       "/api/workflows/w0001": { data: { name: "RNA-seq QC" } },
       [`/api/invocations/${INVOCATION}/jobs_summary`]: { data: { populated_state: "ok", states: { ok: 3 } } },
     });
-    const out = await getRunStatus({ runId: INVOCATION }, ctx);
+    const out = await getRunStatus({ invocationId: INVOCATION }, ctx);
     expect(out).toMatchObject({ kind: "workflow", name: "RNA-seq QC", state: "completed", outputs: [{ name: "Counts", id: "d5", src: "hda" }] });
     expect(asked).toEqual([
       `/api/invocations/${INVOCATION}`,
@@ -121,7 +121,7 @@ describe("get_run_status", () => {
       [`/api/invocations/${INVOCATION}`]: { data: { id: INVOCATION, state, workflow_id: "w0001" } },
       [`/api/invocations/${INVOCATION}/jobs_summary`]: { data: { populated_state: populated, states } },
     });
-    expect((await getRunStatus({ runId: INVOCATION }, ctx)).state).toBe(expected);
+    expect((await getRunStatus({ invocationId: INVOCATION }, ctx)).state).toBe(expected);
   });
 
   it("does not call a scheduling invocation completed", async () => {
@@ -129,47 +129,15 @@ describe("get_run_status", () => {
       [`/api/invocations/${INVOCATION}`]: { data: { id: INVOCATION, state: "ready", workflow_id: "w0001" } },
       [`/api/invocations/${INVOCATION}/jobs_summary`]: { data: { populated_state: "new", states: { ok: 2 } } },
     });
-    expect((await getRunStatus({ runId: INVOCATION }, ctx)).state).toBe("queued");
-  });
-
-  it("reads a tool request when kind says tool", async () => {
-    const { ctx } = galaxy({
-      [`/api/tool_requests/${INVOCATION}`]: {
-        data: { state: "submitted", jobs: [{ id: JOB_A }], implicit_collections: [{ src: "hdca", id: "c9", output_name: "report" }] },
-      },
-      [`/api/jobs/${JOB_A}`]: { data: job(JOB_A, "ok", { outputs: { report: { id: "d1", src: "hda" } } }) },
-    });
-    const out = await getRunStatus({ runId: INVOCATION, kind: "tool" }, ctx);
-    expect(out.kind).toBe("tool");
-    expect(out.id).toBe(INVOCATION);
-    expect(out.outputs?.[0]).toEqual({ name: "report", id: "c9", src: "hdca" });
-  });
-
-  it("asks only for the tool request when kind says tool", async () => {
-    const { ctx, asked } = galaxy({
-      [`/api/tool_requests/${INVOCATION}`]: { data: { state: "new", jobs: [], request: { input1: { src: "hda", id: "d1" } } } },
-    });
-    const out = await getRunStatus({ runId: INVOCATION, kind: "tool" }, ctx);
-    expect(out.state).toBe("accepted");
-    // The request holds the tool's inputs; the history comes from a job, and there is none yet.
-    expect(out.history_id).toBeNull();
-    expect(asked).toHaveLength(1);
+    expect((await getRunStatus({ invocationId: INVOCATION }, ctx)).state).toBe("queued");
   });
 
   it("says where the right id comes from when no invocation has this one", async () => {
     const { ctx, asked } = galaxy({ [`/api/invocations/${INVOCATION}`]: { status: 400 } });
-    const err = await getRunStatus({ runId: INVOCATION }, ctx).catch((e) => e);
+    const err = await getRunStatus({ invocationId: INVOCATION }, ctx).catch((e) => e);
     expect(err).toBeInstanceOf(GalaxyNotFoundError);
     expect(err.message).toMatch(/no workflow invocation with id/);
     expect(err.http).toBeUndefined();
-    expect(asked).toHaveLength(1);
-  });
-
-  it("does not fall back to an invocation when kind says tool", async () => {
-    const { ctx, asked } = galaxy({ [`/api/tool_requests/${INVOCATION}`]: { status: 404 } });
-    const err = await getRunStatus({ runId: INVOCATION, kind: "tool" }, ctx).catch((e) => e);
-    expect(err).toBeInstanceOf(GalaxyNotFoundError);
-    expect(err.message).toMatch(/no tool request with id/);
     expect(asked).toHaveLength(1);
   });
 
@@ -180,17 +148,16 @@ describe("get_run_status", () => {
 
   it("does not report a run missing when the read failed some other way", async () => {
     const { ctx } = galaxy({ [`/api/invocations/${INVOCATION}`]: { status: 503 } });
-    const err = await getRunStatus({ runId: INVOCATION }, ctx).catch((e) => e);
+    const err = await getRunStatus({ invocationId: INVOCATION }, ctx).catch((e) => e);
     expect(err).toBeInstanceOf(GalaxyConnectionError);
     expect(err.message).toMatch(/Galaxy answered HTTP 503.*do not submit it again/);
   });
 
   it.each([
     [{}, /neither was given/],
-    [{ runId: INVOCATION, jobIds: [JOB_A] }, /not both/],
-    [{ jobIds: [JOB_A], kind: "workflow" as const }, /job_ids are a tool run's jobs/],
+    [{ invocationId: INVOCATION, jobIds: [JOB_A] }, /not both/],
     [{ jobIds: Array(101).fill(JOB_A) }, /at most 100 jobs at once; 101 were given/],
-    [{ runId: "#12" }, /looks like a history item number/],
+    [{ invocationId: "#12" }, /looks like a history item number/],
     [{ jobIds: ["../histories"] }, /is not a Galaxy id/],
   ])("refuses %j before anything is sent", async (input, message) => {
     const { ctx, asked } = galaxy({});

@@ -311,7 +311,7 @@
         "tool": "get_run_status",
         "param": null,
         "kind": "missing-builtin-tool",
-        "observed": "python=read (tag) params=[job_ids type=array&items<string> required=false default=none; kind type=enum<\"tool\"|\"workflow\">&string required=false default=none; run_id type=string required=false default=none]",
+        "observed": "python=read (tag) params=[invocation_id type=string required=false default=none; job_ids type=array&items<string> required=false default=none]",
         "status": "intentional",
         "reason": "Only here: one read that adds a run's jobs up to one state -- a tool run by the job ids run_tool answers with, or a workflow invocation by its id -- and lists the outputs to read next. Galaxy's server reports a single job (get_job_status) or a single invocation (get_invocation_details) and leaves the adding up to the caller, which is where an agent mistakes a scheduled invocation for a finished one."
       },

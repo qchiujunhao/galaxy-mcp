@@ -331,14 +331,14 @@ describe("the run status card", () => {
     expect(card.rows()).toEqual(["out_file1", "out_file1"]);
     await clock.advance(15_000);
     expect(card.calls()).toEqual([{ name: "get_run_status", arguments: { job_ids: ["0a0a0a0a0a0a0a0a", "0b0b0b0b0b0b0b0b"] } }]);
-    await card.deliver({ id: card.sent.at(-1)!.id, result: runAnswer("tool_request_by_kind") });
-    expect(card.scope()).toBe("Completed \u00b7 1 of 1 job completed \u00b7 Showing 2 of 2");
+    await card.deliver({ id: card.sent.at(-1)!.id, result: runAnswer("workflow_completed") });
+    expect(card.scope()).toBe("Completed \u00b7 3 of 3 jobs completed \u00b7 Showing 2 of 2");
     await clock.advance(60_000);
     expect(card.calls()).toHaveLength(1);
   });
 
   it("gives a failed run's reason and does not check it again", async () => {
-    const { card, clock } = await open({ run_id: "1c1c1c1c1c1c1c1c" }, "workflow_failed");
+    const { card, clock } = await open({ invocation_id: "1c1c1c1c1c1c1c1c" }, "workflow_failed");
     expect(card.title()).toBe("RNA-seq QC");
     expect(card.scope()).toBe("Failed \u00b7 Showing 0 of 0");
     expect(card.notice()).toContain("Reason: when not boolean: Type is: str");
@@ -348,7 +348,7 @@ describe("the run status card", () => {
   });
 
   it("opens an output to its id", async () => {
-    const { card } = await open({ run_id: "1c1c1c1c1c1c1c1c" }, "workflow_completed");
+    const { card } = await open({ invocation_id: "1c1c1c1c1c1c1c1c" }, "workflow_completed");
     expect(card.rows()).toEqual(["Counts table", "Trimmed reads"]);
     await card.root.all((n) => n.tag === "button" && n.className === "row")[1]!.listeners.click!();
     expect(card.root.text).toContain("Typecollection");
