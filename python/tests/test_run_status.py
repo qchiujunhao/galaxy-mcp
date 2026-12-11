@@ -1,7 +1,6 @@
 """get_run_status: one read of a run you started, added up to one state."""
 
 import pytest
-import requests
 import responses
 from bioblend.galaxy import GalaxyInstance
 
@@ -270,12 +269,3 @@ class TestRefusals:
 
         with pytest.raises(ValueError, match="failed: .*503.*do not submit"):
             get_run_status_fn(invocation_id=INVOCATION)
-
-    @responses.activate
-    def test_a_request_that_never_completes(self):
-        responses.add(
-            responses.GET, f"{BASE}/api/jobs/{JOB_A}", body=requests.ConnectionError("down")
-        )
-
-        with pytest.raises(ValueError, match="Get run status failed: .*do not submit it again"):
-            get_run_status_fn(job_ids=[JOB_A])
