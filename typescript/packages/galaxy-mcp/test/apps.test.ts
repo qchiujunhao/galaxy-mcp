@@ -341,7 +341,7 @@ describe("the run status card", () => {
     const { card, clock } = await open({ run_id: "1c1c1c1c1c1c1c1c" }, "workflow_failed");
     expect(card.title()).toBe("RNA-seq QC");
     expect(card.scope()).toBe("Failed \u00b7 Showing 0 of 0");
-    expect(card.notice()).toContain("Reason: workflow output not found: No output 'x'");
+    expect(card.notice()).toContain("Reason: when not boolean: Type is: str");
     expect(card.root.text).toContain("No outputs listed yet.");
     await clock.advance(60_000);
     expect(card.calls()).toEqual([]);

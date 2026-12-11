@@ -8,7 +8,7 @@
     "jobs": null,
     "job_ids": null,
     "outputs": null,
-    "reason": "workflow output not found: No output 'x'"
+    "reason": "when not boolean: Type is: str"
   },
   "success": true,
   "message": "Galaxy reported a failed job or step. Other jobs may still be running; inspect the failed jobs with get_job_details and get_job_logs before considering a new run.",

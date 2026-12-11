@@ -4617,7 +4617,15 @@ def run_status_cases(add: AddCase) -> None:
                 f"/api/invocations/{RUN_INVOCATION}",
                 run_invocation(
                     "failed",
-                    messages=[{"reason": "workflow_output_not_found", "details": "No output 'x'"}],
+                    # modules.py, evaluate_value_from_expressions: a "when" that is not a bool.
+                    messages=[
+                        {
+                            "reason": "when_not_boolean",
+                            "workflow_step_index_path": None,
+                            "workflow_step_id": 2,
+                            "details": "Type is: str",
+                        }
+                    ],
                 ),
             ),
             route("/api/workflows/w0000001", {"id": "w0000001", "name": "RNA-seq QC"}),

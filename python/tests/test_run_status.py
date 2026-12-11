@@ -217,7 +217,9 @@ class TestWorkflowRun:
             f"invocations/{INVOCATION}",
             self.invocation(
                 "failed",
-                messages=[{"reason": "workflow_output_not_found", "details": "No output 'x'"}],
+                messages=[
+                    {"reason": "when_not_boolean", "workflow_step_id": 2, "details": "Type is: str"}
+                ],
             ),
         )
         add("workflows/w0001", {"name": "RNA-seq QC"})
@@ -225,7 +227,7 @@ class TestWorkflowRun:
         result = get_run_status_fn(run_id=INVOCATION)
 
         assert result.data["state"] == "failed"
-        assert result.data["reason"] == "workflow output not found: No output 'x'"
+        assert result.data["reason"] == "when not boolean: Type is: str"
 
     @responses.activate
     def test_cancelling_is_still_running(self):

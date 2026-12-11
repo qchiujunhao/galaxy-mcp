@@ -18,8 +18,10 @@
         "update_time": "2026-01-02T03:14:05.000000",
         "messages": [
           {
-            "reason": "workflow_output_not_found",
-            "details": "No output 'x'"
+            "reason": "when_not_boolean",
+            "workflow_step_index_path": null,
+            "workflow_step_id": 2,
+            "details": "Type is: str"
           }
         ]
       }
