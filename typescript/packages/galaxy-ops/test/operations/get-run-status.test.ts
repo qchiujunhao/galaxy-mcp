@@ -80,7 +80,8 @@ describe("get_run_status", () => {
     [["ok", "ok"], "completed"],
     [["queued", "ok"], "queued"],
     [["finishing", "ok"], "running"],
-    [["deleted", "ok"], "cancelled"],
+    [["deleted", "ok"], "failed"],
+    [["stopped", "ok"], "cancelled"],
     [["skipped"], "empty"],
     [["paused"], "unknown"],
   ])("jobs in %j add up to %s", async (states, expected) => {
@@ -104,6 +105,20 @@ describe("get_run_status", () => {
       "/api/workflows/w0001?instance=true",
       `/api/invocations/${INVOCATION}/jobs_summary`,
     ]);
+  });
+
+  it.each([
+    ["completed", "ok", { ok: 2, error: 1 }, "failed"],
+    ["scheduled", "ok", { running: 1, error: 1 }, "failed"],
+    ["scheduled", "ok", { finishing: 1, ok: 1 }, "running"],
+    ["scheduled", "ok", { paused: 1, ok: 1 }, "unknown"],
+    ["scheduled", "new", { ok: 2 }, "queued"],
+  ])("an invocation %s (populated %s) with jobs %j is %s, as get_invocations has it", async (state, populated, states, expected) => {
+    const { ctx } = galaxy({
+      [`/api/invocations/${INVOCATION}`]: { data: { id: INVOCATION, state, workflow_id: "w0001" } },
+      [`/api/invocations/${INVOCATION}/jobs_summary`]: { data: { populated_state: populated, states } },
+    });
+    expect((await getRunStatus({ runId: INVOCATION }, ctx)).state).toBe(expected);
   });
 
   it("does not call a scheduling invocation completed", async () => {

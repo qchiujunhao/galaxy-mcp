@@ -103,7 +103,8 @@ class TestToolRunByJobs:
             (["ok", "ok"], "completed"),
             (["queued", "ok"], "queued"),
             (["finishing", "ok"], "running"),
-            (["deleted", "ok"], "cancelled"),
+            (["deleted", "ok"], "failed"),
+            (["stopped", "ok"], "cancelled"),
             (["skipped"], "empty"),
             (["paused"], "unknown"),
         ],
@@ -172,6 +173,28 @@ class TestWorkflowRun:
         # The workflow's name is asked of the version the invocation ran.
         assert responses.calls[1].request.url.endswith("/api/workflows/w0001?instance=true")
         assert len(responses.calls) == 3
+
+    @pytest.mark.parametrize(
+        ("state", "populated", "job_states", "expected"),
+        [
+            # Galaxy 26.x says completed for a run whose jobs failed; get_invocations says failed.
+            ("completed", "ok", {"ok": 2, "error": 1}, "failed"),
+            ("scheduled", "ok", {"running": 1, "error": 1}, "failed"),
+            ("scheduled", "ok", {"finishing": 1, "ok": 1}, "running"),
+            ("scheduled", "ok", {"paused": 1, "ok": 1}, "unknown"),
+            ("scheduled", "new", {"ok": 2}, "queued"),
+        ],
+    )
+    @responses.activate
+    def test_agrees_with_get_invocations_outcome(self, state, populated, job_states, expected):
+        add(f"invocations/{INVOCATION}", self.invocation(state))
+        add("workflows/w0001", {"name": "RNA-seq QC"})
+        add(
+            f"invocations/{INVOCATION}/jobs_summary",
+            {"populated_state": populated, "states": job_states},
+        )
+
+        assert get_run_status_fn(run_id=INVOCATION).data["state"] == expected
 
     @responses.activate
     def test_scheduling_alone_is_not_completion(self):

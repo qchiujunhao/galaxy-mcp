@@ -3,6 +3,8 @@
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
 import { GalaxyConnectionError, GalaxyError, GalaxyNotFoundError, GalaxyValidationError } from "../errors";
+import { invocationOutcome } from "../invocation-outcome";
+import { JOB_FAILED_STATES, JOB_SETTLED_STATES } from "../terminal-states";
 import { isEncodedId, isThisRecord } from "./encoded-id";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, Operation } from "./types";
@@ -46,7 +48,7 @@ export const RUN_STATE_SENTENCES: Record<RunState, string> = {
   failed:
     "Galaxy reported a failed job or step. Other jobs may still be running; inspect the " +
     "failed jobs with get_job_details and get_job_logs before considering a new run.",
-  cancelled: "The run was cancelled, or its jobs were stopped or deleted.",
+  cancelled: "The run was cancelled, or its jobs were stopped.",
   empty: "No jobs ran. This is not evidence of a successful analysis.",
   unknown:
     "Galaxy reports job states that do not add up to one answer; check the jobs with " +
@@ -133,7 +135,7 @@ function countJobs(states: Json): RunJobCounts {
     }
     counts.total += count;
     if (state === "ok") counts.completed += count;
-    else if (state === "error" || state === "failed") counts.failed += count;
+    else if ((JOB_FAILED_STATES as readonly string[]).includes(state)) counts.failed += count;
     else if (state === "running" || state === "finishing") counts.running += count;
     else if (["new", "resubmitted", "upload", "waiting", "queued"].includes(state)) counts.queued += count;
     else counts.other += count;
@@ -141,14 +143,21 @@ function countJobs(states: Json): RunJobCounts {
   return counts;
 }
 
-/** One word for a set of jobs. `populated` is whether every job the run will have exists. */
+/**
+ * One word for a set of jobs. `populated` is whether every job the run will have exists.
+ *
+ * Settled and failed mean what they mean to get_invocations (JOB_SETTLED_STATES and
+ * JOB_FAILED_STATES): any other state, paused aside, is still moving.
+ */
 function jobsState(states: Json, counts: RunJobCounts, populated: boolean): RunState {
   const n = (state: string) => (typeof states[state] === "number" ? (states[state] as number) : 0);
   if (counts.failed) return "failed";
-  if (counts.running) return "running";
-  if (counts.queued) return "queued";
-  if (n("deleted") + n("stopped") > 0) return "cancelled";
-  if (counts.other > n("skipped")) return "unknown";
+  const active = Object.keys(states)
+    .filter((state) => state !== "paused" && !(JOB_SETTLED_STATES as readonly string[]).includes(state))
+    .reduce((sum, state) => sum + n(state), 0);
+  if (active) return active === counts.queued ? "queued" : "running";
+  if (n("stopped")) return "cancelled";
+  if (n("paused")) return "unknown";
   if (!populated) return counts.total ? "queued" : "accepted";
   return counts.completed ? "completed" : "empty";
 }
@@ -299,7 +308,11 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
   // 'scheduled' and a populated_state of 'ok' say every step was expanded into jobs, not that
   // those jobs succeeded.
   const populated = (state === "scheduled" || state === "completed") && summary.populated_state === "ok";
-  run.state = summary.populated_state === "failed" ? "failed" : jobsState(states as Json, run.jobs, populated);
+  // The outcome get_invocations gives the same invocation, then what is still under way.
+  const outcome = invocationOutcome(state, states as Record<string, number>);
+  if (summary.populated_state === "failed" || outcome === "failed" || outcome === "failing") run.state = "failed";
+  else if (outcome === "completed") run.state = populated ? "completed" : "queued";
+  else run.state = jobsState(states as Json, run.jobs, populated);
   if (state === "cancelling") {
     run.state = "running";
     run.reason = "Cancellation was requested; Galaxy has not yet confirmed that the run stopped.";

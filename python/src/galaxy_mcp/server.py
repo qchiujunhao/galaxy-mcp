@@ -4453,7 +4453,7 @@ _RUN_STATE_SENTENCES = {
         "Galaxy reported a failed job or step. Other jobs may still be running; inspect the "
         "failed jobs with get_job_details and get_job_logs before considering a new run."
     ),
-    "cancelled": "The run was cancelled, or its jobs were stopped or deleted.",
+    "cancelled": "The run was cancelled, or its jobs were stopped.",
     "empty": "No jobs ran. This is not evidence of a successful analysis.",
     "unknown": (
         "Galaxy reports job states that do not add up to one answer; check the jobs with "
@@ -4546,7 +4546,7 @@ def _count_jobs(states: dict[str, Any]) -> dict[str, int]:
         counts["total"] += count
         if job_state == "ok":
             counts["completed"] += count
-        elif job_state in ("error", "failed"):
+        elif job_state in _JOB_FAILED_STATES:
             counts["failed"] += count
         elif job_state in ("running", "finishing"):
             counts["running"] += count
@@ -4558,16 +4558,19 @@ def _count_jobs(states: dict[str, Any]) -> dict[str, int]:
 
 
 def _jobs_state(states: dict[str, int], counts: dict[str, int], populated: bool) -> str:
-    """One word for a set of jobs. `populated` is whether every job the run will have exists."""
+    """One word for a set of jobs. `populated` is whether every job the run will have exists.
+
+    Settled and failed mean what they mean to get_invocations (_JOB_SETTLED_STATES and
+    _JOB_FAILED_STATES): any other state, paused aside, is still moving.
+    """
     if counts["failed"]:
         return "failed"
-    if counts["running"]:
-        return "running"
-    if counts["queued"]:
-        return "queued"
-    if states.get("deleted", 0) + states.get("stopped", 0) > 0:
+    active = sum(n for s, n in states.items() if s != "paused" and s not in _JOB_SETTLED_STATES)
+    if active:
+        return "queued" if active == counts["queued"] else "running"
+    if states.get("stopped", 0):
         return "cancelled"
-    if counts["other"] > states.get("skipped", 0):
+    if states.get("paused", 0):
         return "unknown"
     if not populated:
         return "queued" if counts["total"] else "accepted"
@@ -4716,8 +4719,12 @@ def _read_invocation(run: dict[str, Any], invocation_id: str) -> None:
     populated = (
         invocation["state"] in ("scheduled", "completed") and summary.get("populated_state") == "ok"
     )
-    if summary.get("populated_state") == "failed":
+    # The outcome get_invocations gives the same invocation, then what is still under way.
+    outcome = _invocation_outcome(invocation["state"], states)
+    if summary.get("populated_state") == "failed" or outcome in ("failed", "failing"):
         run["state"] = "failed"
+    elif outcome == "completed":
+        run["state"] = "completed" if populated else "queued"
     else:
         run["state"] = _jobs_state(states, run["jobs"], populated)
     if invocation["state"] == "cancelling":
