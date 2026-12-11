@@ -25,11 +25,19 @@ export function checkUploadName(fileName: string): void {
   }
 }
 
-/** This Galaxy's origin and the path its uploads live under, with a trailing slash. */
-export function uploadRoute(ctx: GalaxyContext): { origin: string; prefix: string } {
+/**
+ * This Galaxy's origin, the full path its uploads live under (for Galaxy's Location and the
+ * address handed out), and the same route relative to baseUrl (for the client, which adds
+ * baseUrl's own path itself). Both end with a slash.
+ */
+export function uploadRoute(ctx: GalaxyContext): { origin: string; prefix: string; route: string } {
   if (!ctx.baseUrl) throw new GalaxyConnectionError("baseUrl is required to upload a file", 400);
   const base = new URL(ctx.baseUrl);
-  return { origin: base.origin, prefix: `${base.pathname.replace(/\/+$/, "")}${UPLOAD_ROUTE}/` };
+  return {
+    origin: base.origin,
+    prefix: `${base.pathname.replace(/\/+$/, "")}${UPLOAD_ROUTE}/`,
+    route: `${UPLOAD_ROUTE}/`,
+  };
 }
 
 type Reply = { data?: unknown; error?: unknown; response: Response };

@@ -34,8 +34,8 @@ async function run(i: In, ctx: GalaxyContext): Promise<FinishFileUploadResult> {
       "session_id must be the session_id start_file_upload returned. Nothing was sent to Galaxy.",
     );
   }
-  const { prefix } = uploadRoute(ctx);
-  const head = await rawRequest(ctx, "HEAD", `${prefix}${i.sessionId}`, { headers: TUS_VERSION }, "check the upload");
+  const { route } = uploadRoute(ctx);
+  const head = await rawRequest(ctx, "HEAD", `${route}${i.sessionId}`, { headers: TUS_VERSION }, "check the upload");
   const received = head.response.headers.get("upload-offset") ?? "";
   const expected = head.response.headers.get("upload-length") ?? "";
   if (!head.response.ok || !DIGITS.test(received) || !DIGITS.test(expected)) {

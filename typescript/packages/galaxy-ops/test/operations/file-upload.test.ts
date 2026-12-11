@@ -15,10 +15,10 @@ const OCTET_STREAM = Buffer.from("application/octet-stream").toString("base64");
 
 type Seen = { method: string; url: string; headers: Headers; body: string };
 
-function galaxy(answer: (request: Request) => Response | Promise<Response>) {
+function galaxy(answer: (request: Request) => Response | Promise<Response>, baseUrl = BASE) {
   const seen: Seen[] = [];
   const ctx = createGalaxyContext({
-    baseUrl: BASE,
+    baseUrl,
     apiKey: "test_key",
     fetchImpl: async (request: Request) => {
       seen.push({
@@ -163,6 +163,23 @@ describe("finish_file_upload", () => {
     expect(finishFileUploadOp.project!(out, { historyId: "h1", sessionId: SESSION, fileName: "counts.tsv" })).toEqual({
       message: "Galaxy is adding counts.tsv to history h1 (1 job(s)).",
     });
+  });
+
+  it("works for a Galaxy served under a path", async () => {
+    const base = "https://example.org/galaxy";
+    const route = `${base}/api/upload/resumable_upload/`;
+    const { ctx, seen } = galaxy(
+      (request) => (request.method === "POST" && request.url === route ? created(`${route}${SESSION}`)() : whole(request)),
+      `${base}/`,
+    );
+    const opened = await startFileUpload({ fileName: "counts.tsv", size: 12 }, ctx);
+    expect(opened.upload_url).toBe(`${route}${SESSION}`);
+    await finishFileUpload({ historyId: "h1", sessionId: opened.session_id, fileName: "counts.tsv" }, ctx);
+    expect(seen.map(({ method, url }) => `${method} ${url}`)).toEqual([
+      `POST ${route}`,
+      `HEAD ${route}${SESSION}`,
+      `POST ${base}/api/tools/fetch`,
+    ]);
   });
 
   it("creates nothing from a partial upload", async () => {
