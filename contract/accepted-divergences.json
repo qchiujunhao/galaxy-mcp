@@ -116,6 +116,14 @@
         "reason": "One required string under two names: `name` there, `history_name` here."
       },
       {
+        "tool": "create_history",
+        "param": "purpose",
+        "kind": "missing-builtin-param",
+        "observed": "python=type=string required=false default=none",
+        "status": "intentional",
+        "reason": "Only here, and on purpose: what the history is for, written as its annotation straight after it is made, so someone opening it in Galaxy reads why it exists. Prefixed `AI assistant: ` so update_purpose can tell the note from one a person wrote. Galaxy's server takes a name only."
+      },
+      {
         "tool": "download_dataset",
         "param": "file_path",
         "kind": "missing-builtin-param",
@@ -556,6 +564,14 @@
         "reason": "Ours can ask for a specific tool version (posted through to Galaxy, which may still fall back to an installed one); Galaxy's runs whatever version the toolbox resolves for the id and takes no version."
       },
       {
+        "tool": "run_tool",
+        "param": "purpose",
+        "kind": "missing-builtin-param",
+        "observed": "python=type=string required=false default=none",
+        "status": "intentional",
+        "reason": "Only here, and on purpose: why the run was submitted, written as the annotation of the output datasets and collections Galaxy's reply lists, so the reason stays next to the result. Prefixed `AI assistant: ` so update_purpose can tell the note from one a person wrote. A collection's note counts only when Galaxy echoes it back, since Galaxy before 26.1 drops it."
+      },
+      {
         "tool": "search_iwc_workflows",
         "param": "limit",
         "kind": "default-mismatch",
@@ -610,6 +626,14 @@
         "observed": "python=write (tag) params=[annotation type=string required=false default=none; deleted type=boolean required=false default=none; history_id type=string required=true default=none; name type=string required=false default=none; published type=boolean required=false default=none; tags type=array&items<string> required=false default=none]",
         "status": "unreviewed-gap",
         "reason": "Only here. Galaxy's server can create a history and read it, but cannot rename, annotate, tag, publish or delete one."
+      },
+      {
+        "tool": "update_purpose",
+        "param": null,
+        "kind": "missing-builtin-tool",
+        "observed": "python=write (tag) params=[dataset_ids type=array&items<string> required=false default=none; history_id type=string required=true default=none; purpose type=string required=true default=none]",
+        "status": "intentional",
+        "reason": "Only here, and on purpose: rewrites the note run_tool's or create_history's purpose saved on a history or its datasets. It reads each annotation first and replaces only an empty one or one prefixed `AI assistant: `, so a note a person wrote is never overwritten; update_history's annotation has no such check."
       },
       {
         "tool": "update_page",

@@ -23,6 +23,7 @@ import "./get-job-details";
 import "./get-job-logs";
 import "./list-jobs";
 import "./update-history";
+import "./purpose";
 import "./cancel-workflow-invocation";
 import "./get-iwc-workflows";
 import "./get-iwc-workflow-details";

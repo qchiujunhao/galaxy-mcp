@@ -278,6 +278,10 @@ describe("the CLI's json envelope is the Python server's", () => {
 const EXIT_CODES: Record<string, number> = {
   // EX_USAGE 64 -- validation: the caller has to change something, and a retry cannot help
   "get_dataset_details/is_a_collection": 64,
+  "run_tool/purpose_over_300_characters": 64,
+  "update_purpose/a_person_wrote_the_note": 64,
+  "update_purpose/over_100_datasets": 64,
+  "update_purpose/purpose_with_a_line_break": 64,
   "extract_workflow_from_history/encoded_id_where_a_hid_belongs": 64,
   "extract_workflow_from_history/hid_is_not_a_collection": 64,
   "extract_workflow_from_history/nothing_named": 64,

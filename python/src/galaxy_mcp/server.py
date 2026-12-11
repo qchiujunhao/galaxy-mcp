@@ -2433,6 +2433,76 @@ def get_tool_citations(tool_id: str) -> GalaxyResult:
         raise ValueError(format_error("Get tool citations", e, {"tool_id": tool_id})) from e
 
 
+# A purpose is why a run was submitted or what a history is for, saved as an annotation so
+# it stays next to the result in Galaxy. The prefix marks the notes these tools wrote, so
+# update_purpose can rewrite them and leave every note a person wrote alone. The checks and
+# sentences are the other server's word for word (purpose.ts); change both.
+PURPOSE_NOTE_PREFIX = "AI assistant: "
+RUN_PURPOSE_MAX_CHARS = 300
+HISTORY_PURPOSE_MAX_CHARS = 1000
+# A run mapped over a large collection can make hundreds of outputs; only the first ones
+# get the note.
+MAX_PURPOSE_DATASETS = 100
+_CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+def _purpose_note(purpose: str | None, max_chars: int) -> str | None:
+    """The annotation a purpose is saved as, or None without one. Refused before sending."""
+    if purpose is None:
+        return None
+    text = purpose.strip()
+    if text == "" or len(text) > max_chars or _CONTROL_CHARACTER.search(text):
+        raise ValueError(
+            f"purpose must be one paragraph of 1 to {max_chars} characters, without line "
+            "breaks. Nothing was sent to Galaxy."
+        )
+    return PURPOSE_NOTE_PREFIX + text
+
+
+def _item_ids(items: Any) -> list[str]:
+    """The ids of the records in one of a tool run reply's lists, in order, each once."""
+    ids: list[str] = []
+    for item in items if isinstance(items, list) else []:
+        item_id = item.get("id") if isinstance(item, dict) else None
+        if isinstance(item_id, str) and item_id and item_id not in ids:
+            ids.append(item_id)
+    return ids
+
+
+def _save_run_purpose(gi: GalaxyInstance, history_id: str, result: Any, note: str) -> int:
+    """Annotate the outputs a run reply lists with its purpose; how many took the note.
+
+    Datasets first, at most MAX_PURPOSE_DATASETS, then the output collections. A collection
+    counts only when Galaxy reports the annotation back: Galaxy older than 26.1 accepts the
+    update and drops it. The datasets of a collection Galaxy fills only when the job ends
+    are not in the reply, and are not annotated. A note that fails is never a reason to
+    fail the run, which has already been submitted.
+    """
+    reply = result if isinstance(result, dict) else {}
+    saved = 0
+    for dataset_id in _item_ids(reply.get("outputs"))[:MAX_PURPOSE_DATASETS]:
+        with contextlib.suppress(Exception):
+            gi.histories.update_dataset(history_id, dataset_id, annotation=note)
+            saved += 1
+    collections = _item_ids(
+        list(reply.get("output_collections") or []) + list(reply.get("implicit_collections") or [])
+    )
+    for collection_id in collections:
+        with contextlib.suppress(Exception):
+            updated = gi.histories.update_dataset_collection(
+                history_id, collection_id, annotation=note
+            )
+            if isinstance(updated, dict) and updated.get("annotation") == note:
+                saved += 1
+    return saved
+
+
+def _purpose_clause(saved: int) -> str:
+    if saved:
+        return f". Purpose saved on {saved} output(s)."
+    return ". The purpose could not be saved on the outputs."
+
+
 def _reported_tool_version(result: Any) -> str | None:
     """The version that ran, when every job Galaxy returned names the same one.
 
@@ -2464,7 +2534,11 @@ def _reported_tool_version(result: Any) -> str | None:
 
 @mcp.tool(tags={"tools", "write", "core"})
 def run_tool(
-    history_id: str, tool_id: str, inputs: dict[str, Any], tool_version: str | None = None
+    history_id: str,
+    tool_id: str,
+    inputs: dict[str, Any],
+    tool_version: str | None = None,
+    purpose: str | None = None,
 ) -> GalaxyResult:
     """
     Run a Galaxy tool on datasets in a history.
@@ -2498,6 +2572,11 @@ def run_tool(
                       for is not there. Omit it and Galaxy chooses, which is the
                       default and almost always what you want. Versions come from
                       get_tool_details(tool_id).
+        purpose: Why this run is submitted, as briefly as makes it clear, e.g. "Check
+                 read quality before trimming"; one paragraph, at most 300 characters.
+                 Saved as the annotation of the outputs Galaxy reports, so the reason
+                 stays next to the result. Anyone the history is shared with can read
+                 it: the analysis purpose only, no personal details. Optional.
 
     Returns:
         GalaxyResult with:
@@ -2548,6 +2627,7 @@ def run_tool(
     submitting. Passing a collection where a parameter takes one dataset is refused
     with the fix, rather than sent on for Galaxy to reject.
     """
+    note = _purpose_note(purpose, RUN_PURPOSE_MAX_CHARS)
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
 
@@ -2596,12 +2676,15 @@ def run_tool(
             else:
                 version_msg = f" at version {ran} (not the {tool_version} requested)"
         unchecked_msg = f" (inputs not pre-checked: {unchecked})" if unchecked else ""
+        purpose_msg = (
+            "" if note is None else _purpose_clause(_save_run_purpose(gi, history_id, result, note))
+        )
         return GalaxyResult(
             data=result,
             success=True,
             message=(
                 f"Started tool '{tool_id}'{version_msg} in history "
-                f"'{history_id}'{cred_msg}{unchecked_msg}"
+                f"'{history_id}'{cred_msg}{unchecked_msg}{purpose_msg}"
             ),
         )
     except Exception as e:
@@ -2775,7 +2858,7 @@ def get_tool_panel(
 
 
 @mcp.tool(tags={"histories", "write", "core"})
-def create_history(history_name: str) -> GalaxyResult:
+def create_history(history_name: str, purpose: str | None = None) -> GalaxyResult:
     """
     Create a new history to organize datasets and analyses.
 
@@ -2794,6 +2877,12 @@ def create_history(history_name: str) -> GalaxyResult:
                       - Include project/sample name: "RNA-seq Sample A"
                       - Include date if relevant: "ChIP-seq 2024-01"
                       - Be specific: "BWA alignment of patient_001"
+        purpose: What the history is for, as briefly as makes it clear to someone
+                 opening it in Galaxy: usually the question, the input data and the
+                 planned steps; one paragraph, at most 1000 characters. Saved as the
+                 history's annotation. Anyone the history is shared with can read it:
+                 the analysis purpose only, no personal details. Optional;
+                 update_purpose rewrites it as the analysis moves on.
 
     Returns:
         GalaxyResult with:
@@ -2813,13 +2902,23 @@ def create_history(history_name: str) -> GalaxyResult:
     - Upload from URL: upload_file_from_url(url, history_id)
     - Run a tool: run_tool(history_id, tool_id, inputs)
     """
+    note = _purpose_note(purpose, HISTORY_PURPOSE_MAX_CHARS)
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
     history = gi.histories.create_history(history_name)
+    purpose_msg = ""
+    if note is not None:
+        # Galaxy takes no annotation with the creation itself before 26.1, so it is
+        # written straight after; a failure never undoes or fails the creation.
+        try:
+            gi.histories.update_history(str(history["id"]), annotation=note)
+            purpose_msg = ". Purpose saved as its annotation."
+        except Exception:
+            purpose_msg = ". The purpose could not be saved as its annotation."
     return GalaxyResult(
         data=history,
         success=True,
-        message=f"Created history '{history_name}'",
+        message=f"Created history '{history_name}'{purpose_msg}",
     )
 
 
@@ -2895,6 +2994,83 @@ def update_history(
         )
     except Exception as e:
         raise ValueError(format_error("Update history", e)) from e
+
+
+@mcp.tool(tags={"histories", "write", "extended"})
+def update_purpose(
+    history_id: str, purpose: str, dataset_ids: list[str] | None = None
+) -> GalaxyResult:
+    """
+    Rewrite the note saved by run_tool's or create_history's purpose, when the plan changes
+    or the analysis ends, e.g. to add what was found. A note a person wrote is never
+    replaced: only an empty note or one these tools wrote is.
+
+    Args:
+        history_id: Encoded id of the history. Without dataset_ids, the history's own
+                    note is rewritten.
+        purpose: The new note, replacing the one written before, as briefly as makes it
+                 clear: what the history or dataset is for and, once known, what was
+                 found; one paragraph, at most 1000 characters. Anyone the history is
+                 shared with can read it: no personal details.
+        dataset_ids: Encoded ids of datasets in that history whose notes are rewritten
+                     instead, at most 100.
+
+    Returns:
+        GalaxyResult whose data lists the ids updated and, under unchanged, each id left
+        as it was with the reason.
+    """
+    note = _purpose_note(purpose, HISTORY_PURPOSE_MAX_CHARS)
+    assert note is not None
+    targets: list[str] | None = None
+    if dataset_ids is not None:
+        targets = list(dict.fromkeys(dataset_ids))
+        if not targets or len(targets) > 100:
+            raise ValueError(
+                "dataset_ids must name 1 to 100 datasets, or be left out to rewrite the "
+                "history's note. Nothing was sent to Galaxy."
+            )
+    state = ensure_connected()
+    gi: GalaxyInstance = state["gi"]
+
+    def replaceable(annotation: Any) -> bool:
+        return annotation in (None, "") or (
+            isinstance(annotation, str) and annotation.startswith(PURPOSE_NOTE_PREFIX)
+        )
+
+    updated: list[str] = []
+    unchanged: list[dict[str, str]] = []
+    for item_id in targets if targets is not None else [history_id]:
+        what = "dataset in this history" if targets is not None else "history"
+        try:
+            if targets is None:
+                current = gi.histories.show_history(history_id)
+            else:
+                current = gi.histories.show_dataset(history_id, item_id)
+        except Exception:
+            unchanged.append({"id": item_id, "reason": f"Galaxy did not return the {what}."})
+            continue
+        annotation = current.get("annotation") if isinstance(current, dict) else None
+        if not replaceable(annotation):
+            unchanged.append({"id": item_id, "reason": "Its note was not written by these tools."})
+            continue
+        try:
+            if targets is None:
+                gi.histories.update_history(history_id, annotation=note)
+            else:
+                gi.histories.update_dataset(history_id, item_id, annotation=note)
+        except Exception:
+            unchanged.append({"id": item_id, "reason": "Galaxy did not save the note."})
+            continue
+        updated.append(item_id)
+    left = f" Left {len(unchanged)} unchanged; see data.unchanged." if unchanged else ""
+    if not updated:
+        reasons = "; ".join(f"{item['id']}: {item['reason']}" for item in unchanged)
+        raise ValueError(f"No note was updated. {reasons}")
+    return GalaxyResult(
+        data={"updated": updated, "unchanged": unchanged},
+        success=True,
+        message=f"Updated {len(updated)} note(s).{left}",
+    )
 
 
 @mcp.tool(tags={"connection", "read", "core"})

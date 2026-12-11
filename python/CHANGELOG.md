@@ -42,6 +42,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `run_tool` and `create_history` take an optional `purpose`: why the run was submitted, or
+  what the history is for, saved as an annotation so the reason stays next to the result in
+  Galaxy. A run's purpose goes on the output datasets (the first 100) and collections Galaxy's
+  reply lists; a collection's note counts only when Galaxy keeps it, which it does from 26.1.
+  A history's is written straight after it is made, which works on any Galaxy. The note is
+  prefixed `AI assistant: `. A purpose that is empty, has a line break, or runs over 300
+  characters for a run or 1000 for a history is refused before anything is sent; a note that
+  fails to save is said in the message and never fails the run or the creation.
+- `update_purpose` rewrites that note on a history, or on up to 100 of its datasets, when the
+  plan changes or the analysis ends. It reads each note first and replaces only an empty one
+  or one these tools wrote; the rest are listed in `data.unchanged` with the reason.
 - `import_workflow` imports a workflow from its definition: a `.ga` or Format2 dict, the
   same as a JSON object string, or Format2 YAML text. It posts to `POST /api/workflows`,
   with `fill_defaults` (default false) passed through, and answers with `missing_tools`:
