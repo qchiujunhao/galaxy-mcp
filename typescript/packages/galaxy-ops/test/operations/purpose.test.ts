@@ -114,7 +114,7 @@ describe("update_purpose", () => {
       },
       PUT: (path) => {
         puts.push(path);
-        return { data: {}, response: { status: 200 } };
+        return { data: { id: "d1", annotation: "AI assistant: Trimmed reads" }, response: { status: 200 } };
       },
     });
     const out = await updatePurpose(
@@ -129,6 +129,22 @@ describe("update_purpose", () => {
         { id: "d3", reason: "Galaxy did not return the dataset in this history." },
       ],
     });
+  });
+
+  it("counts a dataset Galaxy did not change as unchanged", async () => {
+    // Galaxy answers {} to the PUT for a dataset from another history.
+    const client = mockClient({
+      GET: () => ({ data: { annotation: null }, response: { status: 200 } }),
+      PUT: (path) => ({
+        data: path.endsWith("/d1") ? { id: "d1", annotation: "AI assistant: Trimmed reads" } : {},
+        response: { status: 200 },
+      }),
+    });
+    const out = await updatePurpose(
+      { historyId: "h1", purpose: "Trimmed reads", datasetIds: ["d1", "d9"] },
+      ctxWith(client),
+    );
+    expect(out).toEqual({ updated: ["d1"], unchanged: [{ id: "d9", reason: "It is not in this history." }] });
   });
 
   it("refuses when nothing was updated, with each reason", async () => {

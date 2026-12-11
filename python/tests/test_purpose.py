@@ -146,6 +146,23 @@ class TestUpdatePurpose:
         }
         assert result.message == "Updated 1 note(s). Left 2 unchanged; see data.unchanged."
 
+    def test_a_dataset_galaxy_did_not_change_is_unchanged(self, mock_galaxy_instance):
+        # Galaxy answers {} to the PUT for a dataset from another history.
+        mock_galaxy_instance.histories.show_dataset.return_value = {"annotation": None}
+        mock_galaxy_instance.histories.update_dataset.side_effect = (
+            lambda history_id, dataset_id, **_: (
+                {"id": dataset_id, "annotation": "AI assistant: Trimmed reads"}
+                if dataset_id == "d1"
+                else {}
+            )
+        )
+        with _connected(mock_galaxy_instance):
+            result = update_purpose_fn("h1", "Trimmed reads", dataset_ids=["d1", "d9"])
+        assert result.data == {
+            "updated": ["d1"],
+            "unchanged": [{"id": "d9", "reason": "It is not in this history."}],
+        }
+
     @pytest.mark.parametrize("dataset_ids", [[], [f"d{n}" for n in range(101)]])
     def test_refuses_an_empty_or_long_dataset_list(self, mock_galaxy_instance, dataset_ids):
         with _connected(mock_galaxy_instance), pytest.raises(ValueError) as err:

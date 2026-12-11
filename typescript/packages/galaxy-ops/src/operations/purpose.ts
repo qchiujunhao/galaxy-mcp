@@ -154,10 +154,16 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
       unchanged.push({ id, reason: "Its note was not written by these tools." });
       continue;
     }
+    let saved: unknown;
     try {
-      await legacyPut(ctx, path, { body: { annotation: note } });
+      saved = await legacyPut(ctx, path, { body: { annotation: note } });
     } catch {
       unchanged.push({ id, reason: "Galaxy did not save the note." });
+      continue;
+    }
+    // Galaxy answers {} and changes nothing for a dataset that is not in this history.
+    if (saved === null || typeof saved !== "object" || Object.keys(saved).length === 0) {
+      unchanged.push({ id, reason: "It is not in this history." });
       continue;
     }
     updated.push(id);

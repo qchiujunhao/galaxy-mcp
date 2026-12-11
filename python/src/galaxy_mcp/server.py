@@ -3055,11 +3055,15 @@ def update_purpose(
             continue
         try:
             if targets is None:
-                gi.histories.update_history(history_id, annotation=note)
+                saved = gi.histories.update_history(history_id, annotation=note)
             else:
-                gi.histories.update_dataset(history_id, item_id, annotation=note)
+                saved = gi.histories.update_dataset(history_id, item_id, annotation=note)
         except Exception:
             unchanged.append({"id": item_id, "reason": "Galaxy did not save the note."})
+            continue
+        if not saved:
+            # Galaxy answers {} and changes nothing for a dataset that is not in this history.
+            unchanged.append({"id": item_id, "reason": "It is not in this history."})
             continue
         updated.append(item_id)
     left = f" Left {len(unchanged)} unchanged; see data.unchanged." if unchanged else ""
