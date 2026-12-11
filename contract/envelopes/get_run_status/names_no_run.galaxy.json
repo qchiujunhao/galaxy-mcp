@@ -9,14 +9,6 @@
       "status": 400,
       "headers": {},
       "bodyText": "{\"err_msg\": \"Object not found\", \"err_code\": 404001}"
-    },
-    {
-      "method": "GET",
-      "path": "/api/tool_requests/1c1c1c1c1c1c1c1c",
-      "query": {},
-      "status": 404,
-      "headers": {},
-      "bodyText": "{\"err_msg\": \"Object not found\", \"err_code\": 404001}"
     }
   ]
 }

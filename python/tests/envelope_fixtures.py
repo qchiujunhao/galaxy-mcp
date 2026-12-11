@@ -4632,13 +4632,12 @@ def run_status_cases(add: AddCase) -> None:
     )
     add(
         "get_run_status",
-        "tool_request_after_no_invocation",
-        "without kind the id is read as an invocation first; Galaxy has none, so it is read "
-        "as a tool request, whose mapped collection comes first among the outputs",
-        {"run_id": RUN_INVOCATION},
-        lambda: get_run_status_fn(run_id=RUN_INVOCATION),
+        "tool_request_by_kind",
+        "kind tool reads the id as a tool request, whose mapped collection comes first among "
+        "the outputs",
+        {"run_id": RUN_INVOCATION, "kind": "tool"},
+        lambda: get_run_status_fn(run_id=RUN_INVOCATION, kind="tool"),
         [
-            fail(f"/api/invocations/{RUN_INVOCATION}", 404, NO_SUCH_RUN),
             route(
                 f"/api/tool_requests/{RUN_INVOCATION}",
                 {
@@ -4667,13 +4666,17 @@ def run_status_failure_cases(add: AddFailure) -> None:
     add(
         "get_run_status",
         "names_no_run",
-        "neither an invocation nor a tool request answers to the id; the sentence says where "
-        "the right one comes from",
+        "no invocation answers to the id, and it is not then tried as a tool request; the "
+        "sentence says where the right one comes from",
         {"run_id": RUN_INVOCATION},
-        [
-            fail(f"/api/invocations/{RUN_INVOCATION}", 400, NO_SUCH_RUN),
-            fail(f"/api/tool_requests/{RUN_INVOCATION}", 404, NO_SUCH_RUN),
-        ],
+        [fail(f"/api/invocations/{RUN_INVOCATION}", 400, NO_SUCH_RUN)],
+    )
+    add(
+        "get_run_status",
+        "names_no_tool_request",
+        "kind tool, and no tool request answers to the id",
+        {"run_id": RUN_INVOCATION, "kind": "tool"},
+        [fail(f"/api/tool_requests/{RUN_INVOCATION}", 404, NO_SUCH_RUN)],
     )
     add(
         "get_run_status",

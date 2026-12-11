@@ -861,7 +861,7 @@
               }
             ],
             "default": null,
-            "description": "A workflow invocation id, or a tool request id (a hex string)"
+            "description": "A workflow invocation id, or a tool request id with kind=\"tool\""
           },
           "job_ids": {
             "anyOf": [
@@ -892,7 +892,7 @@
               }
             ],
             "default": null,
-            "description": "\"workflow\" or \"tool\", when you know which a run_id names"
+            "description": "\"tool\" when run_id is a tool request id; otherwise \"workflow\" (the default)"
           }
         },
         "type": "object"

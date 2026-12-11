@@ -10,7 +10,7 @@ entry covers all three; where something only affects one surface, it says which.
 
 A new read operation on both servers. It takes the handle `run_tool` or `invoke_workflow`
 answered with -- `jobIds` for a tool run, or `runId` for a workflow invocation (or a tool request
-id) -- and adds the run's jobs up to one state: accepted, queued, running, completed, failed,
+id with `kind: "tool"`) -- and adds the run's jobs up to one state: accepted, queued, running, completed, failed,
 cancelled, empty or unknown. The answer counts the jobs by state, lists up to 50 outputs by name,
 and carries Galaxy's reason for a failure. An invocation counts as completed only once every step
 is scheduled and every job has finished, and a run with no jobs is `empty`, never `completed`. A

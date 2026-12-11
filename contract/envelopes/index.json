@@ -1,8 +1,8 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 324,
-  "failureCaseCount": 117,
+  "caseCount": 325,
+  "failureCaseCount": 118,
   "cases": [
     {
       "tool": "search_tools_by_name",
@@ -1722,14 +1722,15 @@
     },
     {
       "tool": "get_run_status",
-      "case": "tool_request_after_no_invocation",
-      "note": "without kind the id is read as an invocation first; Galaxy has none, so it is read as a tool request, whose mapped collection comes first among the outputs",
+      "case": "tool_request_by_kind",
+      "note": "kind tool reads the id as a tool request, whose mapped collection comes first among the outputs",
       "outcome": "success",
       "input": {
-        "run_id": "1c1c1c1c1c1c1c1c"
+        "run_id": "1c1c1c1c1c1c1c1c",
+        "kind": "tool"
       },
-      "envelope": "get_run_status/tool_request_after_no_invocation.json",
-      "replies": "get_run_status/tool_request_after_no_invocation.galaxy.json"
+      "envelope": "get_run_status/tool_request_by_kind.json",
+      "replies": "get_run_status/tool_request_by_kind.galaxy.json"
     },
     {
       "tool": "wait_for_datasets",
@@ -3724,13 +3725,25 @@
     {
       "tool": "get_run_status",
       "case": "names_no_run",
-      "note": "neither an invocation nor a tool request answers to the id; the sentence says where the right one comes from",
+      "note": "no invocation answers to the id, and it is not then tried as a tool request; the sentence says where the right one comes from",
       "outcome": "failure",
       "input": {
         "run_id": "1c1c1c1c1c1c1c1c"
       },
       "envelope": "get_run_status/names_no_run.json",
       "replies": "get_run_status/names_no_run.galaxy.json"
+    },
+    {
+      "tool": "get_run_status",
+      "case": "names_no_tool_request",
+      "note": "kind tool, and no tool request answers to the id",
+      "outcome": "failure",
+      "input": {
+        "run_id": "1c1c1c1c1c1c1c1c",
+        "kind": "tool"
+      },
+      "envelope": "get_run_status/names_no_tool_request.json",
+      "replies": "get_run_status/names_no_tool_request.galaxy.json"
     },
     {
       "tool": "get_run_status",

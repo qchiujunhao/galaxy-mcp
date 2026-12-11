@@ -331,9 +331,12 @@ function checkRunHandle(value: string): void {
 }
 
 const input = {
-  runId: z.string().nullish().describe("A workflow invocation id, or a tool request id (a hex string)"),
+  runId: z.string().nullish().describe('A workflow invocation id, or a tool request id with kind="tool"'),
   jobIds: z.array(z.string()).nullish().describe("The ids of the jobs run_tool answered with, at most 100"),
-  kind: z.enum(["tool", "workflow"]).nullish().describe('"workflow" or "tool", when you know which a runId names'),
+  kind: z
+    .enum(["tool", "workflow"])
+    .nullish()
+    .describe('"tool" when runId is a tool request id; otherwise "workflow" (the default)'),
 };
 type In = { runId?: string | null; jobIds?: string[] | null; kind?: "tool" | "workflow" | null };
 
@@ -367,38 +370,41 @@ async function run(i: In, ctx: GalaxyContext): Promise<RunStatus> {
   const runId = i.runId ?? null;
   for (const handle of jobIds ?? [runId as string]) checkRunHandle(handle);
 
-  const kinds: ("tool" | "workflow")[] =
-    jobIds !== null ? ["tool"] : i.kind === "tool" ? ["tool", "workflow"] : ["workflow", "tool"];
-  for (const tried of kinds) {
-    const status = newRun(tried, runId);
-    try {
-      if (jobIds !== null) {
-        await readJobs(ctx, status, jobIds, true, [], (jobId) =>
-          `Galaxy has no job with id '${jobId}'. Pass the ids of the jobs run_tool ` +
-          "answered with (its data.jobs).",
-        );
-      } else if (tried === "tool") {
-        await readToolRequest(ctx, status, runId as string);
-      } else {
-        await readInvocation(ctx, status, runId as string);
-      }
-    } catch (err) {
-      if (err instanceof NoSuchRun) continue;
-      if (err instanceof RunUnread) {
-        throw new GalaxyConnectionError(
-          `Could not confirm the state of this run: ${err.message}. The run itself is not ` +
-            "affected; check it again with get_run_status, and do not submit it again.",
-        );
-      }
-      throw err;
+  const status = newRun(jobIds !== null || i.kind === "tool" ? "tool" : "workflow", runId);
+  try {
+    if (jobIds !== null) {
+      await readJobs(ctx, status, jobIds, true, [], (jobId) =>
+        `Galaxy has no job with id '${jobId}'. Pass the ids of the jobs run_tool ` +
+        "answered with (its data.jobs).",
+      );
+    } else if (i.kind === "tool") {
+      await readToolRequest(ctx, status, runId as string);
+    } else {
+      await readInvocation(ctx, status, runId as string);
     }
-    return status;
+  } catch (err) {
+    if (err instanceof NoSuchRun) {
+      if (i.kind === "tool") {
+        throw new GalaxyNotFoundError(
+          `Galaxy has no tool request with id '${runId}'. For a tool run, pass the ids ` +
+            "of the jobs run_tool answered with as job_ids.",
+        );
+      }
+      throw new GalaxyNotFoundError(
+        `Galaxy has no workflow invocation with id '${runId}'. Pass the invocation id ` +
+          "invoke_workflow answered with, or a tool run's job ids as job_ids -- not a history " +
+          "or dataset id.",
+      );
+    }
+    if (err instanceof RunUnread) {
+      throw new GalaxyConnectionError(
+        `Could not confirm the state of this run: ${err.message}. The run itself is not ` +
+          "affected; check it again with get_run_status, and do not submit it again.",
+      );
+    }
+    throw err;
   }
-  throw new GalaxyNotFoundError(
-    `Galaxy has no workflow invocation or tool request with id '${runId}'. Pass the ` +
-      "invocation id invoke_workflow answered with, or a tool run's job ids as job_ids -- " +
-      "not a history or dataset id.",
-  );
+  return status;
 }
 
 export const getRunStatusOp: Operation<typeof input, RunStatus> = {
@@ -408,9 +414,9 @@ export const getRunStatusOp: Operation<typeof input, RunStatus> = {
     "Check how a run you started is going: one read of its state, never a new submission. " +
     "Pass the run as run_tool or invoke_workflow answered with it: jobIds for a tool run (the " +
     "ids in run_tool's data.jobs), or runId for a workflow invocation (its id from " +
-    "invoke_workflow). A runId can also be a tool request id. Give one of runId and jobIds. " +
-    "Without kind, a runId is read as a workflow invocation first and then as a tool request; " +
-    "the answer's kind says which it was. The answer adds the run's jobs up to one state: " +
+    "invoke_workflow). Give one of runId and jobIds. A runId is read as a workflow " +
+    'invocation; pass kind="tool" to read it as a tool request id instead. The answer adds ' +
+    "the run's jobs up to one state: " +
     "accepted, queued, running, completed, failed, cancelled, empty (no jobs ran, which is not " +
     "a success) or unknown. It counts the jobs by state and lists the datasets (hda) and " +
     "collections (hdca) the run writes, by output name: what to wait for with " +

@@ -218,8 +218,7 @@ class TestWorkflowRun:
 
 class TestKinds:
     @responses.activate
-    def test_without_kind_a_tool_request_is_tried_after_an_invocation(self):
-        add(f"invocations/{REQUEST}", {"err_msg": "no"}, status=404)
+    def test_kind_tool_reads_a_tool_request(self):
         add(
             f"tool_requests/{REQUEST}",
             {
@@ -231,7 +230,7 @@ class TestKinds:
         add(f"jobs/{JOB_A}", job(JOB_A, "ok", outputs={"report": {"id": "d1", "src": "hda"}}))
         add("tools/cat1", {"name": "Concatenate datasets"})
 
-        result = get_run_status_fn(run_id=REQUEST)
+        result = get_run_status_fn(run_id=REQUEST, kind="tool")
 
         assert result.data["kind"] == "tool"
         assert result.data["id"] == REQUEST
@@ -239,7 +238,7 @@ class TestKinds:
         assert result.data["outputs"][0] == {"name": "report", "id": "c9", "src": "hdca"}
 
     @responses.activate
-    def test_kind_tool_asks_for_the_tool_request_first(self):
+    def test_kind_tool_asks_only_for_the_tool_request(self):
         add(
             f"tool_requests/{REQUEST}",
             {"state": "new", "jobs": [], "request": {"history_id": "h0002"}},
@@ -268,12 +267,20 @@ class TestKinds:
         assert result.data["reason"] == "Parameter 'x' is required"
 
     @responses.activate
-    def test_an_id_that_names_no_run_says_where_the_right_one_comes_from(self):
+    def test_an_id_that_names_no_invocation_is_not_tried_as_a_tool_request(self):
         add(f"invocations/{INVOCATION}", {"err_msg": "no"}, status=400)
+
+        with pytest.raises(ValueError, match="no workflow invocation with id"):
+            get_run_status_fn(run_id=INVOCATION)
+        assert len(responses.calls) == 1
+
+    @responses.activate
+    def test_kind_tool_does_not_fall_back_to_an_invocation(self):
         add(f"tool_requests/{INVOCATION}", {"err_msg": "no"}, status=404)
 
-        with pytest.raises(ValueError, match="no workflow invocation or tool request with id"):
-            get_run_status_fn(run_id=INVOCATION)
+        with pytest.raises(ValueError, match="no tool request with id"):
+            get_run_status_fn(run_id=INVOCATION, kind="tool")
+        assert len(responses.calls) == 1
 
 
 class TestRefusals:

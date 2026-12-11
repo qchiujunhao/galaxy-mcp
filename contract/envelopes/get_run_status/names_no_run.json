@@ -5,10 +5,10 @@
     "content": [
       {
         "type": "text",
-        "text": "Error calling tool 'get_run_status': Galaxy has no workflow invocation or tool request with id '1c1c1c1c1c1c1c1c'. Pass the invocation id invoke_workflow answered with, or a tool run's job ids as job_ids -- not a history or dataset id."
+        "text": "Error calling tool 'get_run_status': Galaxy has no workflow invocation with id '1c1c1c1c1c1c1c1c'. Pass the invocation id invoke_workflow answered with, or a tool run's job ids as job_ids -- not a history or dataset id."
       }
     ],
     "isError": true
   },
-  "sentence": "Galaxy has no workflow invocation or tool request with id '1c1c1c1c1c1c1c1c'. Pass the invocation id invoke_workflow answered with, or a tool run's job ids as job_ids -- not a history or dataset id."
+  "sentence": "Galaxy has no workflow invocation with id '1c1c1c1c1c1c1c1c'. Pass the invocation id invoke_workflow answered with, or a tool run's job ids as job_ids -- not a history or dataset id."
 }

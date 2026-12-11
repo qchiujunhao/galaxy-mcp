@@ -4767,9 +4767,8 @@ def get_run_status(
 
     Pass the run as run_tool or invoke_workflow answered with it: job_ids for a tool run
     (the ids in run_tool's data.jobs), or run_id for a workflow invocation (its id from
-    invoke_workflow). A run_id can also be a tool request id. Give one of run_id and
-    job_ids. Without kind, a run_id is read as a workflow invocation first and then as a
-    tool request; the answer's kind says which it was.
+    invoke_workflow). Give one of run_id and job_ids. A run_id is read as a workflow
+    invocation; pass kind="tool" to read it as a tool request id instead.
 
     The answer adds the run's jobs up to one state: accepted, queued, running, completed,
     failed, cancelled, empty (no jobs ran, which is not a success) or unknown. It counts
@@ -4778,9 +4777,9 @@ def get_run_status(
     carries Galaxy's reason when its records give one; get_job_logs has the logs.
 
     Args:
-        run_id: A workflow invocation id, or a tool request id (a hex string)
+        run_id: A workflow invocation id, or a tool request id with kind="tool"
         job_ids: The ids of the jobs run_tool answered with, at most 100
-        kind: "workflow" or "tool", when you know which a run_id names
+        kind: "tool" when run_id is a tool request id; otherwise "workflow" (the default)
 
     Returns:
         GalaxyResult with data.kind, id, name, state, history_id, jobs (counts by state),
@@ -4811,46 +4810,42 @@ def get_run_status(
         _check_run_handle(handle)
     ensure_connected()
 
-    kinds = (
-        ["tool"]
-        if job_ids is not None
-        else ["tool", "workflow"]
-        if kind == "tool"
-        else ["workflow", "tool"]
-    )
-    for tried in kinds:
-        run = _new_run(tried, run_id)
-        try:
-            if job_ids is not None:
-                _read_jobs(
-                    run,
-                    job_ids,
-                    populated=True,
-                    missing_job=(
-                        "Galaxy has no job with id '{job_id}'. Pass the ids of the jobs run_tool "
-                        "answered with (its data.jobs)."
-                    ),
-                )
-            elif tried == "tool":
-                _read_tool_request(run, cast(str, run_id))
-            else:
-                _read_invocation(run, cast(str, run_id))
-        except _NoSuchRunError:
-            continue
-        except _RunUnreadError as e:
+    run = _new_run("tool" if job_ids is not None or kind == "tool" else "workflow", run_id)
+    try:
+        if job_ids is not None:
+            _read_jobs(
+                run,
+                job_ids,
+                populated=True,
+                missing_job=(
+                    "Galaxy has no job with id '{job_id}'. Pass the ids of the jobs run_tool "
+                    "answered with (its data.jobs)."
+                ),
+            )
+        elif kind == "tool":
+            _read_tool_request(run, cast(str, run_id))
+        else:
+            _read_invocation(run, cast(str, run_id))
+    except _NoSuchRunError:
+        if kind == "tool":
             raise ValueError(
-                f"Could not confirm the state of this run: {e.why}. The run itself is not "
-                "affected; check it again with get_run_status, and do not submit it again."
-            ) from e
-        return GalaxyResult(
-            data=run,
-            success=True,
-            message=_RUN_STATE_SENTENCES[run["state"]],
-        )
-    raise ValueError(
-        f"Galaxy has no workflow invocation or tool request with id '{run_id}'. Pass the "
-        "invocation id invoke_workflow answered with, or a tool run's job ids as job_ids -- "
-        "not a history or dataset id."
+                f"Galaxy has no tool request with id '{run_id}'. For a tool run, pass the ids "
+                "of the jobs run_tool answered with as job_ids."
+            ) from None
+        raise ValueError(
+            f"Galaxy has no workflow invocation with id '{run_id}'. Pass the invocation id "
+            "invoke_workflow answered with, or a tool run's job ids as job_ids -- not a history "
+            "or dataset id."
+        ) from None
+    except _RunUnreadError as e:
+        raise ValueError(
+            f"Could not confirm the state of this run: {e.why}. The run itself is not "
+            "affected; check it again with get_run_status, and do not submit it again."
+        ) from e
+    return GalaxyResult(
+        data=run,
+        success=True,
+        message=_RUN_STATE_SENTENCES[run["state"]],
     )
 
 

@@ -116,20 +116,20 @@ describe("get_run_status", () => {
     expect((await getRunStatus({ runId: INVOCATION }, ctx)).state).toBe("queued");
   });
 
-  it("reads a tool request when no invocation has the id", async () => {
+  it("reads a tool request when kind says tool", async () => {
     const { ctx } = galaxy({
       [`/api/tool_requests/${INVOCATION}`]: {
         data: { state: "submitted", jobs: [{ id: JOB_A }], implicit_collections: [{ src: "hdca", id: "c9", output_name: "report" }] },
       },
       [`/api/jobs/${JOB_A}`]: { data: job(JOB_A, "ok", { outputs: { report: { id: "d1", src: "hda" } } }) },
     });
-    const out = await getRunStatus({ runId: INVOCATION }, ctx);
+    const out = await getRunStatus({ runId: INVOCATION, kind: "tool" }, ctx);
     expect(out.kind).toBe("tool");
     expect(out.id).toBe(INVOCATION);
     expect(out.outputs?.[0]).toEqual({ name: "report", id: "c9", src: "hdca" });
   });
 
-  it("asks for the tool request first when kind says tool", async () => {
+  it("asks only for the tool request when kind says tool", async () => {
     const { ctx, asked } = galaxy({
       [`/api/tool_requests/${INVOCATION}`]: { data: { state: "new", jobs: [], request: { history_id: "h2" } } },
     });
@@ -139,12 +139,21 @@ describe("get_run_status", () => {
     expect(asked).toHaveLength(1);
   });
 
-  it("says where the right id comes from when nothing has this one", async () => {
-    const { ctx } = galaxy({ [`/api/invocations/${INVOCATION}`]: { status: 400 } });
+  it("says where the right id comes from when no invocation has this one", async () => {
+    const { ctx, asked } = galaxy({ [`/api/invocations/${INVOCATION}`]: { status: 400 } });
     const err = await getRunStatus({ runId: INVOCATION }, ctx).catch((e) => e);
     expect(err).toBeInstanceOf(GalaxyNotFoundError);
-    expect(err.message).toMatch(/no workflow invocation or tool request with id/);
+    expect(err.message).toMatch(/no workflow invocation with id/);
     expect(err.http).toBeUndefined();
+    expect(asked).toHaveLength(1);
+  });
+
+  it("does not fall back to an invocation when kind says tool", async () => {
+    const { ctx, asked } = galaxy({ [`/api/tool_requests/${INVOCATION}`]: { status: 404 } });
+    const err = await getRunStatus({ runId: INVOCATION, kind: "tool" }, ctx).catch((e) => e);
+    expect(err).toBeInstanceOf(GalaxyNotFoundError);
+    expect(err.message).toMatch(/no tool request with id/);
+    expect(asked).toHaveLength(1);
   });
 
   it("names a job Galaxy does not have", async () => {

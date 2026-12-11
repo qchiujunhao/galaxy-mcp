@@ -331,7 +331,7 @@ describe("the run status card", () => {
     expect(card.rows()).toEqual(["out_file1", "out_file1"]);
     await clock.advance(15_000);
     expect(card.calls()).toEqual([{ name: "get_run_status", arguments: { job_ids: ["0a0a0a0a0a0a0a0a", "0b0b0b0b0b0b0b0b"] } }]);
-    await card.deliver({ id: card.sent.at(-1)!.id, result: runAnswer("tool_request_after_no_invocation") });
+    await card.deliver({ id: card.sent.at(-1)!.id, result: runAnswer("tool_request_by_kind") });
     expect(card.scope()).toBe("Completed \u00b7 1 of 1 job completed \u00b7 Showing 2 of 2");
     await clock.advance(60_000);
     expect(card.calls()).toHaveLength(1);
