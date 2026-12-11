@@ -153,18 +153,11 @@ function jobsState(states: Json, counts: RunJobCounts, populated: boolean): RunS
   return counts.completed ? "completed" : "empty";
 }
 
-/** Why a failed job failed, from what its record already says. Never its logs. */
+/**
+ * Why a failed job failed, from its exit code: the job's record (without full) has no messages,
+ * and its logs are get_job_logs'.
+ */
 function jobFailure(job: Json): string | null {
-  for (const raw of list(job.job_messages).slice(0, 10)) {
-    const message = record(raw);
-    const level = message.error_level;
-    if (!["exit_code", "regex", "max_discovered_files"].includes(message.type as string)) continue;
-    if (level !== 3 && level !== 4) continue;
-    const description = text(message.desc) ?? text(message.code_desc);
-    if (description) return description.slice(0, 400);
-    if (level === 4) return "A job exceeded its available memory.";
-    if (message.type === "max_discovered_files") return "A job produced more output files than Galaxy allows.";
-  }
   const exitCode = job.exit_code;
   if (typeof exitCode === "number" && Number.isInteger(exitCode) && exitCode !== 0) {
     return `A job exited with code ${exitCode}.`;

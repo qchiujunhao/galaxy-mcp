@@ -77,28 +77,25 @@ class TestToolRunByJobs:
 
     @responses.activate
     def test_a_failed_job_says_why_from_its_record(self):
-        failed = job(
-            JOB_A,
-            "error",
-            exit_code=1,
-            job_messages=[{"type": "regex", "error_level": 3, "desc": "Fatal error: bad header"}],
-        )
-        add(f"jobs/{JOB_A}", failed)
+        add(f"jobs/{JOB_A}", job(JOB_A, "error", exit_code=1))
         add("tools/cat1", status=500)
 
         result = get_run_status_fn(job_ids=[JOB_A])
 
         assert result.data["state"] == "failed"
-        assert result.data["reason"] == "Fatal error: bad header"
+        assert result.data["reason"] == "A job exited with code 1."
         # A tool that will not give its name leaves the state as read.
         assert result.data["name"] == "Tool run"
 
     @responses.activate
-    def test_falls_back_to_the_exit_code(self):
-        add(f"jobs/{JOB_A}", job(JOB_A, "error", exit_code=137))
+    def test_a_failed_job_without_an_exit_code_gives_no_reason(self):
+        add(f"jobs/{JOB_A}", job(JOB_A, "error", exit_code=None))
         add("tools/cat1", {"name": "Concatenate datasets"})
 
-        assert get_run_status_fn(job_ids=[JOB_A]).data["reason"] == "A job exited with code 137."
+        result = get_run_status_fn(job_ids=[JOB_A])
+
+        assert result.data["state"] == "failed"
+        assert result.data["reason"] is None
 
     @pytest.mark.parametrize(
         ("states", "expected"),

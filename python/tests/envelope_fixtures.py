@@ -4579,14 +4579,7 @@ def run_status_cases(add: AddCase) -> None:
         [
             route(
                 f"/api/jobs/{RUN_JOB_A}",
-                run_job(
-                    RUN_JOB_A,
-                    "error",
-                    exit_code=1,
-                    job_messages=[
-                        {"type": "regex", "error_level": 3, "desc": "Fatal error: bad header"}
-                    ],
-                ),
+                run_job(RUN_JOB_A, "error", exit_code=1),
             ),
             fail("/api/tools/cat1", 500, '{"err_msg": "Uncaught exception", "err_code": 0}'),
         ],

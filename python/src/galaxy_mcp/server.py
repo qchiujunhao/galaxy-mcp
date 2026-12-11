@@ -4575,22 +4575,8 @@ def _jobs_state(states: dict[str, int], counts: dict[str, int], populated: bool)
 
 
 def _job_failure(job: dict[str, Any]) -> str | None:
-    """Why a failed job failed, from what its record already says. Never its logs."""
-    messages = job.get("job_messages")
-    for message in (messages if isinstance(messages, list) else [])[:10]:
-        message = _record(message)
-        level = message.get("error_level")
-        if message.get("type") not in ("exit_code", "regex", "max_discovered_files"):
-            continue
-        if level not in (3, 4) or isinstance(level, bool):
-            continue
-        description = _text(message.get("desc")) or _text(message.get("code_desc"))
-        if description:
-            return description[:400]
-        if level == 4:
-            return "A job exceeded its available memory."
-        if message.get("type") == "max_discovered_files":
-            return "A job produced more output files than Galaxy allows."
+    """Why a failed job failed, from its exit code: the job's record (without full) has no
+    messages, and its logs are get_job_logs'."""
     exit_code = job.get("exit_code")
     if isinstance(exit_code, int) and not isinstance(exit_code, bool) and exit_code != 0:
         return f"A job exited with code {exit_code}."

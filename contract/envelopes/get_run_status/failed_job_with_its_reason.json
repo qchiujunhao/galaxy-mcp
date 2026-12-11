@@ -17,7 +17,7 @@
       "0a0a0a0a0a0a0a0a"
     ],
     "outputs": null,
-    "reason": "Fatal error: bad header"
+    "reason": "A job exited with code 1."
   },
   "success": true,
   "message": "Galaxy reported a failed job or step. Other jobs may still be running; inspect the failed jobs with get_job_details and get_job_logs before considering a new run.",

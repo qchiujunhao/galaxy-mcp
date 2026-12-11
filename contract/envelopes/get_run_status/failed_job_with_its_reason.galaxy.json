@@ -16,14 +16,7 @@
         "history_id": "h0001",
         "exit_code": 1,
         "create_time": "2026-01-02T03:04:05.000000",
-        "update_time": "2026-01-02T03:14:05.000000",
-        "job_messages": [
-          {
-            "type": "regex",
-            "error_level": 3,
-            "desc": "Fatal error: bad header"
-          }
-        ]
+        "update_time": "2026-01-02T03:14:05.000000"
       }
     },
     {

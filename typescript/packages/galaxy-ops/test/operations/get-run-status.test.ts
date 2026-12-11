@@ -66,16 +66,13 @@ describe("get_run_status", () => {
   it("says why a failed job failed, and keeps the state when the tool's name is out of reach", async () => {
     const { ctx } = galaxy({
       [`/api/jobs/${JOB_A}`]: {
-        data: job(JOB_A, "error", {
-          exit_code: 1,
-          job_messages: [{ type: "regex", error_level: 3, desc: "Fatal error: bad header" }],
-        }),
+        data: job(JOB_A, "error", { exit_code: 1 }),
       },
       "/api/tools/cat1": { status: 500 },
     });
     const out = await getRunStatus({ jobIds: [JOB_A] }, ctx);
     expect(out.state).toBe("failed");
-    expect(out.reason).toBe("Fatal error: bad header");
+    expect(out.reason).toBe("A job exited with code 1.");
     expect(out.name).toBe("Tool run");
   });
 
