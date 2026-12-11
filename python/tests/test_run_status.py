@@ -105,6 +105,7 @@ class TestToolRunByJobs:
         [
             (["ok", "ok"], "completed"),
             (["queued", "ok"], "queued"),
+            (["finishing", "ok"], "running"),
             (["deleted", "ok"], "cancelled"),
             (["skipped"], "empty"),
             (["paused"], "unknown"),

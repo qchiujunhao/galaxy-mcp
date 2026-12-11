@@ -82,6 +82,7 @@ describe("get_run_status", () => {
   it.each([
     [["ok", "ok"], "completed"],
     [["queued", "ok"], "queued"],
+    [["finishing", "ok"], "running"],
     [["deleted", "ok"], "cancelled"],
     [["skipped"], "empty"],
     [["paused"], "unknown"],

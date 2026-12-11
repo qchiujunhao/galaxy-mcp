@@ -134,7 +134,7 @@ function countJobs(states: Json): RunJobCounts {
     counts.total += count;
     if (state === "ok") counts.completed += count;
     else if (state === "error" || state === "failed") counts.failed += count;
-    else if (state === "running") counts.running += count;
+    else if (state === "running" || state === "finishing") counts.running += count;
     else if (["new", "resubmitted", "upload", "waiting", "queued"].includes(state)) counts.queued += count;
     else counts.other += count;
   }

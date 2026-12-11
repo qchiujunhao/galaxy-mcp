@@ -4548,7 +4548,7 @@ def _count_jobs(states: dict[str, Any]) -> dict[str, int]:
             counts["completed"] += count
         elif job_state in ("error", "failed"):
             counts["failed"] += count
-        elif job_state == "running":
+        elif job_state in ("running", "finishing"):
             counts["running"] += count
         elif job_state in ("new", "resubmitted", "upload", "waiting", "queued"):
             counts["queued"] += count
