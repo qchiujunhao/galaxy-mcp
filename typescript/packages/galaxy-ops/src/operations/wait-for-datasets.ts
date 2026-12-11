@@ -9,7 +9,7 @@ import type { AnyOperation, Operation } from "./types";
 // Dataset states that are still on their way to an answer, and those that will not get there
 // without somebody acting. Word for word as server.py's _WAIT_PENDING and _WAIT_FAILED.
 const PENDING = new Set(["new", "upload", "queued", "running", "setting_metadata"]);
-const FAILED = new Set(["error", "failed_metadata", "paused"]);
+const FAILED = new Set(["error", "failed_metadata", "paused", "discarded"]);
 export const WAIT_POLL_MS = 3000;
 const PAGE = 1000;
 const LISTED = 50;
@@ -122,7 +122,7 @@ function message(summary: WaitSummary, everything: boolean): string {
   }
   if (summary.failed) {
     return (
-      `Nothing is still processing, but ${summary.failed} dataset(s) failed or are paused.${missing} ` +
+      `Nothing is still processing, but ${summary.failed} dataset(s) failed, are paused or were discarded.${missing} ` +
       "Inspect them with get_job_details before continuing."
     );
   }

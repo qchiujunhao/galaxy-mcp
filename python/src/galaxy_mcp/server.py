@@ -4844,7 +4844,7 @@ def get_run_status(
 # Dataset states that are still on their way to an answer, and those that will not get there
 # without somebody acting. Shared word for word with wait-for-datasets.ts.
 _WAIT_PENDING = frozenset({"new", "upload", "queued", "running", "setting_metadata"})
-_WAIT_FAILED = frozenset({"error", "failed_metadata", "paused"})
+_WAIT_FAILED = frozenset({"error", "failed_metadata", "paused", "discarded"})
 _WAIT_POLL_SECONDS = 3
 _WAIT_PAGE = 1000
 _WAIT_LISTED = 50
@@ -4948,8 +4948,8 @@ def _wait_message(summary: dict[str, Any], everything: bool) -> str:
         )
     if summary["failed"]:
         return (
-            f"Nothing is still processing, but {summary['failed']} dataset(s) failed or are "
-            f"paused.{missing} Inspect them with get_job_details before continuing."
+            f"Nothing is still processing, but {summary['failed']} dataset(s) failed, are paused "
+            f"or were discarded.{missing} Inspect them with get_job_details before continuing."
         )
     if everything:
         return f"Nothing in this history is still processing.{missing}"
@@ -4979,9 +4979,9 @@ def wait_for_datasets(
 
     Returns:
         GalaxyResult with data.done (nothing is still processing), ready, processing, failed
-        (datasets in error, failed_metadata or paused), missing (requested ids not among the
-        history's non-deleted datasets), waited_seconds and items (the datasets that are not
-        ready, at most 50, as id, hid, name and state)
+        (datasets in error, failed_metadata, paused or discarded), missing (requested ids not
+        among the history's non-deleted datasets), waited_seconds and items (the datasets that
+        are not ready, at most 50, as id, hid, name and state)
     """
     if isinstance(timeout_seconds, bool) or not 1 <= timeout_seconds <= 45:
         raise ValueError(

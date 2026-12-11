@@ -37,6 +37,12 @@ describe("wait_for_datasets", () => {
     return result.value as T;
   }
 
+  it("does not call a discarded dataset ready", async () => {
+    const { ctx } = history([dataset("d1", 1, "discarded")]);
+    const out = await waitForDatasets({ historyId: HISTORY, datasetIds: ["d1"] }, ctx);
+    expect(out).toMatchObject({ done: true, failed: 1, ready: 0 });
+  });
+
   it("reads past the first page of a long history", async () => {
     const page = (start: number, n: number, state: string) =>
       Array.from({ length: n }, (_, k) => dataset(`e${start + k}`, start + k, state));

@@ -18,7 +18,7 @@
     ]
   },
   "success": true,
-  "message": "Nothing is still processing, but 1 dataset(s) failed or are paused. 1 requested id(s) were not found in this history. Some look like history item numbers (hid): pass each dataset's id instead. Inspect them with get_job_details before continuing.",
+  "message": "Nothing is still processing, but 1 dataset(s) failed, are paused or were discarded. 1 requested id(s) were not found in this history. Some look like history item numbers (hid): pass each dataset's id instead. Inspect them with get_job_details before continuing.",
   "count": null,
   "pagination": null
 }

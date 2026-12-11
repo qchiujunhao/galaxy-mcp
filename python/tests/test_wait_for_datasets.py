@@ -95,7 +95,8 @@ def test_named_ids_report_failed_and_missing_ones(clock):
     assert result.data["missing"] == ["7"]
     assert [item["id"] for item in result.data["items"]] == ["d2", "d3"]
     assert result.message == (
-        "Nothing is still processing, but 1 dataset(s) failed or are paused. 1 requested id(s) "
+        "Nothing is still processing, but 1 dataset(s) failed, are paused or were discarded. "
+        "1 requested id(s) "
         "were not found in this history. Some look like history item numbers (hid): pass each "
         "dataset's id instead. Inspect them with get_job_details before continuing."
     )
@@ -122,6 +123,17 @@ def test_stops_reading_once_every_named_dataset_is_seen(clock):
 
     assert result.data["ready"] == 2
     assert len(responses.calls) == 1
+
+
+@responses.activate
+def test_a_discarded_dataset_is_not_ready(clock):
+    contents(dataset("d1", 1, "discarded"))
+
+    result = wait_for_datasets_fn(HISTORY, dataset_ids=["d1"])
+
+    assert result.data["done"] is True
+    assert result.data["failed"] == 1
+    assert result.data["ready"] == 0
 
 
 @responses.activate
