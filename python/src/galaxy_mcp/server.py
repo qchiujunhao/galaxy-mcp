@@ -4566,6 +4566,9 @@ def finish_file_upload(history_id: str, session_id: str, file_name: str) -> Gala
             verify=gi.verify,
             allow_redirects=False,
         )
+        # Only a missing or expired upload means starting again; any other failure is Galaxy's.
+        if head.status_code not in (404, 410) and not is_redirect_status(head.status_code):
+            head.raise_for_status()
     except requests.RequestException as e:
         raise ValueError(format_error("Finish file upload", e, {"history_id": history_id})) from e
     if is_redirect_status(head.status_code):

@@ -5455,6 +5455,13 @@ def refusal_cases(add: AddFailure) -> None:
     )
     add(
         "finish_file_upload",
+        "check_failed",
+        "Galaxy fails to say how much of the upload it has, which is not a missing upload",
+        {"history_id": "h0001", "session_id": UPLOAD_SESSION_ID, "file_name": "counts.tsv"},
+        [fail(f"{UPLOAD_ROUTE_PATH}{UPLOAD_SESSION_ID}", 503, "", method="HEAD")],
+    )
+    add(
+        "finish_file_upload",
         "history_not_accessible",
         "Galaxy will not add the file to the history, and says why",
         {"history_id": "h0001", "session_id": UPLOAD_SESSION_ID, "file_name": "counts.tsv"},

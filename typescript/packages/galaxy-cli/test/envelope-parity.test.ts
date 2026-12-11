@@ -378,6 +378,7 @@ const EXIT_CODES: Record<string, number> = {
   "recommend_iwc_workflows/manifest_refused": 69,
   "search_iwc_workflows/manifest_refused": 69,
   "search_tools_by_keywords/server_error": 69,
+  "finish_file_upload/check_failed": 69,
   "start_file_upload/address_outside_the_upload_route": 69,
   "start_file_upload/larger_than_galaxy_accepts": 69,
   "update_history/refused_by_galaxy": 69,

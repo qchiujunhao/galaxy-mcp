@@ -1,8 +1,8 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 315,
-  "failureCaseCount": 114,
+  "caseCount": 316,
+  "failureCaseCount": 115,
   "cases": [
     {
       "tool": "search_tools_by_name",
@@ -3580,6 +3580,19 @@
       },
       "envelope": "finish_file_upload/no_such_upload.json",
       "replies": "finish_file_upload/no_such_upload.galaxy.json"
+    },
+    {
+      "tool": "finish_file_upload",
+      "case": "check_failed",
+      "note": "Galaxy fails to say how much of the upload it has, which is not a missing upload",
+      "outcome": "failure",
+      "input": {
+        "history_id": "h0001",
+        "session_id": "0f9e8d7c6b5a4321",
+        "file_name": "counts.tsv"
+      },
+      "envelope": "finish_file_upload/check_failed.json",
+      "replies": "finish_file_upload/check_failed.galaxy.json"
     },
     {
       "tool": "finish_file_upload",

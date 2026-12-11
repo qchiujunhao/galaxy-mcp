@@ -7,7 +7,7 @@
 
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
-import { GalaxyValidationError } from "../errors";
+import { GalaxyValidationError, httpError } from "../errors";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, InputOf, Operation } from "./types";
 import {
@@ -42,11 +42,14 @@ async function run(i: In, ctx: GalaxyContext): Promise<FinishFileUploadResult> {
   }
   const { route } = uploadRoute(ctx);
   const head = await rawRequest(ctx, "HEAD", `${route}${i.sessionId}`, { headers: TUS_VERSION });
+  // Only a missing or expired upload means starting again; any other failure is Galaxy's.
+  const status = head.response.status;
+  if (!head.response.ok && status !== 404 && status !== 410) throw httpError(head.response, head.error);
   const received = head.response.headers.get("upload-offset") ?? "";
   const expected = head.response.headers.get("upload-length") ?? "";
   if (!head.response.ok || !DIGITS.test(received) || !DIGITS.test(expected)) {
     throw statusError(
-      head.response.ok ? 404 : head.response.status,
+      head.response.ok ? 404 : status,
       "Galaxy has no upload with this session_id; it may have expired. Start again with start_file_upload. " +
         "No dataset was created.",
     );
