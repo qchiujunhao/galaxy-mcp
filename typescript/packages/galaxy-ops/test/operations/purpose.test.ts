@@ -95,7 +95,7 @@ describe("update_purpose", () => {
     const client = mockClient({
       GET: () => ({ data: { id: "h1", annotation: "AI assistant: old plan" }, response: { status: 200 } }),
       PUT: (path, init) => {
-        puts.push([path, init?.body]);
+        puts.push([path.replace("{history_id}", init?.params?.path?.history_id), init?.body]);
         return { data: { id: "h1" }, response: { status: 200 } };
       },
     });

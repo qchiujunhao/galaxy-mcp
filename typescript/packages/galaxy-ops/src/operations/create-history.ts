@@ -2,10 +2,10 @@ import { z } from "zod";
 import type { PostJson } from "../bindings";
 import type { GalaxyContext } from "../context";
 import { httpError } from "../errors";
-import { legacyPut } from "../legacy";
 import { envelopeFact, readFact, recordFact } from "./envelope-facts";
 import { HISTORY_PURPOSE_MAX_CHARS, purposeNote } from "./purpose";
 import { register, runOperation } from "./registry";
+import { updateHistory } from "./update-history";
 import type { AnyOperation, Operation } from "./types";
 
 export type CreatedHistory = PostJson<"/api/histories">;
@@ -45,10 +45,8 @@ async function run(i: In, ctx: GalaxyContext): Promise<CreatedHistory> {
     // straight after; a failure never undoes or fails the creation.
     let saved = true;
     try {
-      const updated = await legacyPut<unknown>(ctx, `/api/histories/${encodeURIComponent(String(data.id))}`, {
-        body: { annotation: note },
-      });
-      if (updated !== null && typeof updated === "object") history = { ...history, ...updated };
+      const updated = await updateHistory({ historyId: String(data.id), annotation: note }, ctx);
+      history = { ...history, ...updated } as CreatedHistory;
     } catch {
       saved = false;
     }
