@@ -11,7 +11,7 @@ import type { AnyOperation, Operation } from "./types";
 const PENDING = new Set(["new", "upload", "queued", "running", "setting_metadata"]);
 const FAILED = new Set(["error", "failed_metadata", "paused"]);
 export const WAIT_POLL_MS = 3000;
-const SCAN_LIMIT = 1000;
+const PAGE = 1000;
 const LISTED = 50;
 const MAX_IDS = 200;
 
@@ -32,14 +32,29 @@ export interface WaitSummary {
   items: WaitItem[];
 }
 
-/** The history's non-deleted datasets, newest first. */
-async function readDatasets(ctx: GalaxyContext, historyId: string): Promise<WaitItem[]> {
+/**
+ * The history's non-deleted datasets, newest first. Reads page by page until the history ends
+ * or every wanted id has been seen.
+ */
+async function readDatasets(ctx: GalaxyContext, historyId: string, wanted: string[] | null): Promise<WaitItem[]> {
+  const datasets: WaitItem[] = [];
+  const seen = new Set<string>();
+  for (let offset = 0; ; offset += PAGE) {
+    const page = await readPage(ctx, historyId, offset);
+    datasets.push(...page);
+    for (const dataset of page) seen.add(dataset.id);
+    if (page.length < PAGE || (wanted !== null && wanted.every((id) => seen.has(id)))) return datasets;
+  }
+}
+
+async function readPage(ctx: GalaxyContext, historyId: string, offset: number): Promise<WaitItem[]> {
   let contents: unknown;
   try {
     contents = await readRecord(ctx, `/api/histories/${historyId}/contents`, {
       v: "dev",
       order: "hid-dsc",
-      limit: String(SCAN_LIMIT),
+      limit: String(PAGE),
+      offset: String(offset),
       keys: "id,hid,name,state",
       q: ["deleted", "history_content_type"],
       qv: ["false", "dataset"],
@@ -161,7 +176,7 @@ async function run(i: In, ctx: GalaxyContext): Promise<WaitSummary> {
   // added meanwhile do not extend the wait.
   let wanted = datasetIds;
   for (;;) {
-    const datasets = await readDatasets(ctx, i.historyId);
+    const datasets = await readDatasets(ctx, i.historyId, wanted);
     const now = Date.now();
     wanted ??= datasets.filter((d) => PENDING.has(d.state)).map((d) => d.id);
     const summary = summarize(datasets, wanted, Math.round((now - started) / 1000));

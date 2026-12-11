@@ -103,6 +103,28 @@ def test_named_ids_report_failed_and_missing_ones(clock):
 
 
 @responses.activate
+def test_reads_past_the_first_page_of_a_long_history(clock):
+    contents(*(dataset(f"e{k}", 2000 - k, "ok") for k in range(1000)))
+    contents(dataset("old", 2, "running"))
+
+    result = wait_for_datasets_fn(HISTORY, timeout_seconds=1)
+
+    assert result.data["done"] is False
+    assert result.data["processing"] == 1
+    assert [call.request.params["offset"] for call in responses.calls] == ["0", "1000"]
+
+
+@responses.activate
+def test_stops_reading_once_every_named_dataset_is_seen(clock):
+    contents(*(dataset(f"e{k}", 2000 - k, "ok") for k in range(1000)))
+
+    result = wait_for_datasets_fn(HISTORY, dataset_ids=["e0", "e1"])
+
+    assert result.data["ready"] == 2
+    assert len(responses.calls) == 1
+
+
+@responses.activate
 def test_all_named_ready(clock):
     contents(dataset("d1", 1, "ok"))
 

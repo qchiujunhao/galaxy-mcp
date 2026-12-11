@@ -37,6 +37,23 @@ describe("wait_for_datasets", () => {
     return result.value as T;
   }
 
+  it("reads past the first page of a long history", async () => {
+    const page = (start: number, n: number, state: string) =>
+      Array.from({ length: n }, (_, k) => dataset(`e${start + k}`, start + k, state));
+    const { ctx, asked } = history(page(0, 1000, "ok"), page(1000, 2, "running"));
+    const out = await waitForDatasets({ historyId: HISTORY, timeoutSeconds: 1 }, ctx);
+    expect(out).toMatchObject({ done: false, processing: 2 });
+    expect(asked.map((a) => (a.query as { offset: string }).offset)).toEqual(["0", "1000"]);
+  });
+
+  it("stops reading once every named dataset has been seen", async () => {
+    const page = Array.from({ length: 1000 }, (_, k) => dataset(`e${k}`, 2000 - k, "ok"));
+    const { ctx, asked } = history(page);
+    const out = await waitForDatasets({ historyId: HISTORY, datasetIds: ["e0", "e1"] }, ctx);
+    expect(out).toMatchObject({ done: true, ready: 2 });
+    expect(asked).toHaveLength(1);
+  });
+
   it("waits for what was processing when it began, not what arrived since", async () => {
     const { ctx, asked } = history(
       [dataset("d1", 1, "ok"), dataset("d2", 2, "running")],
@@ -52,6 +69,7 @@ describe("wait_for_datasets", () => {
         v: "dev",
         order: "hid-dsc",
         limit: "1000",
+        offset: "0",
         keys: "id,hid,name,state",
         q: ["deleted", "history_content_type"],
         qv: ["false", "dataset"],

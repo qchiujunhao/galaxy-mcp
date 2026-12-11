@@ -4854,20 +4854,37 @@ def get_run_status(
 _WAIT_PENDING = frozenset({"new", "upload", "queued", "running", "setting_metadata"})
 _WAIT_FAILED = frozenset({"error", "failed_metadata", "paused"})
 _WAIT_POLL_SECONDS = 3
-_WAIT_SCAN_LIMIT = 1000
+_WAIT_PAGE = 1000
 _WAIT_LISTED = 50
 _WAIT_MAX_IDS = 200
 
 
-def _wait_read(history_id: str) -> list[dict[str, Any]]:
-    """The history's non-deleted datasets, newest first, as {id, hid?, name?, state}."""
+def _wait_read(history_id: str, wanted: list[str] | None) -> list[dict[str, Any]]:
+    """The history's non-deleted datasets, newest first, as {id, hid?, name?, state}.
+
+    Reads page by page until the history ends or every wanted id has been seen.
+    """
+    datasets: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    offset = 0
+    while True:
+        page = _wait_read_page(history_id, offset)
+        datasets.extend(page)
+        seen.update(d["id"] for d in page)
+        if len(page) < _WAIT_PAGE or (wanted is not None and seen.issuperset(wanted)):
+            return datasets
+        offset += _WAIT_PAGE
+
+
+def _wait_read_page(history_id: str, offset: int) -> list[dict[str, Any]]:
     try:
         contents = _run_get(
             f"histories/{history_id}/contents",
             {
                 "v": "dev",
                 "order": "hid-dsc",
-                "limit": str(_WAIT_SCAN_LIMIT),
+                "limit": str(_WAIT_PAGE),
+                "offset": str(offset),
                 "keys": "id,hid,name,state",
                 "q": ["deleted", "history_content_type"],
                 "qv": ["false", "dataset"],
@@ -4995,7 +5012,7 @@ def wait_for_datasets(
     deadline = started + timeout_seconds
     wanted = dataset_ids
     while True:
-        datasets = _wait_read(history_id)
+        datasets = _wait_read(history_id, wanted)
         now = time.monotonic()
         waited = math.floor(now - started + 0.5)
         if wanted is None:
