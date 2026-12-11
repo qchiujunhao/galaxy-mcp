@@ -103,6 +103,6 @@ export function addUpload(ctx: GalaxyContext, sessionId: string, fileName: strin
     "files_0|file_data": { session_id: sessionId, name: fileName },
     auto_decompress: false,
   };
-  if (historyId) body["history_id"] = historyId;
+  if (historyId !== undefined) body["history_id"] = historyId;
   return legacyPost<UploadResult>(ctx, "/api/tools/fetch", { body });
 }
