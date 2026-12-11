@@ -4,6 +4,7 @@ import { GalaxyValidationError } from "../errors";
 import { legacyGet, legacyPut } from "../legacy";
 import { pyStrip } from "../python-str";
 import { register, runOperation } from "./registry";
+import { updateHistory } from "./update-history";
 import type { AnyOperation, InputOf, Operation } from "./types";
 
 /**
@@ -156,7 +157,10 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
     }
     let saved: unknown;
     try {
-      saved = await legacyPut(ctx, path, { body: { annotation: note } });
+      saved =
+        targets === null
+          ? await updateHistory({ historyId: i.historyId, annotation: note }, ctx)
+          : await legacyPut(ctx, path, { body: { annotation: note } });
     } catch {
       unchanged.push({ id, reason: "Galaxy did not save the note." });
       continue;

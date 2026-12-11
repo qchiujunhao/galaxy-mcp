@@ -27,7 +27,7 @@ describe("create_history", () => {
     const ok = mockClient({
       POST,
       PUT: (path, init) => {
-        puts.push([path, init?.body]);
+        puts.push([path.replace("{history_id}", init?.params?.path?.history_id), init?.body]);
         return { data: { id: "h9", annotation: "AI assistant: Heat stress" }, response: { status: 200 } };
       },
     });
