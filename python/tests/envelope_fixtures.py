@@ -5406,7 +5406,8 @@ def refusal_cases(add: AddFailure) -> None:
     add(
         "start_file_upload",
         "larger_than_galaxy_accepts",
-        "Galaxy refuses the size with 413, worded the same on both sides",
+        "a tus server that checks the size on opening refuses it with 413 (Galaxy's own refuses "
+        "the bytes instead)",
         {"file_name": "counts.tsv", "size": 12},
         [fail(UPLOAD_ROUTE_PATH, 413, "", method="POST")],
     )

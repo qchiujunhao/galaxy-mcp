@@ -1867,7 +1867,7 @@
           },
           "size": {
             "type": "integer",
-            "description": "The file's size in bytes. Galaxy accepts exactly this many and refuses a\n  size larger than it allows."
+            "description": "The file's size in bytes. Galaxy accepts exactly this many. A file over its\n  limit is refused with HTTP 413, when the upload opens or as the bytes arrive."
           }
         },
         "required": [

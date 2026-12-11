@@ -3521,7 +3521,7 @@
     {
       "tool": "start_file_upload",
       "case": "larger_than_galaxy_accepts",
-      "note": "Galaxy refuses the size with 413, worded the same on both sides",
+      "note": "a tus server that checks the size on opening refuses it with 413 (Galaxy's own refuses the bytes instead)",
       "outcome": "failure",
       "input": {
         "file_name": "counts.tsv",

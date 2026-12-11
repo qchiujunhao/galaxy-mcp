@@ -4455,8 +4455,8 @@ def start_file_upload(file_name: str, size: int) -> GalaxyResult:
     Args:
         file_name: The file's name without a folder, such as reads.fastq.gz; Galaxy names
                    the dataset after it
-        size: The file's size in bytes. Galaxy accepts exactly this many and refuses a
-              size larger than it allows.
+        size: The file's size in bytes. Galaxy accepts exactly this many. A file over its
+              limit is refused with HTTP 413, when the upload opens or as the bytes arrive.
 
     Returns:
         GalaxyResult whose data carries upload_url, session_id (for finish_file_upload)

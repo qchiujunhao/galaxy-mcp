@@ -37,7 +37,10 @@ const input = {
   size: z
     .number()
     .int()
-    .describe("The file's size in bytes. Galaxy accepts exactly this many and refuses a size larger than it allows."),
+    .describe(
+      "The file's size in bytes. Galaxy accepts exactly this many. A file over its limit is refused with " +
+        "HTTP 413, when the upload opens or as the bytes arrive.",
+    ),
 };
 type In = { fileName: string; size: number };
 
