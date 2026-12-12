@@ -81,8 +81,10 @@ export function runCard(html: string, timers: CardTimers = realTimers) {
   const parent = { postMessage: (message: Record<string, any>) => sent.push(message) };
   const listeners: ((event: { source: unknown; data: unknown }) => void)[] = [];
   const script = html.match(/<script>([\s\S]*)<\/script>/)![1]!;
-  // Whether the frame is on screen, which a card that checks again on a timer asks.
+  // Whether the frame's page is showing, and whether the frame is scrolled into view: a card
+  // that checks again on a timer asks both.
   const page = { visibilityState: "visible", listeners: [] as (() => void)[] };
+  const inView: ((entries: { isIntersecting: boolean }[]) => void)[] = [];
   runInNewContext(script, {
     window: { parent, addEventListener: (type: string, f: (typeof listeners)[number]) => type === "message" && listeners.push(f) },
     document: {
@@ -94,6 +96,12 @@ export function runCard(html: string, timers: CardTimers = realTimers) {
         return page.visibilityState;
       },
       addEventListener: (type: string, f: () => void) => type === "visibilitychange" && page.listeners.push(f),
+    },
+    IntersectionObserver: class {
+      constructor(private readonly report: (entries: { isIntersecting: boolean }[]) => void) {}
+      observe() {
+        inView.push(this.report);
+      }
     },
     ResizeObserver: class {
       constructor(private readonly report: () => void) {}
@@ -135,10 +143,15 @@ export function runCard(html: string, timers: CardTimers = realTimers) {
     /** The line a card shows from its result above the rows. */
     notice: () => root.all((n) => n.tag === "p" && n.className === "message")[0]?.text,
     error: () => root.all((n) => n.tag === "p" && n.className === "error")[0]?.text,
-    /** Put the frame off screen or back, as a host does when the user scrolls or switches away. */
+    /** Hide the frame's page or show it again, as when the user switches to another tab or app. */
     setVisible: async (visible: boolean) => {
       page.visibilityState = visible ? "visible" : "hidden";
       for (const listener of page.listeners) listener();
+      await settle();
+    },
+    /** Scroll the frame out of view or back; its page stays visible all the while. */
+    setInView: async (isIntersecting: boolean) => {
+      for (const report of inView) report([{ isIntersecting }]);
       await settle();
     },
     /** The tool calls the card has asked the host to make. */

@@ -181,6 +181,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   let checking = false;
   let refreshTimer = null;
   let checkWhenVisible = false;
+  let inView = true; // whether the frame is on screen, as far as it can tell
+  let unchanged = 0; // checks in a row that found nothing new
   let origin = GALAXY;
 
   function post(message) {
@@ -333,27 +335,37 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     schedule();
   }
 
+  const onScreen = () => inView && document.visibilityState !== "hidden";
+
   /**
    * The next check of something still pending. Only one is ever waiting, and none once the result
-   * is settled, a check has failed, or the host cannot call tools. A check that falls due while
-   * the frame is hidden waits until it is visible again.
+   * is settled, a check has failed, or the host cannot call tools. After a few checks that found
+   * nothing new they come a minute apart. A check that falls due while the frame is scrolled
+   * away or its page hidden waits until it is on screen again.
    */
   function schedule() {
     clearTimeout(refreshTimer);
     refreshTimer = null;
     if (!REFRESH || !OPEN_TOOL || !canCallTools || !view?.pending || failure) return;
+    const seconds = unchanged >= 3 ? Math.max(REFRESH, 60) : REFRESH;
     refreshTimer = setTimeout(() => {
       refreshTimer = null;
-      if (document.visibilityState === "hidden") checkWhenVisible = true;
-      else check();
-    }, REFRESH * 1000);
+      if (onScreen()) check();
+      else checkWhenVisible = true;
+    }, seconds * 1000);
   }
 
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible" || !checkWhenVisible) return;
+  function backOnScreen() {
+    if (!onScreen() || !checkWhenVisible) return;
     checkWhenVisible = false;
     check();
-  });
+  }
+
+  document.addEventListener("visibilitychange", backOnScreen);
+  new IntersectionObserver((entries) => {
+    inView = entries.some((entry) => entry.isIntersecting);
+    backOnScreen();
+  }).observe(root);
 
   /** Ask again. A failure keeps the last result on show and says why under it, with Retry. */
   async function check() {
@@ -363,6 +375,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     render();
     try {
       const next = read(follow(envelope(await request("tools/call", { name: OPEN_TOOL, arguments: opening }))), kept);
+      unchanged = JSON.stringify(next) === JSON.stringify(view) ? unchanged + 1 : 0;
       // The open detail follows its item wherever the new answer lists it, by kind and id:
       // a dataset and a collection can share an id.
       const key = (item) => (item?.id == null ? null : (item.src ?? "") + ":" + item.id);

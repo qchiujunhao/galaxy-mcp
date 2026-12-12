@@ -293,13 +293,42 @@ describe("a card that follows something under way", () => {
     expect(card.calls()).toHaveLength(2);
   });
 
-  it("waits while it is off screen, and checks when it is back", async () => {
+  it("waits while its page is hidden, and checks when it shows again", async () => {
     const { card, clock } = await opened("running");
     await card.setVisible(false);
     await clock.advance(60_000);
     expect(card.calls()).toEqual([]);
     await card.setVisible(true);
     expect(card.calls()).toHaveLength(1);
+  });
+
+  it("waits while it is scrolled out of view, and checks when it is back", async () => {
+    const { card, clock } = await opened("running");
+    await card.setInView(false);
+    await clock.advance(60_000);
+    expect(card.calls()).toEqual([]);
+    // Back in view on a hidden page is still not on screen.
+    await card.setVisible(false);
+    await card.setInView(true);
+    expect(card.calls()).toEqual([]);
+    await card.setVisible(true);
+    expect(card.calls()).toHaveLength(1);
+  });
+
+  it("checks a minute apart once a few checks found nothing new, and quickly again after a change", async () => {
+    const { card, clock } = await opened("running", ["first.bam"]);
+    for (let n = 1; n <= 3; n++) {
+      await clock.advance(15_000);
+      await card.deliver({ id: card.sent.at(-1)!.id, result: job("running", ["first.bam"]) });
+    }
+    expect(card.calls()).toHaveLength(3);
+    await clock.advance(59_999);
+    expect(card.calls()).toHaveLength(3);
+    await clock.advance(1);
+    expect(card.calls()).toHaveLength(4);
+    await card.deliver({ id: card.sent.at(-1)!.id, result: job("running", ["first.bam", "second.bam"]) });
+    await clock.advance(15_000);
+    expect(card.calls()).toHaveLength(5);
   });
 
   it("keeps the last result when a check fails, stops, and checks again only when asked", async () => {
