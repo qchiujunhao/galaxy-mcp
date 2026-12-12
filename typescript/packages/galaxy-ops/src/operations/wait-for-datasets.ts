@@ -4,14 +4,17 @@ import { GalaxyError, GalaxyNotFoundError, GalaxyValidationError } from "../erro
 import { legacyGet } from "../legacy";
 import { pyFormatError } from "../python-failure";
 import { readHistoryDatasets } from "../selected-datasets";
+import { DATASET_TERMINAL_STATES } from "../terminal-states";
 import { isEncodedId } from "./encoded-id";
 import { LOOKS_LIKE_HID } from "./get-run-status";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, Operation } from "./types";
 
-// Dataset states that are still on their way to an answer, and those that will not get there
-// without somebody acting. Word for word as server.py's _WAIT_PENDING and _WAIT_FAILED.
-const PENDING = new Set(["new", "upload", "queued", "running", "setting_metadata"]);
+// A dataset is still on its way to an answer until it reaches one of Galaxy's terminal states,
+// or is paused -- which it stays until somebody acts, as do the failed ones. Word for word as
+// server.py's _wait_pending and _WAIT_FAILED.
+const pending = (state: string) =>
+  state !== "paused" && !(DATASET_TERMINAL_STATES as readonly string[]).includes(state);
 const FAILED = new Set(["error", "failed_metadata", "paused", "discarded"]);
 export const WAIT_POLL_MS = 3000;
 const PAGE = 1000;
@@ -31,6 +34,8 @@ export interface WaitSummary {
   ready: number;
   processing: number;
   failed: number;
+  /** Neither ready, processing nor failed: empty or deferred. */
+  other: number;
   missing: string[];
   waited_seconds: number;
   items: WaitItem[];
@@ -116,14 +121,15 @@ const UNCONFIRMED = "Their states are unconfirmed; call wait_for_datasets again.
 function summarize(datasets: WaitItem[], wanted: string[], waited: number): WaitSummary {
   const byId = new Map(datasets.map((dataset) => [dataset.id, dataset]));
   const chosen = wanted.flatMap((id) => byId.get(id) ?? []);
-  const processing = chosen.filter((d) => PENDING.has(d.state));
+  const processing = chosen.filter((d) => pending(d.state));
   const failed = chosen.filter((d) => FAILED.has(d.state));
-  const others = chosen.filter((d) => d.state !== "ok" && !PENDING.has(d.state) && !FAILED.has(d.state));
+  const others = chosen.filter((d) => d.state !== "ok" && !pending(d.state) && !FAILED.has(d.state));
   return {
     done: processing.length === 0,
     ready: chosen.filter((d) => d.state === "ok").length,
     processing: processing.length,
     failed: failed.length,
+    other: others.length,
     missing: wanted.filter((id) => !byId.has(id)),
     waited_seconds: waited,
     items: [...failed, ...processing, ...others].slice(0, LISTED),
@@ -140,14 +146,23 @@ function message(summary: WaitSummary, everything: boolean): string {
       "are ready; do not ask the user to watch them."
     );
   }
+  const others = summary.other
+    ? ` ${summary.other} more are not ready (empty or deferred); their states are in items.`
+    : "";
   if (summary.failed) {
     return (
-      `Nothing is still processing, but ${summary.failed} dataset(s) failed, are paused or were discarded.${missing} ` +
+      `Nothing is still processing, but ${summary.failed} dataset(s) failed, are paused or were discarded.${others}${missing} ` +
       "Inspect them with get_job_details before continuing."
     );
   }
+  if (summary.other) {
+    return (
+      `Nothing is still processing, but ${summary.other} dataset(s) are not ready (empty or ` +
+      `deferred); their states are in items.${missing}`
+    );
+  }
   if (everything) return `Nothing that was processing when this call began is still processing.${missing}`;
-  return `All ${summary.ready} dataset(s) are ready.${missing}`;
+  return missing ? `${summary.ready} dataset(s) are ready.${missing}` : `All ${summary.ready} dataset(s) are ready.`;
 }
 
 /** Resolves after `ms`, or as soon as the signal aborts. */
@@ -201,7 +216,7 @@ async function run(i: In, ctx: GalaxyContext): Promise<WaitSummary> {
   for (;;) {
     const datasets = await readDatasets(ctx, i.historyId, wanted);
     const now = Date.now();
-    wanted ??= datasets.filter((d) => PENDING.has(d.state)).map((d) => d.id);
+    wanted ??= datasets.filter((d) => pending(d.state)).map((d) => d.id);
     const summary = summarize(datasets, wanted, Math.round((now - started) / 1000));
     if (summary.done || now + WAIT_POLL_MS > deadline || ctx.signal?.aborted) {
       return summary;

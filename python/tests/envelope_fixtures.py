@@ -4784,12 +4784,25 @@ def wait_for_datasets_cases(add: AddCase) -> None:
     add(
         "wait_for_datasets",
         "named_with_failed_and_missing",
-        "named ids, read by id: one ready, one failed, and one not in the history",
-        {"history_id": WAIT_HISTORY, "dataset_ids": ["d0000001", "d0000002", "d0000009"]},
+        "named ids, read by id: one ready, one failed, one deferred (not ready), and one not "
+        "in the history",
+        {
+            "history_id": WAIT_HISTORY,
+            "dataset_ids": ["d0000001", "d0000002", "d0000003", "d0000009"],
+        },
         lambda: wait_for_datasets_fn(
-            WAIT_HISTORY, dataset_ids=["d0000001", "d0000002", "d0000009"]
+            WAIT_HISTORY, dataset_ids=["d0000001", "d0000002", "d0000003", "d0000009"]
         ),
-        [route(contents, [wait_row("d0000002", 2, "error"), wait_row("d0000001", 1, "ok")])],
+        [
+            route(
+                contents,
+                [
+                    wait_row("d0000003", 3, "deferred"),
+                    wait_row("d0000002", 2, "error"),
+                    wait_row("d0000001", 1, "ok"),
+                ],
+            )
+        ],
     )
     add(
         "wait_for_datasets",

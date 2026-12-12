@@ -79,7 +79,7 @@ describe("wait_for_datasets", () => {
       [dataset("d1", 1, "ok"), dataset("d2", 2, "ok"), dataset("d3", 3, "queued")],
     );
     const out = await settle(waitForDatasets({ historyId: HISTORY }, ctx));
-    expect(out).toEqual({ done: true, ready: 1, processing: 0, failed: 0, missing: [], waited_seconds: 6, items: [] });
+    expect(out).toEqual({ done: true, ready: 1, processing: 0, failed: 0, other: 0, missing: [], waited_seconds: 6, items: [] });
     expect(asked).toHaveLength(3);
     expect(asked[0]).toEqual({
       path: `/api/histories/${HISTORY}/contents`,
@@ -108,7 +108,7 @@ describe("wait_for_datasets", () => {
   it("reports named ids that failed or are missing, failed ones first", async () => {
     const { ctx } = history([dataset("d1", 1, "ok"), dataset("d2", 2, "error"), dataset("d3", 3, "deferred")]);
     const out = await settle(waitForDatasets({ historyId: HISTORY, datasetIds: ["d1", "d2", "d3", "d9"] }, ctx));
-    expect(out).toMatchObject({ ready: 1, failed: 1, missing: ["d9"] });
+    expect(out).toMatchObject({ ready: 1, failed: 1, other: 1, missing: ["d9"] });
     expect(out.items.map((item) => item.id)).toEqual(["d2", "d3"]);
   });
 

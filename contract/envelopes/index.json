@@ -1745,13 +1745,14 @@
     {
       "tool": "wait_for_datasets",
       "case": "named_with_failed_and_missing",
-      "note": "named ids, read by id: one ready, one failed, and one not in the history",
+      "note": "named ids, read by id: one ready, one failed, one deferred (not ready), and one not in the history",
       "outcome": "success",
       "input": {
         "history_id": "2d2d2d2d2d2d2d2d",
         "dataset_ids": [
           "d0000001",
           "d0000002",
+          "d0000003",
           "d0000009"
         ]
       },

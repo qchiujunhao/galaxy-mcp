@@ -61,6 +61,7 @@ def test_waits_until_what_was_processing_is_done(clock):
         "ready": 1,
         "processing": 0,
         "failed": 0,
+        "other": 0,
         "missing": [],
         "waited_seconds": 6,
         "items": [],
@@ -99,8 +100,9 @@ def test_named_ids_report_failed_and_missing_ones(clock):
     assert [item["id"] for item in result.data["items"]] == ["d2", "d3"]
     assert result.message == (
         "Nothing is still processing, but 1 dataset(s) failed, are paused or were discarded. "
-        "1 requested id(s) were not found in this history. Inspect them with get_job_details "
-        "before continuing."
+        "1 more are not ready (empty or deferred); their states are in items. 1 requested "
+        "id(s) were not found in this history. Inspect them with get_job_details before "
+        "continuing."
     )
     assert clock == []
 
@@ -152,6 +154,27 @@ def test_a_discarded_dataset_is_not_ready(clock):
     assert result.data["done"] is True
     assert result.data["failed"] == 1
     assert result.data["ready"] == 0
+
+
+@pytest.mark.parametrize("state", ["deferred", "empty"])
+@responses.activate
+def test_a_dataset_with_no_data_is_not_called_ready(state, clock):
+    contents(dataset("d1", 1, state))
+
+    result = wait_for_datasets_fn(HISTORY, dataset_ids=["d1"])
+
+    assert result.data["done"] is True
+    assert result.data["other"] == 1
+    assert result.message.startswith("Nothing is still processing, but 1 dataset(s) are not ready")
+
+
+@responses.activate
+def test_a_state_galaxy_adds_later_is_still_processing(clock):
+    contents(dataset("d1", 1, "some_new_state"))
+
+    result = wait_for_datasets_fn(HISTORY, dataset_ids=["d1"], timeout_seconds=1)
+
+    assert result.data["processing"] == 1
 
 
 @responses.activate

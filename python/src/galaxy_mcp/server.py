@@ -4761,8 +4761,19 @@ def get_run_status(
 
 # Dataset states that are still on their way to an answer, and those that will not get there
 # without somebody acting. Shared word for word with wait-for-datasets.ts.
-_WAIT_PENDING = frozenset({"new", "upload", "queued", "running", "setting_metadata"})
+# Dataset.terminal_states in Galaxy's model, as terminal-states.ts has them.
+_DATASET_TERMINAL_STATES = frozenset(
+    {"ok", "empty", "error", "deferred", "discarded", "failed_metadata"}
+)
 _WAIT_FAILED = frozenset({"error", "failed_metadata", "paused", "discarded"})
+
+
+def _wait_pending(state: str) -> bool:
+    """A dataset is still on its way to an answer until it reaches a terminal state, or is
+    paused -- which it stays until somebody acts, as do the failed ones."""
+    return state != "paused" and state not in _DATASET_TERMINAL_STATES
+
+
 _WAIT_POLL_SECONDS = 3
 _WAIT_PAGE = 1000
 _WAIT_LISTED = 50
@@ -4884,18 +4895,19 @@ def _wait_read(history_id: str, ids: list[str] | None) -> list[dict[str, Any]]:
 def _wait_summary(datasets: list[dict[str, Any]], wanted: list[str], waited: int) -> dict[str, Any]:
     by_id = {dataset["id"]: dataset for dataset in datasets}
     chosen = [by_id[dataset_id] for dataset_id in wanted if dataset_id in by_id]
-    processing = [d for d in chosen if d["state"] in _WAIT_PENDING]
+    processing = [d for d in chosen if _wait_pending(d["state"])]
     failed = [d for d in chosen if d["state"] in _WAIT_FAILED]
     others = [
         d
         for d in chosen
-        if d["state"] != "ok" and d["state"] not in _WAIT_PENDING and d["state"] not in _WAIT_FAILED
+        if d["state"] != "ok" and not _wait_pending(d["state"]) and d["state"] not in _WAIT_FAILED
     ]
     return {
         "done": not processing,
         "ready": sum(1 for d in chosen if d["state"] == "ok"),
         "processing": len(processing),
         "failed": len(failed),
+        "other": len(others),
         "missing": [dataset_id for dataset_id in wanted if dataset_id not in by_id],
         "waited_seconds": waited,
         "items": (failed + processing + others)[:_WAIT_LISTED],
@@ -4913,14 +4925,28 @@ def _wait_message(summary: dict[str, Any], everything: bool) -> str:
             "waiting, and continue the user's request when they are ready; do not ask the user "
             "to watch them."
         )
+    others = ""
+    if summary["other"]:
+        others = (
+            f" {summary['other']} more are not ready (empty or deferred); their states are in "
+            "items."
+        )
     if summary["failed"]:
         return (
             f"Nothing is still processing, but {summary['failed']} dataset(s) failed, are paused "
-            f"or were discarded.{missing} Inspect them with get_job_details before continuing."
+            f"or were discarded.{others}{missing} Inspect them with get_job_details before "
+            "continuing."
+        )
+    if summary["other"]:
+        return (
+            f"Nothing is still processing, but {summary['other']} dataset(s) are not ready "
+            f"(empty or deferred); their states are in items.{missing}"
         )
     if everything:
         return f"Nothing that was processing when this call began is still processing.{missing}"
-    return f"All {summary['ready']} dataset(s) are ready.{missing}"
+    if missing:
+        return f"{summary['ready']} dataset(s) are ready.{missing}"
+    return f"All {summary['ready']} dataset(s) are ready."
 
 
 @mcp.tool(tags={"datasets", "read", "core"})
@@ -4978,7 +5004,7 @@ def wait_for_datasets(
         now = time.monotonic()
         waited = math.floor(now - started + 0.5)
         if wanted is None:
-            wanted = [d["id"] for d in datasets if d["state"] in _WAIT_PENDING]
+            wanted = [d["id"] for d in datasets if _wait_pending(d["state"])]
         summary = _wait_summary(datasets, wanted, waited)
         if summary["done"] or now + _WAIT_POLL_SECONDS > deadline:
             return GalaxyResult(

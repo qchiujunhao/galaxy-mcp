@@ -23,7 +23,7 @@ Python server.
 A new read operation on both servers. It waits up to 45 seconds (`timeoutSeconds`, default 30) for
 a history's datasets to finish -- those named in `datasetIds`, or those still processing when the
 call began -- reading them every 3 seconds, by id once they are known, and reports which are ready, still processing,
-failed (`error`, `failed_metadata`, `paused` or `discarded`) or missing. While anything is still processing it
+failed (`error`, `failed_metadata`, `paused` or `discarded`), not ready (`empty` or `deferred`) or missing. While anything is still processing it
 says to call again. Held to the same golden envelopes as the Python server.
 
 ### galaxy-mcp: `show_run_status`, a card that follows a run
