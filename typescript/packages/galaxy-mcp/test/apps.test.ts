@@ -430,3 +430,59 @@ describe("the history card's Upload file", () => {
     expect(card.root.text).not.toContain("Error calling tool");
   });
 });
+
+describe("the history card's upload, when Galaxy's offsets do not add up", () => {
+  const SESSION = "0f9e8d7c6b5a4321";
+  const UPLOAD_URL = `http://galaxy.invalid/api/upload/resumable_upload/${SESSION}`;
+  const file = (text: string) => ({ name: "counts.tsv", size: text.length, slice: (from: number, to: number) => text.slice(from, to) });
+
+  async function upload(fetch: Parameters<typeof runCard>[1]) {
+    const card = runCard(cardPage(historyCard, "galaxy.invalid", true), fetch);
+    await card.initialize();
+    await card.open({ history_id: "h1" }, { history_id: "h1", contents }, null);
+    await card.click("Upload file");
+    const picker = card.root.all((n) => n.tag === "input")[0]!;
+    picker.files = [file("a\tb\n1\t2\n")];
+    const done = picker.listeners.change!();
+    const answered = new Set<unknown>();
+    for (let i = 0; i < 20; i++) {
+      for (const message of card.sent.filter((m) => m.method === "tools/call" && !answered.has(m))) {
+        answered.add(message);
+        const result = message.params.name === "start_file_upload" ? toolResult({ upload_url: UPLOAD_URL, session_id: SESSION, chunk_bytes: 4 }) : toolResult({ outputs: [], jobs: [] });
+        await card.deliver({ id: message.id, result });
+      }
+    }
+    await done;
+    return { card, finished: card.sent.some((m) => m.params?.name === "finish_file_upload") };
+  }
+
+  it("stops when Galaxy says it holds more than was sent, rather than skip a chunk", async () => {
+    const { card, finished } = await upload(async () => new Response(null, { status: 204, headers: { "Upload-Offset": "16" } }));
+    expect(card.root.text).toContain("Galaxy did not take the file.");
+    expect(finished).toBe(false);
+  });
+
+  it("stops when Galaxy takes nothing, rather than try the same chunk forever", async () => {
+    let patches = 0;
+    const { card, finished } = await upload(async (_url, init) => {
+      if (init.method === "HEAD") return new Response(null, { status: 200, headers: { "Upload-Offset": "0" } });
+      patches++;
+      return patches === 1 ? new Response(null, { status: 204, headers: { "Upload-Offset": "0" } }) : new Response(null, { status: 409 });
+    });
+    expect(card.root.text).toContain("Galaxy did not take the file.");
+    expect(patches).toBe(1);
+    expect(finished).toBe(false);
+  });
+
+  it("does not resume from what a failed HEAD says", async () => {
+    const offsets: string[] = [];
+    const { card, finished } = await upload(async (_url, init) => {
+      if (init.method === "HEAD") return new Response(null, { status: 404, headers: { "Upload-Offset": "4" } });
+      offsets.push(init.headers["Upload-Offset"]!);
+      return new Response(null, { status: 409 });
+    });
+    expect(offsets).toEqual(["0"]);
+    expect(card.root.text).toContain("Galaxy refused the file (HTTP 409).");
+    expect(finished).toBe(false);
+  });
+});

@@ -397,18 +397,20 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   /** tus PATCH requests of at most \`chunk\` bytes, picking up from what Galaxy holds after a dropped connection. */
   async function sendFile(file, url, chunk) {
     const send = (method, headers = {}, body) => fetch(url, { method, headers: { "Tus-Resumable": "1.0.0", ...headers }, body, credentials: "omit" });
-    const offsetOf = (response) => response.headers.get("Upload-Offset") === null ? NaN : Number(response.headers.get("Upload-Offset"));
     let offset = 0;
     let retries = 0;
     while (offset < file.size) {
+      const end = Math.min(file.size, offset + chunk);
       try {
-        const response = await send("PATCH", { "Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream" }, file.slice(offset, offset + chunk));
+        const response = await send("PATCH", { "Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream" }, file.slice(offset, end));
         if (response.status !== 204) {
           throw Object.assign(new Error("Galaxy refused the file (HTTP " + response.status + ")."), { final: response.status !== 409 && response.status < 500 });
         }
-        // A host may hide the header from the frame; Galaxy then holds what was sent.
-        const next = offsetOf(response);
-        offset = next > offset ? next : Math.min(file.size, offset + chunk);
+        // A host may hide the header from the frame; Galaxy then holds the whole chunk.
+        const reported = response.headers.get("Upload-Offset");
+        const next = reported === null ? end : Number(reported);
+        if (!(next > offset && next <= end)) throw Object.assign(new Error("Galaxy did not take the file."), { final: true });
+        offset = next;
         retries = 0;
       } catch (error) {
         // No answer before a single byte arrived: this host does not let the card reach Galaxy.
@@ -416,8 +418,9 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
           throw new Error("This app does not let the card reach Galaxy. Upload the file in Galaxy's web page instead.");
         }
         if (error.final || ++retries > 3) throw error;
-        const held = offsetOf(await send("HEAD"));
-        if (!Number.isSafeInteger(held)) throw error;
+        const head = await send("HEAD");
+        const held = Number(head.headers.get("Upload-Offset") ?? NaN);
+        if (!head.ok || !Number.isSafeInteger(held) || held < 0 || held > file.size) throw error;
         offset = held;
       }
       sending.sent = offset;
