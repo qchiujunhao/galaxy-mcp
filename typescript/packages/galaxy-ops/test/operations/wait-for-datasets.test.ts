@@ -65,6 +65,13 @@ describe("wait_for_datasets", () => {
     ]);
   });
 
+  it("reads many named datasets fifty ids at a time", async () => {
+    const ids = Array.from({ length: 120 }, (_, k) => k.toString(16).padStart(32, "0"));
+    const { ctx, asked } = history([]);
+    await waitForDatasets({ historyId: HISTORY, datasetIds: ids }, ctx);
+    expect(asked.map((a) => (a.query as { qv: string[] }).qv[0]!.split(",").length)).toEqual([50, 50, 20]);
+  });
+
   it("waits for what was processing when it began, not what arrived since", async () => {
     const { ctx, asked } = history(
       [dataset("d1", 1, "ok"), dataset("d2", 2, "running")],

@@ -4772,23 +4772,34 @@ _WAIT_MAX_IDS = 200
 _WAIT_KEYS = ("id", "hid", "name", "state", "deleted")
 
 
+# Ids per contents request: 50 ids of 32 hex digits keep the request line well under the
+# 8 kB a proxy commonly allows (usegalaxy.eu answers 414 beyond it).
+_IDS_PER_READ = 50
+
+
 def _read_history_datasets(
     gi: GalaxyInstance, history_id: str, ids: list[str], keys: Sequence[str]
-) -> Any:
-    """A history's datasets with these ids, with these keys, in one request whatever the
-    history's size. An id that is not in the history does not come back; one Galaxy cannot
-    decode fails the read with a 400. selected-datasets.ts's readHistoryDatasets is the same
-    read."""
-    return gi.histories._get(
-        id=history_id,
-        contents=True,
-        params={
-            "v": "dev",
-            "q": ["type_id-in"],
-            "qv": [",".join(f"dataset-{dataset_id}" for dataset_id in ids)],
-            "keys": ",".join(keys),
-        },
-    )
+) -> list[Any]:
+    """A history's datasets with these ids, with these keys, whatever the history's size, in
+    one request per _IDS_PER_READ ids. An id that is not in the history does not come back;
+    one Galaxy cannot decode fails the read with a 400. selected-datasets.ts's
+    readHistoryDatasets is the same read."""
+    rows: list[Any] = []
+    for start in range(0, len(ids), _IDS_PER_READ):
+        batch = ids[start : start + _IDS_PER_READ]
+        rows += _list(
+            gi.histories._get(
+                id=history_id,
+                contents=True,
+                params={
+                    "v": "dev",
+                    "q": ["type_id-in"],
+                    "qv": [",".join(f"dataset-{dataset_id}" for dataset_id in batch)],
+                    "keys": ",".join(keys),
+                },
+            )
+        )
+    return rows
 
 
 def _check_dataset_id(value: str) -> None:

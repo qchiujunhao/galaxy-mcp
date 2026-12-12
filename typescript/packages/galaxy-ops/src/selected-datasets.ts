@@ -72,9 +72,15 @@ function project(item: Record<string, unknown>, id: string): SelectedDatasetFiel
 }
 
 /**
- * A history's datasets with these ids, with these keys, in one request whatever the history's
- * size. An id that is not in the history does not come back; one Galaxy cannot decode fails the
- * read with a 400. server.py's _read_history_datasets is the same read.
+ * Ids per contents request: 50 ids of 32 hex digits keep the request line well under the 8 kB a
+ * proxy commonly allows (usegalaxy.eu answers 414 beyond it).
+ */
+export const IDS_PER_READ = 50;
+
+/**
+ * A history's datasets with these ids, with these keys, whatever the history's size, in one
+ * request per IDS_PER_READ ids. An id that is not in the history does not come back; one Galaxy
+ * cannot decode fails the read with a 400. server.py's _read_history_datasets is the same read.
  */
 export async function readHistoryDatasets(
   ctx: GalaxyContext,
@@ -82,19 +88,24 @@ export async function readHistoryDatasets(
   ids: string[],
   keys: readonly string[],
 ): Promise<Record<string, unknown>[]> {
-  const { data, error, response } = await ctx.client.GET("/api/histories/{history_id}/contents", {
-    params: {
-      path: { history_id: historyId },
-      query: {
-        v: "dev",
-        q: ["type_id-in"],
-        qv: [ids.map((id) => `dataset-${id}`).join(",")],
-        keys: keys.join(","),
+  const rows: Record<string, unknown>[] = [];
+  for (let start = 0; start < ids.length; start += IDS_PER_READ) {
+    const batch = ids.slice(start, start + IDS_PER_READ);
+    const { data, error, response } = await ctx.client.GET("/api/histories/{history_id}/contents", {
+      params: {
+        path: { history_id: historyId },
+        query: {
+          v: "dev",
+          q: ["type_id-in"],
+          qv: [batch.map((id) => `dataset-${id}`).join(",")],
+          keys: keys.join(","),
+        },
       },
-    },
-  });
-  if (error || !Array.isArray(data)) throw httpError(response, error);
-  return data as Record<string, unknown>[];
+    });
+    if (error || !Array.isArray(data)) throw httpError(response, error);
+    rows.push(...(data as Record<string, unknown>[]));
+  }
+  return rows;
 }
 
 export async function getSelectedDatasets(args: SelectedDatasetsArgs, ctx: GalaxyContext): Promise<SelectedDatasets> {

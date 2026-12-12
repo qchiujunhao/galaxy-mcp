@@ -134,6 +134,16 @@ def test_reads_named_datasets_alone_by_id(clock):
 
 
 @responses.activate
+def test_reads_many_named_datasets_fifty_ids_at_a_time(clock):
+    ids = [f"{k:032x}" for k in range(120)]
+    contents()
+
+    wait_for_datasets_fn(HISTORY, dataset_ids=ids)
+
+    assert [len(call.request.params["qv"].split(",")) for call in responses.calls] == [50, 50, 20]
+
+
+@responses.activate
 def test_a_discarded_dataset_is_not_ready(clock):
     contents(dataset("d1", 1, "discarded"))
 
