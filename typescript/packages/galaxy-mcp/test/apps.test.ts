@@ -33,7 +33,8 @@ const ctx = createGalaxyContext({
     }
     // h9 lists its contents like h1 but will not give its own record, and so not its name.
     if (/^\/api\/histories\/h[19]\/contents$/.test(url.pathname)) return Response.json({ contents, stats: { total_matches: contents.length } });
-    if (url.pathname === "/api/histories/h1") return Response.json({ id: "h1", name: "RNA-seq run" });
+    if (url.pathname === "/api/histories/h1") return Response.json({ id: "h1", name: "RNA-seq run", user_id: "u1", deleted: false, archived: false });
+    if (url.pathname === "/api/users/current") return Response.json({ id: "u1" });
     return new Response("not found", { status: 404 });
   },
 });
@@ -340,7 +341,7 @@ describe("the history card's Upload file", () => {
     expect(page.text).toBe(cardPage(historyCard, "galaxy.invalid"));
     const card = runCard(page.text);
     await card.initialize();
-    await card.open({ history_id: "h1" }, { history_id: "h1", upload_endpoint: TUS_ENDPOINT, contents }, null);
+    await card.open({ history_id: "h1" }, { history_id: "h1", upload_endpoint: TUS_ENDPOINT, history_uploadable: true, contents }, null);
     expect(card.button("Upload file")).toBeUndefined();
     // Without the cards the description says nothing of a button.
     const plain = (await (await connectRemote(false)).listTools()).tools.find((t) => t.name === "start_file_upload")!;
@@ -365,7 +366,7 @@ describe("the history card's Upload file", () => {
     const card = uploadCard(fetch);
     await card.initialize();
     const before = ordered(existing, opening.order);
-    await card.open(opening, { history_id: "h1", upload_endpoint: TUS_ENDPOINT, contents: before, history_name: "RNA-seq run" }, page(before));
+    await card.open(opening, { history_id: "h1", upload_endpoint: TUS_ENDPOINT, history_uploadable: true, contents: before, history_name: "RNA-seq run" }, page(before));
     const after = ordered([...existing, uploadedItem], opening.order);
     const calls: Record<string, any>[] = [];
     // The host's side: answer each tools/call the frame makes.
@@ -495,7 +496,7 @@ describe("the history card's upload, when Galaxy's offsets do not add up", () =>
   async function upload(fetch: FrameFetch) {
     const card = uploadCard(fetch);
     await card.initialize();
-    await card.open({ history_id: "h1" }, { history_id: "h1", upload_endpoint: TUS_ENDPOINT, contents }, null);
+    await card.open({ history_id: "h1" }, { history_id: "h1", upload_endpoint: TUS_ENDPOINT, history_uploadable: true, contents }, null);
     await card.click("Upload file");
     const picker = card.root.all((n) => n.tag === "input")[0]!;
     picker.files = [file("a\tb\n1\t2\n")];
@@ -551,7 +552,7 @@ describe("the history card while it uploads", () => {
     const card = uploadCard(fetch);
     await card.initialize();
     const many = Array.from({ length: 8 }, (_, i) => ({ ...contents[0]!, id: `d${i}`, hid: i + 1, name: `item ${i + 1}` }));
-    await card.open({ history_id: "h1" }, { history_id: "h1", upload_endpoint: TUS_ENDPOINT, contents: many }, { total_items: 30, has_next: true, next_offset: 8 });
+    await card.open({ history_id: "h1" }, { history_id: "h1", upload_endpoint: TUS_ENDPOINT, history_uploadable: true, contents: many }, { total_items: 30, has_next: true, next_offset: 8 });
     await card.click("Upload file");
     const picker = card.root.all((n) => n.tag === "input")[0]!;
     picker.files = [{ name: "counts.tsv", size: 4, slice: () => "a\tb\n" }];
@@ -579,7 +580,7 @@ describe("the history card while it uploads", () => {
 
 describe("the history card's probe of Galaxy's upload route", () => {
   /** The card opened on h1, its frame's every request answered by `fetch`. */
-  async function probed(fetch: FrameFetch, data: Record<string, unknown> = { upload_endpoint: TUS_ENDPOINT }) {
+  async function probed(fetch: FrameFetch, data: Record<string, unknown> = { upload_endpoint: TUS_ENDPOINT, history_uploadable: true }) {
     const card = runCard(cardPage(historyCard, "galaxy.invalid", true), fetch);
     await card.initialize();
     await card.open({ history_id: "h1" }, { history_id: "h1", contents, ...data }, null);
@@ -649,7 +650,7 @@ describe("the history card's probe of Galaxy's upload route", () => {
     expect(call.params).toEqual({ name: "show_history", arguments: { history_id: "h1" } });
     await card.deliver({
       id: call.id,
-      result: toolResult({ history_id: "h1", contents, upload_endpoint: TUS_ENDPOINT, history_name: "RNA-seq run" }),
+      result: toolResult({ history_id: "h1", contents, upload_endpoint: TUS_ENDPOINT, history_uploadable: true, history_name: "RNA-seq run" }),
     });
     await retrying;
     expect(asked).toBe(1);
@@ -677,6 +678,37 @@ describe("the history card's probe of Galaxy's upload route", () => {
     };
     expect((await shown(false)).upload_endpoint).toBe(TUS_ENDPOINT);
     expect((await shown(true)).upload_endpoint).toBeUndefined();
+  });
+
+  it("is told by show_history whether the history takes uploads: the user's own, and live", async () => {
+    const shown = async (user: string, history: Record<string, unknown> = {}) => {
+      const galaxy = createGalaxyContext({
+        baseUrl: "http://galaxy.invalid",
+        apiKey: "k",
+        fetchImpl: async (request) => {
+          const url = new URL(request instanceof Request ? request.url : String(request));
+          if (url.pathname === "/api/histories/h1/contents") return Response.json({ contents, stats: { total_matches: contents.length } });
+          if (url.pathname === "/api/histories/h1") return Response.json({ id: "h1", name: "RNA-seq run", user_id: "u1", ...history });
+          if (url.pathname === "/api/users/current") return Response.json({ id: user });
+          return new Response("not found", { status: 404 });
+        },
+      });
+      const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+      await buildServer(galaxy, { apps: true, allowLocalFiles: false }).connect(serverSide);
+      const client = new Client({ name: "apps-test", version: "0" });
+      await client.connect(clientSide);
+      const result = await client.callTool({ name: "show_history", arguments: { history_id: "h1", limit: 5 } });
+      return JSON.parse((result.content as { text: string }[])[0]!.text).data.history_uploadable;
+    };
+    expect(await shown("u1")).toBe(true);
+    expect(await shown("u2")).toBe(false);
+    expect(await shown("u1", { archived: true })).toBe(false);
+    expect(await shown("u1", { deleted: true })).toBe(false);
+  });
+
+  it("leaves the button out of a history that takes no uploads, though Galaxy is reachable", async () => {
+    const card = await probed(async () => notThere(), { upload_endpoint: TUS_ENDPOINT, history_uploadable: false });
+    expect(card.button("Upload file")).toBeUndefined();
   });
 
   it("names the route without anything in the configured URL that could carry a secret", async () => {

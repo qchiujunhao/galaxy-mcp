@@ -4,7 +4,7 @@ import { z, type ZodRawShape } from "zod";
 import {
   allOperations,
   describeOperation,
-  getHistoryName,
+  getHistoryHeading,
   getSelectedDatasets,
   MAX_SELECTED_DATASETS,
   runWithEnvelope,
@@ -160,8 +160,11 @@ export interface ServerOptions {
   serverParameter?: "auto" | "always";
 }
 
-/** What a show_* tool adds to its read's `data` for the card, from the operation's own input. */
-type Also = (input: Record<string, unknown>, ctx: GalaxyContext) => Promise<Record<string, unknown>>;
+/**
+ * What a show_* tool adds to its read's `data` for the card, from the operation's own input.
+ * `uploads` says whether this server's card offers Upload file.
+ */
+type Also = (input: Record<string, unknown>, ctx: GalaxyContext, uploads: boolean) => Promise<Record<string, unknown>>;
 
 /**
  * Cards over a read. Each show_* tool runs an existing read and returns what it returns, with at
@@ -190,10 +193,14 @@ const readCards: { name: string; operation: string; card: CardSpec; guidance: st
       "to see something, and show at most one card per reply across all of them. For your own lookups and " +
       "polling use get_history_contents, which shows nothing. To show only some datasets, use show_datasets.",
     // The card is titled with the history's name, which its contents do not carry. A history
-    // that will not give its name is still shown, under the card's own title.
-    also: async (input, ctx) => {
-      const name = await getHistoryName(String(input.historyId), ctx).catch(() => undefined);
-      return name === undefined ? {} : { history_name: name };
+    // that will not give its name is still shown, under the card's own title. Where the card
+    // can upload, the same read says whether this history takes uploads; unknown means no.
+    also: async (input, ctx, uploads) => {
+      const heading = await getHistoryHeading(String(input.historyId), ctx, { uploads }).catch(() => undefined);
+      return {
+        ...(heading?.name !== undefined && { history_name: heading.name }),
+        ...(uploads && { history_uploadable: heading?.uploadable === true }),
+      };
     },
   },
 ];
@@ -222,6 +229,13 @@ const uploadEndpoint = (ctx: GalaxyContext) => {
   const shown = shownUrl(URL.canParse(ctx.baseUrl ?? "") ? new URL(ctx.baseUrl!).href : ctx.baseUrl);
   return shown === null ? {} : { upload_endpoint: `${shown.replace(/\/+$/, "")}${UPLOAD_ROUTE}/` };
 };
+
+/**
+ * What a card that can upload is sent besides the read: the route, and whether the history takes
+ * uploads. That is false until show_history's history read says otherwise, and is reserved here
+ * so the budget counts it.
+ */
+const uploadFields = (ctx: GalaxyContext) => ({ ...uploadEndpoint(ctx), history_uploadable: false });
 
 /**
  * One MCP server over one Galaxy context, or over several by name (see servers.ts). Contexts
@@ -257,8 +271,13 @@ export function buildServer(
       note?: string;
       _meta?: Record<string, unknown>;
       also?: Also;
-      /** Added to `data` like `also`, but known before the read, so counted in its budget. */
+      /**
+       * Added to `data` like `also`, but known before the read, so counted in its budget. What
+       * `also` returns under the same key replaces it.
+       */
       fixed?: (ctx: GalaxyContext) => Record<string, unknown>;
+      /** Whether the tool's card offers Upload file. */
+      uploads?: boolean;
     } = {},
   ) => {
     // Advertised, validated and decoded under the Python parameter names; the op is handed
@@ -291,12 +310,12 @@ export function buildServer(
         const galaxy = galaxyFor(name, use === "read", args as Record<string, unknown>);
         if ("error" in galaxy) return toolResult(name, { success: false, message: galaxy.error });
         // Started beside the read rather than after it; `also` settles its own failures.
-        const added = extra.also?.(input as Record<string, unknown>, galaxy.ctx);
+        const added = extra.also?.(input as Record<string, unknown>, galaxy.ctx, extra.uploads === true);
         // The budget is measured on what is sent, so on the result with its server named and
         // what is fixed added.
         const fixed = extra.fixed?.(galaxy.ctx);
         const tagged = <T extends { success: boolean; data?: unknown }>(result: T) =>
-          from(fixed && result.success ? { ...result, data: { ...(result.data as object), ...fixed } } : result, galaxy.server);
+          from(fixed && result.success ? { ...result, data: { ...fixed, ...(result.data as object) } } : result, galaxy.server);
         const result = await runWithEnvelope(op as never, input as never, galaxy.ctx, (r) => JSON.stringify(tagged(r)));
         if (result.success && added) Object.assign(result.data as object, await added);
         return toolResult(name, tagged(result));
@@ -360,7 +379,7 @@ export function buildServer(
         guidance,
         _meta: { ui: { resourceUri: card.uri } },
         ...(also && { also }),
-        ...(cardUploads && card.upload && { fixed: uploadEndpoint }),
+        ...(cardUploads && card.upload && { fixed: uploadFields, uploads: true }),
       });
     }
     registerCard(server, "show_datasets", datasetsCard, origin);

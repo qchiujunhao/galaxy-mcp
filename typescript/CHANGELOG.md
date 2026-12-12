@@ -28,7 +28,9 @@ file and the frame sends it straight to Galaxy with tus between `start_file_uplo
 `finish_file_upload`, showing progress, then refreshes the list. The card may call those two tools,
 and its resource lists the Galaxy origins in `_meta.ui.csp.connectDomains`. `show_history` names
 Galaxy's tus endpoint as `upload_endpoint`, and the button shows only once the frame has reached it:
-the route must answer cross-origin requests and expose the tus headers.
+the route must answer cross-origin requests and expose the tus headers. It also says, as
+`history_uploadable`, whether the history takes uploads (the user's own, not deleted, purged or
+archived); the button shows only for one that does.
 
 ### galaxy-mcp can serve several Galaxies
 

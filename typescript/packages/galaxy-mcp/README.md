@@ -142,7 +142,8 @@ tools as well, and its resource declares the Galaxy origins in `_meta.ui.csp.con
 host lets the frame reach them. The card first probes Galaxy's upload route from the frame and shows
 the button only if that works: the route must answer cross-origin requests from the frame's opaque
 (`null`) origin and expose the tus headers. tusd in front of Galaxy does; Galaxy's own handling does
-not expose them, so without tusd the proxy in front of Galaxy has to add them.
+not expose them, so without tusd the proxy in front of Galaxy has to add them. The button also shows
+only on a history the user owns that is not deleted, purged or archived.
 
 ## Tool arguments
 

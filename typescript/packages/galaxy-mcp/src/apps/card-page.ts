@@ -178,6 +178,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   let uploadEndpoint = null; // Galaxy's tus endpoint, from the opening result
   let probed = false;
   let reachable = false; // whether this frame can reach that endpoint and read its answers
+  let uploadable = false; // whether the history takes uploads: the user's own, and live
   let sending = null; // { name, sent, size } while a file goes to Galaxy
   let uploaded = null; // what the last upload came to: { text, failed }
   const picker = el("input", { type: "file", hidden: true, onchange: () => {
@@ -324,6 +325,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     try {
       const answer = follow(envelope(result));
       if (typeof answer?.data?.upload_endpoint === "string") uploadEndpoint = answer.data.upload_endpoint;
+      if (typeof answer?.data?.history_uploadable === "boolean") uploadable = answer.data.history_uploadable;
       view = read(answer, kept);
       failure = null;
       shown = Math.min(STEP, view.items.length);
@@ -510,7 +512,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
         ),
       ),
       el("div", { className: "header-actions" },
-        UPLOADS && reachable && canCallTools && view && kept.history_id
+        UPLOADS && reachable && uploadable && canCallTools && view && kept.history_id
           ? el("button", { type: "button", className: "link", disabled: Boolean(sending) || loading, onclick: () => picker.click() }, "Upload file")
           : null,
         UPLOADS ? picker : null,
