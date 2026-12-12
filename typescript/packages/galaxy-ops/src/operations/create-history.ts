@@ -16,10 +16,10 @@ const input = {
     .string()
     .nullish()
     .describe(
-      "What the history is for, as briefly as makes it clear when it is opened in Galaxy later: " +
-        "usually the question, the input data and the planned steps; one paragraph, at most 1000 " +
-        "characters. Saved as the history's annotation, which is kept in Galaxy: the analysis purpose " +
-        "only, no personal details. Optional; update_purpose rewrites it as the analysis moves on.",
+      "What the history is for, as briefly as makes it clear when it is opened in Galaxy later: usually the " +
+        "question, the input data and the planned steps; one paragraph, at most 1000 characters. Saved as the " +
+        "history's annotation, which is kept in Galaxy: the analysis purpose only, no personal details. " +
+        "Optional; update_purpose rewrites it as the analysis moves on.",
     ),
 };
 type In = { historyName: string; purpose?: string | null };
@@ -34,8 +34,7 @@ async function run(i: In, ctx: GalaxyContext): Promise<CreatedHistory> {
   // so the `as never` cast is intentional (keep it; do not "fix" the required fields).
   const { data, error, response } = await ctx.client.POST("/api/histories", {
     body: { name: i.historyName } as never,
-    bodySerializer: (b: unknown) =>
-      new URLSearchParams(b as Record<string, string>).toString(),
+    bodySerializer: (b: unknown) => new URLSearchParams(b as Record<string, string>).toString(),
     headers: { "content-type": "application/x-www-form-urlencoded" },
   });
   if (error || !data) throw httpError(response, error);
@@ -45,10 +44,7 @@ async function run(i: In, ctx: GalaxyContext): Promise<CreatedHistory> {
     // straight after; a failure never undoes or fails the creation.
     let saved = true;
     try {
-      const updated = await updateHistory(
-        { historyId: String(data.id), annotation: note },
-        ctx,
-      );
+      const updated = await updateHistory({ historyId: String(data.id), annotation: note }, ctx);
       history = { ...history, ...updated } as CreatedHistory;
     } catch {
       saved = false;
@@ -85,5 +81,4 @@ export const createHistoryOp: Operation<typeof input, CreatedHistory> = {
 
 register(createHistoryOp as AnyOperation);
 
-export const createHistory = (i: In, ctx: GalaxyContext) =>
-  runOperation(createHistoryOp, i, ctx);
+export const createHistory = (i: In, ctx: GalaxyContext) => runOperation(createHistoryOp, i, ctx);

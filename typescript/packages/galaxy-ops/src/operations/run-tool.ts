@@ -5,12 +5,7 @@ import { legacyPost } from "../legacy";
 import { enrichedRunFailure } from "../tool-input-error";
 import { preflightToolInputs, toolCredentialsContext } from "../tool-preflight";
 import { envelopeFact, readFact, recordFact } from "./envelope-facts";
-import {
-  purposeClause,
-  purposeNote,
-  ITEM_PURPOSE_MAX_CHARS,
-  saveRunPurpose,
-} from "./purpose";
+import { ITEM_PURPOSE_MAX_CHARS, purposeClause, purposeNote, saveRunPurpose } from "./purpose";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, Operation } from "./types";
 
@@ -39,10 +34,10 @@ const input = {
   historyId: z.string().describe("Encoded history id to run in"),
   inputs: jsonObject().describe(
     "Tool input parameters in Galaxy's legacy format: dataset inputs as " +
-      '{"input_name": {"src": "hda", "id": "dataset_id"}}; to run the tool once per ' +
-      'element of a collection, map it over the collection as {"input_name": {"batch": true, ' +
-      '"values": [{"src": "hdca", "id": "collection_id"}]}}, adding "map_over_type" ' +
-      'next to "src" and "id" to map over sub-collections, e.g. "paired" for each pair of ' +
+      "{\"input_name\": {\"src\": \"hda\", \"id\": \"dataset_id\"}}; to run the tool once per " +
+      "element of a collection, map it over the collection as {\"input_name\": {\"batch\": true, " +
+      "\"values\": [{\"src\": \"hdca\", \"id\": \"collection_id\"}]}}, adding \"map_over_type\" " +
+      "next to \"src\" and \"id\" to map over sub-collections, e.g. \"paired\" for each pair of " +
       "a list:paired; a parameter inside a section, conditional or repeat as one flat key joined " +
       "with '|', e.g. \"reference_source|ref_file\" -- not nested objects.",
   ),
@@ -51,10 +46,9 @@ const input = {
     .string()
     .nullish()
     .describe(
-      'Why this run is submitted, as briefly as makes it clear, e.g. "Check read quality before ' +
-        'trimming"; one paragraph, at most 300 characters. Saved as the annotation of the outputs ' +
-        "Galaxy reports, so the reason stays next to the result. It is kept in Galaxy: the analysis " +
-        "purpose only, no personal details. Optional.",
+      'Why this run is submitted, as briefly as makes it clear, e.g. "Check read quality before trimming"; one ' +
+        "paragraph, at most 300 characters. Saved as the annotation of the outputs Galaxy reports, so the reason " +
+        "stays next to the result. It is kept in Galaxy: the analysis purpose only, no personal details. Optional.",
     ),
 };
 
@@ -85,13 +79,10 @@ type RunToolInput = {
 const uncheckedInputs = envelopeFact<string>("run_tool.unchecked_inputs");
 /** Whether stored credentials were found and sent with the run. */
 const withCredentials = envelopeFact<boolean>("run_tool.with_credentials");
-/** How many outputs took the purpose note, when a purpose was given. */
+/** How many outputs took the purpose, when a purpose was given. */
 const purposeSaved = envelopeFact<number>("run_tool.purpose_saved");
 
-async function run(
-  i: RunToolInput,
-  ctx: GalaxyContext,
-): Promise<ToolSubmission> {
+async function run(i: RunToolInput, ctx: GalaxyContext): Promise<ToolSubmission> {
   // Refused before anything else is asked, as the other server refuses it before connecting.
   const note = purposeNote(i.purpose, ITEM_PURPOSE_MAX_CHARS);
   // Before anything is sent, and in this order, because that is the order over there: the
@@ -129,12 +120,7 @@ async function run(
       toolVersion: i.toolVersion,
     });
   }
-  if (note !== null)
-    recordFact(
-      ctx,
-      purposeSaved,
-      await saveRunPurpose(ctx, i.historyId, submission, note),
-    );
+  if (note !== null) recordFact(ctx, purposeSaved, await saveRunPurpose(ctx, i.historyId, submission, note));
   return submission;
 }
 
@@ -184,20 +170,14 @@ export const runToolOp: Operation<typeof input, ToolSubmission> = {
     let version = "";
     if (i.toolVersion != null) {
       const ran = reportedToolVersion(o);
-      if (ran === null)
-        version = ` at an unreported version (${i.toolVersion} requested)`;
+      if (ran === null) version = ` at an unreported version (${i.toolVersion} requested)`;
       else if (ran === i.toolVersion) version = ` at version ${ran}`;
       else version = ` at version ${ran} (not the ${i.toolVersion} requested)`;
     }
-    const credentials = readFact(facts, withCredentials)
-      ? " (with credentials)"
-      : "";
+    const credentials = readFact(facts, withCredentials) ? " (with credentials)" : "";
     const unchecked = readFact(facts, uncheckedInputs);
-    const notChecked = unchecked
-      ? ` (inputs not pre-checked: ${unchecked})`
-      : "";
-    const saved = readFact(facts, purposeSaved);
-    const purpose = i.purpose != null ? purposeClause(saved ?? 0) : "";
+    const notChecked = unchecked ? ` (inputs not pre-checked: ${unchecked})` : "";
+    const purpose = i.purpose != null ? purposeClause(readFact(facts, purposeSaved) ?? 0) : "";
     return {
       message:
         `Started tool '${i.toolId}'${version} in history ` +
@@ -210,15 +190,10 @@ export const runToolOp: Operation<typeof input, ToolSubmission> = {
   failure: {
     shape: "bioblend-write",
     action: "Run tool",
-    context: (i) => ({
-      history_id: i.historyId,
-      tool_id: i.toolId,
-      inputs: i.inputs,
-    }),
+    context: (i) => ({ history_id: i.historyId, tool_id: i.toolId, inputs: i.inputs }),
   },
 };
 
 register(runToolOp as AnyOperation);
 
-export const runTool = (i: RunToolInput, ctx: GalaxyContext) =>
-  runOperation(runToolOp, i, ctx);
+export const runTool = (i: RunToolInput, ctx: GalaxyContext) => runOperation(runToolOp, i, ctx);
