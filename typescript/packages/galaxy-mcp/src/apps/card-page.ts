@@ -441,6 +441,11 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     // No redirects, as on the servers: a 307 would carry the file to wherever it points.
     const send = (method, headers = {}, body) =>
       fetch(url, { method, headers: { "Tus-Resumable": "1.0.0", ...headers }, body, credentials: "omit", redirect: "error" });
+    // Before each resume a pause that doubles: 1, 2, then 4 seconds.
+    const pause = (retry) => new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** (retry - 1)));
+    // What a connection that keeps dropping says once the retries are spent, in the card's words.
+    const dropped = (error) =>
+      error instanceof TypeError ? new Error("The connection to Galaxy kept dropping, so the upload stopped. Try again.") : error;
     let offset = 0;
     let retries = 0;
     while (offset < file.size) {
@@ -448,7 +453,10 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       try {
         const response = await send("PATCH", { "Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream" }, file.slice(offset, end));
         if (response.status !== 204) {
-          throw Object.assign(new Error("Galaxy refused the file (HTTP " + response.status + ")."), { final: response.status !== 409 && response.status < 500 });
+          // Worth a resume: 409, an offset Galaxy disagrees with; 423, tusd still holding the upload
+          // for a request whose connection dropped; a 5xx.
+          const retriable = response.status === 409 || response.status === 423 || response.status >= 500;
+          throw Object.assign(new Error("Galaxy refused the file (HTTP " + response.status + ")."), { final: !retriable });
         }
         // A host may hide the header from the frame; Galaxy then holds the whole chunk.
         const reported = response.headers.get("Upload-Offset");
@@ -457,17 +465,21 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
         offset = next;
         retries = 0;
       } catch (error) {
-        if (error.final || ++retries > 3) throw error;
+        if (error.final) throw error;
+        if (++retries > 3) throw dropped(error);
+        await pause(retries);
         // Ask Galaxy what it holds. No answer to that either, before a byte is known to have
         // arrived, means this host does not let the card reach Galaxy.
         const head = await send("HEAD").catch((failed) => {
           if (offset === 0 && failed instanceof TypeError) {
             throw new Error("The card could not reach Galaxy from this app. Upload the file in Galaxy's web page instead.");
           }
-          throw error;
+          throw dropped(error);
         });
+        // Still locked: try again after the next pause.
+        if (head.status === 423) continue;
         const held = Number(head.headers.get("Upload-Offset") ?? NaN);
-        if (!head.ok || !Number.isSafeInteger(held) || held < 0 || held > file.size) throw error;
+        if (!head.ok || !Number.isSafeInteger(held) || held < 0 || held > file.size) throw dropped(error);
         offset = held;
       }
       sending.sent = offset;

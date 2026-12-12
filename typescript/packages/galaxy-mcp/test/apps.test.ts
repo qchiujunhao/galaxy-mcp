@@ -304,10 +304,20 @@ const TUS_PROBE = `${TUS_ENDPOINT}probe`;
 /** What tusd answers a HEAD for an upload it does not have, read from a frame it exposes its headers to. */
 const notThere = () => new Response(null, { status: 404, headers: { "Tus-Resumable": "1.0.0" } });
 
-/** The card that takes uploads, its frame's probe answered as by a Galaxy the frame may reach. */
-const uploadCard = (fetch: FrameFetch) =>
-  runCard(cardPage(historyCard, "galaxy.invalid", true), (url, init) =>
-    url === TUS_PROBE ? Promise.resolve(notThere()) : fetch(url, init),
+/**
+ * The card that takes uploads, its frame's probe answered as by a Galaxy the frame may reach. Its
+ * pauses before a resume run at once, and are noted in `pauses`; the host's 30 s wait stays.
+ */
+const uploadCard = (fetch: FrameFetch, pauses: number[] = []) =>
+  runCard(
+    cardPage(historyCard, "galaxy.invalid", true),
+    (url, init) => (url === TUS_PROBE ? Promise.resolve(notThere()) : fetch(url, init)),
+    ((run: () => void, ms: number) => {
+      if (ms >= 30000) return setTimeout(run, ms);
+      pauses.push(ms);
+      queueMicrotask(run);
+      return 0;
+    }) as unknown as typeof setTimeout,
   );
 
 describe("the history card's Upload file", () => {
@@ -362,8 +372,13 @@ describe("the history card's Upload file", () => {
   const page = (items: unknown[]) => ({ total_items: items.length, has_next: false, next_offset: null });
 
   /** The card, opened on history h1, with the upload tools answered as `answer` says. */
-  async function uploading(fetch: FrameFetch, answer: Record<string, unknown> = {}, opening: Record<string, unknown> = { history_id: "h1" }) {
-    const card = uploadCard(fetch);
+  async function uploading(
+    fetch: FrameFetch,
+    answer: Record<string, unknown> = {},
+    opening: Record<string, unknown> = { history_id: "h1" },
+    pauses: number[] = [],
+  ) {
+    const card = uploadCard(fetch, pauses);
     await card.initialize();
     const before = ordered(existing, opening.order);
     await card.open(opening, { history_id: "h1", upload_endpoint: TUS_ENDPOINT, history_uploadable: true, contents: before, history_name: "RNA-seq run" }, page(before));
@@ -477,6 +492,41 @@ describe("the history card's Upload file", () => {
     expect(card.root.text).toContain("The card could not reach Galaxy from this app. Upload the file in Galaxy's web page instead.");
     expect(calls.map((m) => m.params.name)).toEqual(["start_file_upload"]);
     expect(card.button("Upload file")!.disabled).toBe(false);
+  });
+
+  it("waits 1, 2 and 4 s before each resume, then says in its own words that the connection kept dropping", async () => {
+    const pauses: number[] = [];
+    const { card, calls, answerCalls } = await uploading(async (_url, init) => {
+      if (init.method === "HEAD") return new Response(null, { status: 200, headers: { "Upload-Offset": "4" } });
+      if (init.headers["Upload-Offset"] === "0") return new Response(null, { status: 204, headers: { "Upload-Offset": "4" } });
+      throw new TypeError("Failed to fetch");
+    }, {}, { history_id: "h1" }, pauses);
+    await pick(card, file("a\tb\n1\t2\n"), answerCalls);
+    expect(pauses).toEqual([1000, 2000, 4000]);
+    expect(card.root.text).toContain("The connection to Galaxy kept dropping, so the upload stopped. Try again.");
+    expect(card.root.text).not.toContain("Failed to fetch");
+    expect(calls.map((m) => m.params.name)).toEqual(["start_file_upload"]);
+  });
+
+  it("resumes after tusd's 423 while a dropped request still holds the upload, on a PATCH or a HEAD", async () => {
+    const pauses: number[] = [];
+    const answers = [
+      new Response(null, { status: 204, headers: { "Upload-Offset": "4" } }), // PATCH 0
+      new Response(null, { status: 423 }), // PATCH 4: locked
+      new Response(null, { status: 423 }), // HEAD: still locked
+      new Response(null, { status: 423 }), // PATCH 4 again: still locked
+      new Response(null, { status: 200, headers: { "Upload-Offset": "4" } }), // HEAD
+      new Response(null, { status: 204, headers: { "Upload-Offset": "8" } }), // PATCH 4
+    ];
+    const asked: string[] = [];
+    const { card, answerCalls } = await uploading(async (_url, init) => {
+      asked.push(init.method === "HEAD" ? "HEAD" : `PATCH ${init.headers["Upload-Offset"]}`);
+      return answers.shift()!;
+    }, {}, { history_id: "h1" }, pauses);
+    await pick(card, file("a\tb\n1\t2\n"), answerCalls);
+    expect(asked).toEqual(["PATCH 0", "PATCH 4", "HEAD", "PATCH 4", "HEAD", "PATCH 4"]);
+    expect(pauses).toEqual([1000, 2000]);
+    expect(card.root.text).toContain("Added counts.tsv as dataset 9.");
   });
 
   it("passes on Galaxy's refusal without the tool-call wrapping", async () => {

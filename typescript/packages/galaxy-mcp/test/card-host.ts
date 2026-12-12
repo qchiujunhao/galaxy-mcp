@@ -52,7 +52,12 @@ export class Node {
 /** The frame's fetch, for a card that sends a file to Galaxy itself. */
 export type FrameFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: unknown }) => Promise<Response>;
 
-export function runCard(html: string, fetch: FrameFetch = () => Promise.reject(new TypeError("no network in this test"))) {
+export function runCard(
+  html: string,
+  fetch: FrameFetch = () => Promise.reject(new TypeError("no network in this test")),
+  /** The frame's timers; a test may run the card's pauses at once and note them. */
+  timer: typeof setTimeout = setTimeout,
+) {
   const root = new Node("main");
   const sent: Record<string, any>[] = [];
   const parent = { postMessage: (message: Record<string, any>) => sent.push(message) };
@@ -72,7 +77,7 @@ export function runCard(html: string, fetch: FrameFetch = () => Promise.reject(n
         this.report();
       }
     },
-    setTimeout,
+    setTimeout: timer,
     clearTimeout,
     fetch,
     // A failed fetch's TypeError comes from this realm, as it does from the frame's own in a browser.
