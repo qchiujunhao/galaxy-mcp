@@ -363,9 +363,14 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     render();
     try {
       const next = read(follow(envelope(await request("tools/call", { name: OPEN_TOOL, arguments: opening }))), kept);
+      // The open detail follows its item by id, wherever the new answer lists it.
+      const openId = opened === null ? null : view.items[opened]?.id;
       view = next;
       shown = Math.min(Math.max(shown, STEP), view.items.length);
-      if (opened !== null && opened >= view.items.length) opened = null;
+      if (opened !== null) {
+        const at = openId == null ? -1 : view.items.findIndex((item) => item?.id === openId);
+        opened = at === -1 ? null : at;
+      }
     } catch (error) {
       failure = error.message;
       retry = check;

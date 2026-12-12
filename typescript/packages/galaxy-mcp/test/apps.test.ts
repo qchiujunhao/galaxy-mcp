@@ -361,6 +361,17 @@ describe("the run status card", () => {
     expect(card.calls()).toEqual([]);
   });
 
+  it("keeps an open output open when a check lists it elsewhere", async () => {
+    const { card, clock } = await open({ job_ids: ["0a0a0a0a0a0a0a0a", "0b0b0b0b0b0b0b0b"] }, "tool_run_by_jobs");
+    await card.root.all((n) => n.tag === "button" && n.className === "row")[0]!.listeners.click!();
+    expect(card.root.text).toContain("IDd0000001");
+    const next = JSON.parse(runAnswer("tool_run_by_jobs").content[0]!.text);
+    next.data.outputs = [{ name: "new_file", id: "d0000003", src: "hda" }, ...next.data.outputs];
+    await clock.advance(15_000);
+    await card.deliver({ id: card.sent.at(-1)!.id, result: { content: [{ type: "text", text: JSON.stringify(next) }] } });
+    expect(card.root.text).toContain("IDd0000001");
+  });
+
   it("opens an output to its id", async () => {
     const { card } = await open({ invocation_id: "1c1c1c1c1c1c1c1c" }, "workflow_completed");
     expect(card.rows()).toEqual(["Counts table", "Trimmed reads"]);
