@@ -177,6 +177,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   let origin = GALAXY;
   let uploadEndpoint = null; // Galaxy's tus endpoint, from the opening result
   let probed = false;
+  let probeRun = 0; // counts probes, so only the latest one's answer is kept
   let reachable = false; // whether this frame can reach that endpoint and read its answers
   let uploadable = false; // whether the history takes uploads: the user's own, and live
   let sending = null; // { name, sent, size } while a file goes to Galaxy
@@ -331,8 +332,10 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
         uploadEndpoint = endpoint;
         probed = false;
         reachable = false;
+        probeRun++;
       }
-      uploadable = answer?.data?.history_uploadable === true;
+      // Only for the history the card would upload into.
+      uploadable = answer?.data?.history_uploadable === true && answer?.data?.history_id === kept.history_id;
       view = read(answer, kept);
       failure = null;
       shown = Math.min(STEP, view.items.length);
@@ -385,8 +388,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   }
 
   /**
-   * Whether this frame can reach Galaxy's tus endpoint and read its answers, asked once per card
-   * before Upload file is offered. A host that keeps the frame in, or a Galaxy that does not answer
+   * Whether this frame can reach Galaxy's tus endpoint and read its answers, asked once per route
+   * the card is handed, before Upload file is offered. A host that keeps the frame in, or a Galaxy that does not answer
    * cross-origin requests or keeps the tus headers from them, leaves the button out.
    *
    * It first asks after an upload that does not exist, with the HEAD an upload's resume uses. tusd
@@ -399,6 +402,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   async function probe() {
     if (probed || !UPLOADS || !canCallTools || !uploadEndpoint) return;
     probed = true;
+    const run = ++probeRun;
     const asked = uploadEndpoint;
     const ask = (method, url) =>
       fetch(url, { method, headers: { "Tus-Resumable": "1.0.0" }, credentials: "omit", redirect: "error" });
@@ -410,10 +414,10 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
         const options = await ask("OPTIONS", asked);
         found = options.ok && speaks(options, "Tus-Version");
       }
-      // An answer about a route the card has since left says nothing about the one it is on.
-      if (asked === uploadEndpoint) reachable = found;
+      // An answer to an earlier probe says nothing about the route the card is on now.
+      if (run === probeRun) reachable = found;
     } catch {
-      if (asked === uploadEndpoint) reachable = false;
+      if (run === probeRun) reachable = false;
     }
     render();
   }

@@ -858,6 +858,37 @@ describe("the history card's probe of Galaxy's upload route", () => {
     expect(card.button("Upload file")).toBeUndefined();
   });
 
+  it("offers no upload into a history the frame was handed without being told to open it", async () => {
+    // A reused frame shows h2's result, but its opening arguments still name h1.
+    const card = await probed(async () => notThere());
+    await card.deliver({ method: "ui/notifications/tool-result", params: toolResult({ history_id: "h2", contents, upload_endpoint: TUS_ENDPOINT, history_uploadable: true }) });
+    expect(card.button("Upload file")).toBeUndefined();
+  });
+
+  it("keeps the answer of the latest probe when a frame is handed one route, another, then the first again", async () => {
+    const B = "http://other.invalid/api/upload/resumable_upload/";
+    const pending: ((response: Response) => void)[] = [];
+    let first = true;
+    const card = runCard(cardPage(historyCard, "galaxy.invalid", true), (url) => {
+      if (url.startsWith(B)) return Promise.reject(new TypeError("Failed to fetch"));
+      if (first) {
+        first = false;
+        // The first probe of the first route is slow, and fails in the end.
+        return new Promise((resolve) => pending.push(resolve));
+      }
+      return Promise.resolve(notThere());
+    });
+    await card.initialize();
+    const result = (endpoint: string) => toolResult({ history_id: "h1", contents, upload_endpoint: endpoint, history_uploadable: true });
+    await card.open({ history_id: "h1" }, { history_id: "h1", contents, upload_endpoint: TUS_ENDPOINT, history_uploadable: true }, null);
+    await card.deliver({ method: "ui/notifications/tool-result", params: result(B) });
+    await card.deliver({ method: "ui/notifications/tool-result", params: result(TUS_ENDPOINT) });
+    expect(card.button("Upload file")).toBeDefined();
+    pending[0]!(new Response(null, { status: 403 }));
+    await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { history_id: "h1" } } });
+    expect(card.button("Upload file")).toBeDefined();
+  });
+
   it("leaves the button out of a history that takes no uploads, though Galaxy is reachable", async () => {
     const card = await probed(async () => notThere(), { upload_endpoint: TUS_ENDPOINT, history_uploadable: false });
     expect(card.button("Upload file")).toBeUndefined();
