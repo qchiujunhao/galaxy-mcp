@@ -4547,23 +4547,27 @@ def run_status_cases(add: AddCase) -> None:
     add(
         "get_run_status",
         "tool_run_by_jobs",
-        "run_tool's two jobs, one done and one running, each output listed once",
+        "run_tool's two mapped jobs, one done and one running: each its own dataset, and "
+        "the collection they share listed once",
         {"job_ids": [RUN_JOB_A, RUN_JOB_B]},
         lambda: get_run_status_fn(job_ids=[RUN_JOB_A, RUN_JOB_B]),
         [
             route(
                 f"/api/jobs/{RUN_JOB_A}",
-                run_job(RUN_JOB_A, "ok", outputs={"out_file1": {"id": "d0000001", "src": "hda"}}),
+                run_job(
+                    RUN_JOB_A,
+                    "ok",
+                    outputs={"out_file1": {"id": "d0000001", "src": "hda"}},
+                    output_collections={"out_file1": {"id": "c0000001", "src": "hdca"}},
+                ),
             ),
             route(
                 f"/api/jobs/{RUN_JOB_B}",
                 run_job(
                     RUN_JOB_B,
                     "running",
-                    outputs={
-                        "out_file1": {"id": "d0000002", "src": "hda"},
-                        "again": {"id": "d0000001", "src": "hda"},
-                    },
+                    outputs={"out_file1": {"id": "d0000002", "src": "hda"}},
+                    output_collections={"out_file1": {"id": "c0000001", "src": "hdca"}},
                 ),
             ),
             tool_route,
@@ -4602,7 +4606,12 @@ def run_status_cases(add: AddCase) -> None:
             route("/api/workflows/w0000001", {"id": "w0000001", "name": "RNA-seq QC"}),
             route(
                 f"/api/invocations/{RUN_INVOCATION}/jobs_summary",
-                {"populated_state": "ok", "states": {"ok": 3}, "model": "WorkflowInvocation"},
+                {
+                    "id": RUN_INVOCATION,
+                    "model": "WorkflowInvocation",
+                    "populated_state": "ok",
+                    "states": {"ok": 3},
+                },
             ),
         ],
     )
@@ -4636,7 +4645,12 @@ def run_status_cases(add: AddCase) -> None:
             route("/api/workflows/w0000001", {"id": "w0000001", "name": "RNA-seq QC"}),
             route(
                 f"/api/invocations/{RUN_INVOCATION}/jobs_summary",
-                {"populated_state": "ok", "states": {"ok": 1}, "model": "WorkflowInvocation"},
+                {
+                    "id": RUN_INVOCATION,
+                    "model": "WorkflowInvocation",
+                    "populated_state": "failed",
+                    "states": {"ok": 1},
+                },
             ),
         ],
     )
@@ -4690,7 +4704,7 @@ def run_status_failure_cases(add: AddFailure) -> None:
         "names_no_invocation",
         "no invocation answers to the id; the sentence says where the right one comes from",
         {"invocation_id": RUN_INVOCATION},
-        [fail(f"/api/invocations/{RUN_INVOCATION}", 400, NO_SUCH_RUN)],
+        [fail(f"/api/invocations/{RUN_INVOCATION}", 404, NO_SUCH_RUN)],
     )
     add(
         "get_run_status",
@@ -4715,7 +4729,11 @@ def run_status_failure_cases(add: AddFailure) -> None:
         [
             route(f"/api/invocations/{RUN_INVOCATION}", run_invocation("scheduled")),
             route("/api/workflows/w0000001", {"id": "w0000001", "name": "RNA-seq QC"}),
-            fail(f"/api/invocations/{RUN_INVOCATION}/jobs_summary", 404, NO_SUCH_RUN),
+            fail(
+                f"/api/invocations/{RUN_INVOCATION}/jobs_summary",
+                502,
+                '{"err_msg": "Uncaught exception", "err_code": 0}',
+            ),
         ],
     )
     add(
@@ -4738,8 +4756,14 @@ WAIT_HISTORY = "2d2d2d2d2d2d2d2d"
 
 
 def wait_row(dataset_id: str, hid: int, state: str) -> dict[str, Any]:
-    """A row of GET /api/histories/{id}/contents?v=dev&keys=id,hid,name,state."""
-    return {"id": dataset_id, "hid": hid, "name": f"reads_{hid}.fastq", "state": state}
+    """A row of GET /api/histories/{id}/contents?v=dev&keys=id,hid,name,state,deleted."""
+    return {
+        "id": dataset_id,
+        "hid": hid,
+        "name": f"reads_{hid}.fastq",
+        "state": state,
+        "deleted": False,
+    }
 
 
 def wait_for_datasets_cases(add: AddCase) -> None:
@@ -4800,7 +4824,7 @@ def wait_for_datasets_failure_cases(add: AddFailure) -> None:
         "dataset_id_not_an_id",
         "a named id Galaxy cannot decode: not a dataset id, not a missing history",
         {"history_id": WAIT_HISTORY, "dataset_ids": ["3"]},
-        [fail(contents, 400, '{"err_msg": "Invalid id", "err_code": 400009}')],
+        [fail(contents, 400, '{"err_msg": "Malformed id", "err_code": 400009}')],
     )
     add(
         "wait_for_datasets",

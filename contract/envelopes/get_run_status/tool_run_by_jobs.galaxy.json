@@ -22,6 +22,12 @@
             "id": "d0000001",
             "src": "hda"
           }
+        },
+        "output_collections": {
+          "out_file1": {
+            "id": "c0000001",
+            "src": "hdca"
+          }
         }
       }
     },
@@ -44,10 +50,12 @@
           "out_file1": {
             "id": "d0000002",
             "src": "hda"
-          },
-          "again": {
-            "id": "d0000001",
-            "src": "hda"
+          }
+        },
+        "output_collections": {
+          "out_file1": {
+            "id": "c0000001",
+            "src": "hdca"
           }
         }
       }

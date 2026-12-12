@@ -49,11 +49,12 @@
       "status": 200,
       "headers": {},
       "body": {
-        "populated_state": "ok",
+        "id": "1c1c1c1c1c1c1c1c",
+        "model": "WorkflowInvocation",
+        "populated_state": "failed",
         "states": {
           "ok": 1
-        },
-        "model": "WorkflowInvocation"
+        }
       }
     }
   ]

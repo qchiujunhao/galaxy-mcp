@@ -6,7 +6,7 @@
       "method": "GET",
       "path": "/api/invocations/1c1c1c1c1c1c1c1c",
       "query": {},
-      "status": 400,
+      "status": 404,
       "headers": {},
       "bodyText": "{\"err_msg\": \"Object not found\", \"err_code\": 404001}"
     }

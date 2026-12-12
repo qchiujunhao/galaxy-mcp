@@ -13,13 +13,15 @@
           "id": "d0000002",
           "hid": 2,
           "name": "reads_2.fastq",
-          "state": "error"
+          "state": "error",
+          "deleted": false
         },
         {
           "id": "d0000001",
           "hid": 1,
           "name": "reads_1.fastq",
-          "state": "ok"
+          "state": "ok",
+          "deleted": false
         }
       ]
     }

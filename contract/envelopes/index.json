@@ -1674,7 +1674,7 @@
     {
       "tool": "get_run_status",
       "case": "tool_run_by_jobs",
-      "note": "run_tool's two jobs, one done and one running, each output listed once",
+      "note": "run_tool's two mapped jobs, one done and one running: each its own dataset, and the collection they share listed once",
       "outcome": "success",
       "input": {
         "job_ids": [

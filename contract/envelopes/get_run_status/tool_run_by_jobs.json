@@ -25,6 +25,11 @@
       },
       {
         "name": "out_file1",
+        "id": "c0000001",
+        "src": "hdca"
+      },
+      {
+        "name": "out_file1",
         "id": "d0000002",
         "src": "hda"
       }

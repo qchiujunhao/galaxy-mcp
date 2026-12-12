@@ -37,12 +37,14 @@ const job = (id: string, state: string, extra: Record<string, unknown> = {}) => 
 
 describe("get_run_status", () => {
   it("adds a tool run's jobs up and lists each output once", async () => {
+    const collection = { out_file1: { id: "c1", src: "hdca" } };
     const { ctx } = galaxy({
-      [`/api/jobs/${JOB_A}`]: { data: job(JOB_A, "ok", { outputs: { out_file1: { id: "d1", src: "hda" } } }) },
+      // Two jobs of one mapped run: each its own dataset, both in the same collection.
+      [`/api/jobs/${JOB_A}`]: {
+        data: job(JOB_A, "ok", { outputs: { out_file1: { id: "d1", src: "hda" } }, output_collections: collection }),
+      },
       [`/api/jobs/${JOB_B}`]: {
-        data: job(JOB_B, "running", {
-          outputs: { out_file1: { id: "d2", src: "hda" }, again: { id: "d1", src: "hda" } },
-        }),
+        data: job(JOB_B, "running", { outputs: { out_file1: { id: "d2", src: "hda" } }, output_collections: collection }),
       },
       "/api/tools/cat1": { data: { name: "Concatenate datasets" } },
     });
@@ -57,6 +59,7 @@ describe("get_run_status", () => {
       job_ids: [JOB_A, JOB_B],
       outputs: [
         { name: "out_file1", id: "d1", src: "hda" },
+        { name: "out_file1", id: "c1", src: "hdca" },
         { name: "out_file1", id: "d2", src: "hda" },
       ],
       reason: null,
@@ -114,7 +117,7 @@ describe("get_run_status", () => {
   it.each([
     ["completed", "ok", { ok: 2, error: 1 }, "failed"],
     ["scheduled", "ok", { running: 1, error: 1 }, "failing"],
-    ["failed", "ok", { running: 1, error: 1 }, "failing"],
+    ["failed", "failed", { running: 1, error: 1 }, "failing"],
     ["scheduled", "ok", { finishing: 1, ok: 1 }, "running"],
     ["scheduled", "ok", { paused: 1, ok: 1 }, "unknown"],
     ["scheduled", "new", { ok: 2 }, "queued"],
@@ -138,7 +141,7 @@ describe("get_run_status", () => {
   });
 
   it("says where the right id comes from when no invocation has this one", async () => {
-    const { ctx, asked } = galaxy({ [`/api/invocations/${INVOCATION}`]: { status: 400 } });
+    const { ctx, asked } = galaxy({ [`/api/invocations/${INVOCATION}`]: { status: 404 } });
     const err = await getRunStatus({ invocationId: INVOCATION }, ctx).catch((e) => e);
     expect(err).toBeInstanceOf(GalaxyNotFoundError);
     expect(err.message).toMatch(/no workflow invocation with id/);

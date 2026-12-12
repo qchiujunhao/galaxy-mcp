@@ -34,9 +34,9 @@
       "method": "GET",
       "path": "/api/invocations/1c1c1c1c1c1c1c1c/jobs_summary",
       "query": {},
-      "status": 404,
+      "status": 502,
       "headers": {},
-      "bodyText": "{\"err_msg\": \"Object not found\", \"err_code\": 404001}"
+      "bodyText": "{\"err_msg\": \"Uncaught exception\", \"err_code\": 0}"
     }
   ]
 }

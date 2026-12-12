@@ -35,16 +35,24 @@ def add(path, body=None, status=200, **kwargs):
 class TestToolRunByJobs:
     @responses.activate
     def test_adds_the_jobs_up_and_lists_their_outputs_once(self):
-        add(f"jobs/{JOB_A}", job(JOB_A, "ok", outputs={"out_file1": {"id": "d1", "src": "hda"}}))
+        # Two jobs of one mapped run: each its own dataset, both in the same collection.
+        collection = {"out_file1": {"id": "c1", "src": "hdca"}}
+        add(
+            f"jobs/{JOB_A}",
+            job(
+                JOB_A,
+                "ok",
+                outputs={"out_file1": {"id": "d1", "src": "hda"}},
+                output_collections=collection,
+            ),
+        )
         add(
             f"jobs/{JOB_B}",
             job(
                 JOB_B,
                 "running",
-                outputs={
-                    "out_file1": {"id": "d2", "src": "hda"},
-                    "again": {"id": "d1", "src": "hda"},
-                },
+                outputs={"out_file1": {"id": "d2", "src": "hda"}},
+                output_collections=collection,
             ),
         )
         add("tools/cat1", {"id": "cat1", "name": "Concatenate datasets"})
@@ -68,6 +76,7 @@ class TestToolRunByJobs:
             "job_ids": [JOB_A, JOB_B],
             "outputs": [
                 {"name": "out_file1", "id": "d1", "src": "hda"},
+                {"name": "out_file1", "id": "c1", "src": "hdca"},
                 {"name": "out_file1", "id": "d2", "src": "hda"},
             ],
             "reason": None,
@@ -179,7 +188,7 @@ class TestWorkflowRun:
             # Galaxy 26.x says completed for a run whose jobs failed; get_invocations says failed.
             ("completed", "ok", {"ok": 2, "error": 1}, "failed"),
             ("scheduled", "ok", {"running": 1, "error": 1}, "failing"),
-            ("failed", "ok", {"running": 1, "error": 1}, "failing"),
+            ("failed", "failed", {"running": 1, "error": 1}, "failing"),
             ("scheduled", "ok", {"finishing": 1, "ok": 1}, "running"),
             ("scheduled", "ok", {"paused": 1, "ok": 1}, "unknown"),
             ("scheduled", "new", {"ok": 2}, "queued"),
@@ -223,7 +232,7 @@ class TestWorkflowRun:
             ),
         )
         add("workflows/w0001", {"name": "RNA-seq QC"})
-        add(f"invocations/{INVOCATION}/jobs_summary", {"populated_state": "ok", "states": {}})
+        add(f"invocations/{INVOCATION}/jobs_summary", {"populated_state": "failed", "states": {}})
 
         result = get_run_status_fn(invocation_id=INVOCATION)
 
@@ -235,7 +244,8 @@ class TestWorkflowRun:
         add(f"invocations/{INVOCATION}", self.invocation("cancelling"))
         add("workflows/w0001", {"name": "RNA-seq QC"})
         add(
-            f"invocations/{INVOCATION}/jobs_summary", {"populated_state": "ok", "states": {"ok": 1}}
+            f"invocations/{INVOCATION}/jobs_summary",
+            {"populated_state": "new", "states": {"ok": 1}},
         )
 
         result = get_run_status_fn(invocation_id=INVOCATION)
@@ -245,7 +255,11 @@ class TestWorkflowRun:
 
     @responses.activate
     def test_an_id_that_names_no_invocation_is_named(self):
-        add(f"invocations/{INVOCATION}", {"err_msg": "no"}, status=400)
+        add(
+            f"invocations/{INVOCATION}",
+            {"err_msg": "Object not found", "err_code": 404001},
+            status=404,
+        )
 
         with pytest.raises(ValueError, match="no workflow invocation with id"):
             get_run_status_fn(invocation_id=INVOCATION)
