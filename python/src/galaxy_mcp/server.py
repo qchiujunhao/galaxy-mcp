@@ -3049,27 +3049,43 @@ def update_purpose(
 
     updated: list[str] = []
     unchanged: list[dict[str, str]] = []
-    for item_id in targets if targets is not None else [history_id]:
-        what = "dataset in this history" if targets is not None else "history"
+    if targets is None:
+        # The history's own note fails the way update_history does when Galaxy refuses.
         try:
-            if targets is None:
-                current = gi.histories.show_history(history_id)
-            else:
-                current = gi.histories.show_dataset(history_id, item_id)
-        except Exception:
-            unchanged.append({"id": item_id, "reason": f"Galaxy did not return the {what}."})
+            current = gi.histories.show_history(history_id)
+        except Exception as e:
+            raise ValueError(format_error("Update purpose", e)) from e
+        annotation = current.get("annotation") if isinstance(current, dict) else None
+        if not replaceable(annotation):
+            unchanged.append(
+                {"id": history_id, "reason": "Its note was not written by these tools."}
+            )
+        else:
+            try:
+                gi.histories.update_history(history_id, annotation=note)
+            except Exception as e:
+                raise ValueError(format_error("Update purpose", e)) from e
+            updated.append(history_id)
+    for item_id in targets or []:
+
+        def refused(e: Exception, what: str) -> str:
+            status = _http_status(e)
+            return f"{what} (HTTP {status})." if isinstance(status, int) else f"{what}."
+
+        try:
+            current = gi.histories.show_dataset(history_id, item_id)
+        except Exception as e:
+            reason = refused(e, "Galaxy did not return the dataset in this history")
+            unchanged.append({"id": item_id, "reason": reason})
             continue
         annotation = current.get("annotation") if isinstance(current, dict) else None
         if not replaceable(annotation):
             unchanged.append({"id": item_id, "reason": "Its note was not written by these tools."})
             continue
         try:
-            if targets is None:
-                saved = gi.histories.update_history(history_id, annotation=note)
-            else:
-                saved = gi.histories.update_dataset(history_id, item_id, annotation=note)
-        except Exception:
-            unchanged.append({"id": item_id, "reason": "Galaxy did not save the note."})
+            saved = gi.histories.update_dataset(history_id, item_id, annotation=note)
+        except Exception as e:
+            unchanged.append({"id": item_id, "reason": refused(e, "Galaxy did not save the note")})
             continue
         if not saved:
             # Galaxy answers {} and changes nothing for a dataset that is not in this history.
@@ -3078,7 +3094,7 @@ def update_purpose(
         updated.append(item_id)
     left = f" Left {len(unchanged)} unchanged; see data.unchanged." if unchanged else ""
     if not updated:
-        reasons = "; ".join(f"{item['id']}: {item['reason']}" for item in unchanged)
+        reasons = " ".join(f"{item['id']}: {item['reason']}" for item in unchanged)
         raise ValueError(f"No note was updated. {reasons}")
     return GalaxyResult(
         data={"updated": updated, "unchanged": unchanged},

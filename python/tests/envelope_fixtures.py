@@ -4722,6 +4722,7 @@ DENIED = '{"err_msg": "History is not accessible by user", "err_code": 403002}'
 # What a write to another user's history says (managers/secured.py, the ownership check).
 NOT_OWNED = '{"err_msg": "History is not owned by user", "err_code": 403003}'
 MISSING = '{"err_msg": "History not found", "err_code": 404001}'
+DATASET_MISSING = '{"err_msg": "HistoryDatasetAssociation not found", "err_code": 404001}'
 BROKEN = '{"err_msg": "Uncaught exception in exposed API method:", "err_code": 0}'
 # What a read by id of a job that is not there says (managers/jobs.py get_accessible_job
 # raises ObjectNotFound bare, so the code's own default message).
@@ -4986,6 +4987,27 @@ def more_http_failure_cases(add: AddFailure) -> None:
         [route("/api/histories/h0001", {"id": "h0001", "annotation": "Heat stress, rep 1"})],
     )
     add(
+        "update_purpose",
+        "history_refused",
+        "Galaxy refuses the history: format_error's sentence, as update_history gives it",
+        {"history_id": "h0001", "purpose": "Found 12 heat-responsive genes"},
+        [fail("/api/histories/h0001", 403, DENIED)],
+    )
+    add(
+        "update_purpose",
+        "datasets_all_missing",
+        "every dataset named is missing: each reason carries Galaxy's status",
+        {
+            "history_id": "h0001",
+            "purpose": "Trimmed reads",
+            "dataset_ids": ["d0000404", "d0000405"],
+        },
+        [
+            fail("/api/histories/h0001/contents/d0000404", 404, DATASET_MISSING),
+            fail("/api/histories/h0001/contents/d0000405", 404, DATASET_MISSING),
+        ],
+    )
+    add(
         "create_collection",
         "dataset_not_found",
         "Galaxy's own 404 for an element id that names no dataset, quoted by format_error",
@@ -4999,7 +5021,7 @@ def more_http_failure_cases(add: AddFailure) -> None:
             fail(
                 "/api/histories/h0001/contents",
                 404,
-                '{"err_msg": "HistoryDatasetAssociation not found", "err_code": 404001}',
+                DATASET_MISSING,
                 method="POST",
             )
         ],

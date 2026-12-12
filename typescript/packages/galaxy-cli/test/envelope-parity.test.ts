@@ -282,6 +282,8 @@ const EXIT_CODES: Record<string, number> = {
   "create_collection/unknown_element_key": 64,
   "run_tool/purpose_over_300_characters": 64,
   "update_purpose/a_person_wrote_the_note": 64,
+  "update_purpose/datasets_all_missing": 66,
+  "update_purpose/history_refused": 77,
   "update_purpose/over_100_datasets": 64,
   "update_purpose/purpose_with_a_line_break": 64,
   "extract_workflow_from_history/encoded_id_where_a_hid_belongs": 64,
