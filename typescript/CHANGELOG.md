@@ -262,8 +262,9 @@ it was opened with.
 That is a helper, not an operation, so it adds no tool. Cards are off by default, so the tool
 list and the parity report are unchanged unless they are turned on. With them on, a card's frame
 is declared to call only the reads it pages through (`get_histories`, `get_history_contents`,
-`show_datasets`); every other tool is advertised with `_meta.ui.visibility: ["model"]`, which
-hosts that honour it enforce.
+`show_datasets`), and the upload tools where the history card can upload (see above); every
+other tool is advertised with `_meta.ui.visibility: ["model"]`, which hosts that honour it
+enforce.
 
 ### `extract_workflow_from_history`: the tools already run, as a workflow
 
@@ -289,9 +290,9 @@ does not check that a dataset hid is in the history.
 same tools over MCP's Streamable HTTP transport, statelessly, with the Python server's flags,
 environment variables and defaults. Without OAuth it applies the Python server's unauthenticated
 guards: it binds to loopback unless `--allow-unauthenticated` is given, checks the `Host` and
-`Origin` headers (`GALAXY_MCP_ALLOWED_HOSTS`, `GALAXY_MCP_ALLOWED_ORIGINS`), and refuses
-`upload_file` and `download_dataset(file_path=...)` with the Python server's sentence unless
-`GALAXY_MCP_ALLOW_LOCAL_FILES` is set. stdio is unchanged, and remains the default. Unknown
+`Origin` headers (`GALAXY_MCP_ALLOWED_HOSTS`, `GALAXY_MCP_ALLOWED_ORIGINS`), and, unless
+`GALAXY_MCP_ALLOW_LOCAL_FILES` is set, refuses `download_dataset(file_path=...)` with the Python
+server's sentence and offers `start_file_upload` and `finish_file_upload` in place of `upload_file`. stdio is unchanged, and remains the default. Unknown
 command-line arguments are now refused rather than ignored, and an address that cannot be
 listened on (a port in use, say) is reported in one line instead of a stack trace.
 

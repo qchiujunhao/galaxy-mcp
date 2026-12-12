@@ -2,11 +2,11 @@
  * The page behind each MCP Apps card: a compact list the user can page, collapse and open.
  *
  * The host renders the page in a sandboxed frame when a `show_*` tool returns, and hands it that
- * tool's arguments and result. The card never talks to Galaxy and holds no credential: "Show
- * more" first reveals rows it already has, then asks the host to call the card's read tool for
- * the next page (from the result's `next_offset`, with the arguments the card was opened with).
- * The page has no external scripts, styles or images. A card that takes uploads sends the user's
- * file from the frame straight to Galaxy; see `upload` below.
+ * tool's arguments and result. The card holds no credential and reads Galaxy only through the
+ * host: "Show more" first reveals rows it already has, then asks the host to call the card's read
+ * tool for the next page (from the result's `next_offset`, with the arguments the card was opened
+ * with). The page has no external scripts, styles or images. The one time a card reaches Galaxy
+ * itself is a card that takes uploads sending the user's file to its upload address; see `upload`.
  *
  * Protocol: https://github.com/modelcontextprotocol/ext-apps (`ui/initialize`,
  * `ui/notifications/tool-input` and `tool-result`, `tools/call`, `ui/request-display-mode`,

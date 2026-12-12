@@ -4,8 +4,9 @@
  * For a file on the caller's side of a remote server: the assistant's own code environment
  * sends the bytes straight to the address this returns, with tus PATCH requests, and
  * finish_file_upload then makes a dataset of them. The bytes never pass through this library,
- * and the API key never leaves it: Galaxy checks the key when the upload is created, and after
- * that the upload's own address is what lets the bytes in.
+ * and the API key never leaves it. Galaxy's own tus route opens an upload without checking the
+ * key (a tusd hook in front of it may); the key is checked when finish_file_upload adds the
+ * dataset, and until then the upload's own address is what lets the bytes in.
  */
 
 import { z } from "zod";
