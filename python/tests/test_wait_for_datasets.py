@@ -137,7 +137,7 @@ def test_named_ids_report_failed_and_missing_ones(clock):
     assert [item["id"] for item in result.data["items"]] == ["d2", "d3"]
     assert result.message == (
         "Nothing is still processing, but 1 dataset(s) failed, are paused or were discarded. "
-        "1 more are not ready (empty or deferred); their states are in items. 1 requested "
+        "1 dataset(s) are deferred and not ready. Their states are in items. 1 requested "
         "id(s) were not found in this history. Inspect them with get_job_details before "
         "continuing."
     )
