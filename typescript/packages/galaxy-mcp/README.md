@@ -130,9 +130,10 @@ pages through or checks again; hosts that honour `_meta.ui.visibility` enforce t
 without MCP Apps just see the `show_*` tools' results.
 
 The run card follows a run that is still accepted, queued, running or failing: it calls `get_run_status`
-again every 15 seconds with the arguments it was opened with, only while it is on screen, and
-stops once the run settles. A check that fails keeps the last state on show and offers Retry. The
-card never submits anything.
+again with the arguments it was opened with, only while it is on screen, every 15 seconds and
+once a minute after three checks that found nothing new, until something changes. It stops once
+the run settles or its jobs are paused. A check that fails keeps the last state on show and offers
+Retry. The card never submits anything.
 
 ## Tool arguments
 
