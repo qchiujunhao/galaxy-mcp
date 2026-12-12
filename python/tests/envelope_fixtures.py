@@ -4892,34 +4892,6 @@ def http_failure_cases(add: AddFailure) -> None:
 def more_http_failure_cases(add: AddFailure) -> None:
     """The rest of the tools' refused requests, one shape each."""
     add(
-        "update_purpose",
-        "a_person_wrote_the_note",
-        "the only note named is a person's, so nothing is written and the reason is the answer",
-        {"history_id": "h0001", "purpose": "Found 12 heat-responsive genes"},
-        [route("/api/histories/h0001", {"id": "h0001", "annotation": "Heat stress, rep 1"})],
-    )
-    add(
-        "update_purpose",
-        "history_refused",
-        "Galaxy refuses the history: format_error's sentence, as update_history gives it",
-        {"history_id": "h0001", "purpose": "Found 12 heat-responsive genes"},
-        [fail("/api/histories/h0001", 403, DENIED)],
-    )
-    add(
-        "update_purpose",
-        "datasets_all_missing",
-        "every dataset named is missing: each reason carries Galaxy's status",
-        {
-            "history_id": "h0001",
-            "purpose": "Trimmed reads",
-            "dataset_ids": ["d0000404", "d0000405"],
-        },
-        [
-            fail("/api/histories/h0001/contents/d0000404", 404, DATASET_MISSING),
-            fail("/api/histories/h0001/contents/d0000405", 404, DATASET_MISSING),
-        ],
-    )
-    add(
         "search_tools_by_keywords",
         "server_error",
         "its own sentence over the listing fetch",
@@ -5352,6 +5324,34 @@ def more_http_failure_cases(add: AddFailure) -> None:
             )
         ],
     )
+    add(
+        "update_purpose",
+        "a_person_wrote_the_note",
+        "the only note named is a person's, so nothing is written and the reason is the answer",
+        {"history_id": "h0001", "purpose": "Found 12 heat-responsive genes"},
+        [route("/api/histories/h0001", {"id": "h0001", "annotation": "Heat stress, rep 1"})],
+    )
+    add(
+        "update_purpose",
+        "history_refused",
+        "Galaxy refuses the history: format_error's sentence, as update_history gives it",
+        {"history_id": "h0001", "purpose": "Found 12 heat-responsive genes"},
+        [fail("/api/histories/h0001", 403, DENIED)],
+    )
+    add(
+        "update_purpose",
+        "datasets_all_missing",
+        "every dataset named is missing: each reason carries Galaxy's status",
+        {
+            "history_id": "h0001",
+            "purpose": "Trimmed reads",
+            "dataset_ids": ["d0000404", "d0000405"],
+        },
+        [
+            fail("/api/histories/h0001/contents/d0000404", 404, DATASET_MISSING),
+            fail("/api/histories/h0001/contents/d0000405", 404, DATASET_MISSING),
+        ],
+    )
 
 
 def run_failure_cases(add: AddFailure) -> None:
@@ -5545,31 +5545,6 @@ def refusal_cases(add: AddFailure) -> None:
     no context -- so they are the ones a port has to get exactly right on its own.
     """
     add(
-        "run_tool",
-        "purpose_over_300_characters",
-        "a run purpose longer than a note on an output should be",
-        {"history_id": "h0001", "tool_id": "fastqc", "inputs": {}, "purpose": "x" * 301},
-        [],
-    )
-    add(
-        "update_purpose",
-        "purpose_with_a_line_break",
-        "a purpose of two paragraphs",
-        {"history_id": "h0001", "purpose": "Trimmed reads.\nThen aligned."},
-        [],
-    )
-    add(
-        "update_purpose",
-        "over_100_datasets",
-        "more datasets than one call rewrites",
-        {
-            "history_id": "h0001",
-            "purpose": "Trimmed reads",
-            "dataset_ids": [f"d{n:07d}" for n in range(101)],
-        },
-        [],
-    )
-    add(
         "extract_workflow_from_history",
         "nothing_named",
         "an extraction naming no job and no input, which Galaxy would store as an empty workflow",
@@ -5664,6 +5639,31 @@ def refusal_cases(add: AddFailure) -> None:
                 {"id": "c0001", "name": "My collection", "collection_type": "list"},
             ),
         ],
+    )
+    add(
+        "run_tool",
+        "purpose_over_300_characters",
+        "a run purpose longer than a note on an output should be",
+        {"history_id": "h0001", "tool_id": "fastqc", "inputs": {}, "purpose": "x" * 301},
+        [],
+    )
+    add(
+        "update_purpose",
+        "purpose_with_a_line_break",
+        "a purpose of two paragraphs",
+        {"history_id": "h0001", "purpose": "Trimmed reads.\nThen aligned."},
+        [],
+    )
+    add(
+        "update_purpose",
+        "over_100_datasets",
+        "more datasets than one call rewrites",
+        {
+            "history_id": "h0001",
+            "purpose": "Trimmed reads",
+            "dataset_ids": [f"d{n:07d}" for n in range(101)],
+        },
+        [],
     )
 
 

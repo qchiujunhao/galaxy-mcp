@@ -278,12 +278,6 @@ describe("the CLI's json envelope is the Python server's", () => {
 const EXIT_CODES: Record<string, number> = {
   // EX_USAGE 64 -- validation: the caller has to change something, and a retry cannot help
   "get_dataset_details/is_a_collection": 64,
-  "run_tool/purpose_over_300_characters": 64,
-  "update_purpose/a_person_wrote_the_note": 64,
-  "update_purpose/datasets_all_missing": 66,
-  "update_purpose/history_refused": 77,
-  "update_purpose/over_100_datasets": 64,
-  "update_purpose/purpose_with_a_line_break": 64,
   "extract_workflow_from_history/encoded_id_where_a_hid_belongs": 64,
   "extract_workflow_from_history/hid_is_not_a_collection": 64,
   "extract_workflow_from_history/nothing_named": 64,
@@ -313,6 +307,10 @@ const EXIT_CODES: Record<string, number> = {
   "update_page/section_heading_indented": 64,
   "update_page/content_and_a_section": 64,
   "update_page/page_changed_since_read": 64,
+  "run_tool/purpose_over_300_characters": 64,
+  "update_purpose/a_person_wrote_the_note": 64,
+  "update_purpose/over_100_datasets": 64,
+  "update_purpose/purpose_with_a_line_break": 64,
   // EX_NOINPUT 66 -- not_found: a 404, or an id nothing answers to
   "cancel_workflow_invocation/not_found": 66,
   "delete_user_tool/not_found": 66,
@@ -345,6 +343,7 @@ const EXIT_CODES: Record<string, number> = {
   "update_page/not_found": 66,
   "update_page/read_not_found": 66,
   "update_page/section_on_html": 64,
+  "update_purpose/datasets_all_missing": 66,
   // EX_UNAVAILABLE 69 -- connection: the server answered something we cannot act on
   "create_history/refused_by_galaxy": 69,
   "create_page/refused_by_galaxy": 69,
@@ -394,6 +393,7 @@ const EXIT_CODES: Record<string, number> = {
   "list_pages/permission_denied": 77,
   "run_tool/permission_denied": 77,
   "run_user_tool/lookup_refused": 77,
+  "update_purpose/history_refused": 77,
 };
 
 // The same check as the MCP replay's: a json route must refuse a body without its keys,
