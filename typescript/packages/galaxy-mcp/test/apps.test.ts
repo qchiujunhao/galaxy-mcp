@@ -957,6 +957,24 @@ describe("the history card's probe of Galaxy's upload route", () => {
     expect(card.button("Upload file")).toBeDefined();
   });
 
+  it("probes again on Retry when the last probe of the same route failed", async () => {
+    let probes = 0;
+    const card = runCard(cardPage(historyCard, "galaxy.invalid", true), async () => {
+      probes++;
+      return probes === 1 ? Promise.reject(new TypeError("Failed to fetch")) : notThere();
+    });
+    await card.initialize();
+    const data = { history_id: "h1", contents, upload_endpoint: TUS_ENDPOINT, history_uploadable: true };
+    await card.open({ history_id: "h1" }, data, null);
+    expect(card.button("Upload file")).toBeUndefined();
+    await card.deliver({ method: "ui/notifications/tool-result", params: { isError: true, content: [{ type: "text", text: "Galaxy is busy" }] } });
+    const retrying = card.click("Retry");
+    await card.deliver({ id: card.sent.at(-1)!.id, result: toolResult(data) });
+    await retrying;
+    expect(probes).toBe(2);
+    expect(card.button("Upload file")).toBeDefined();
+  });
+
   it("leaves the button out of a history that takes no uploads, though Galaxy is reachable", async () => {
     const card = await probed(async () => notThere(), { upload_endpoint: TUS_ENDPOINT, history_uploadable: false });
     expect(card.button("Upload file")).toBeUndefined();

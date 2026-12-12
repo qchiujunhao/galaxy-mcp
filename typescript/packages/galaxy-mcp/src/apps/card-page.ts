@@ -338,7 +338,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       }
       // Held as the history it was said of; the button checks it against the one the card would
       // upload into, whichever of the two arrives last.
-      uploadable = answer?.data?.history_uploadable === true && typeof answer?.data?.history_id === "string" ? answer.data.history_id : null;
+      const takes = answer?.data?.history_uploadable === true && typeof answer?.data?.history_id === "string";
+      uploadable = takes ? answer.data.history_id : null;
       view = read(answer, kept);
       failure = null;
       shown = Math.min(STEP, view.items.length);
@@ -353,6 +354,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   }
 
   async function reopen() {
+    // A route whose last probe failed is asked again with the retry.
+    if (!reachable) probed = false;
     loading = true;
     render();
     try {
@@ -393,8 +396,9 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
 
   /**
    * Whether this frame can reach Galaxy's tus endpoint and read its answers, asked once per route
-   * the card is handed, before Upload file is offered. A host that keeps the frame in, or a Galaxy that does not answer
-   * cross-origin requests or keeps the tus headers from them, leaves the button out.
+   * the card is handed (and again on Retry after a failed probe), before Upload file is offered. A
+   * host that keeps the frame in, or a Galaxy that does not answer cross-origin requests or keeps
+   * the tus headers from them, leaves the button out.
    *
    * It first asks after an upload that does not exist, with the HEAD an upload's resume uses. tusd
    * or rustus answers 404 with tus 1.0.0 readable where the headers are exposed; tusd exposes them
