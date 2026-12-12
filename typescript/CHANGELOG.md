@@ -14,8 +14,9 @@ cancelled, empty or unknown. The answer counts the jobs by state, lists up to 50
 and carries Galaxy's reason for a failure. An invocation counts as completed only once every step
 is scheduled and every job has finished, and a run with no jobs is `empty`, never `completed`. An
 id Galaxy does not know is a not-found failure (CLI exit 66) that says where the right id
-comes from; any other failed read is a connection failure (exit 69) saying the state could not be
-confirmed and the run must not be submitted again. Held to the same golden envelopes as the
+comes from. A refused key is still an auth failure (exit 77); any other failed read is a
+connection failure (exit 69) saying the state could not be confirmed and the run must not be
+submitted again. Held to the same golden envelopes as the
 Python server.
 
 ### `wait_for_datasets`: a bounded wait on a history's datasets
@@ -30,9 +31,11 @@ says to call again. Held to the same golden envelopes as the Python server.
 
 With the cards on, `show_run_status` returns what `get_run_status` returns beside a card of the
 run: its name, state, job counts, outputs and any reason it failed. While the run is accepted,
-queued, running or failing, the card calls `get_run_status` again every 15 seconds with the arguments it was
-opened with, only while it is on screen, and stops once the run settles or a check fails; a failed
-check keeps the last state on show and offers Retry. `get_run_status` joins the reads a card's frame
+queued, running or failing, the card calls `get_run_status` again with the arguments it was opened
+with, only while its frame is in view and its page visible: every 15 seconds, and once a minute
+after three checks that found nothing new. It stops once the run settles, its jobs are paused, or
+a check fails; a failed check keeps the last state on show and offers Retry, in an open output's
+detail too. The card follows an open output by kind and id. `get_run_status` joins the reads a card's frame
 may call. `CardSpec` gains `refreshSeconds`, and a card's `read` may return `notice` and `pending`.
 Cards are TypeScript only, so the parity report is unchanged.
 
@@ -261,6 +264,7 @@ With `GALAXY_MCP_APPS=1` (or `buildServer(ctx, { apps: true })`), `galaxy-mcp` s
 - `show_history` returns what `get_history_contents` returns and the history's name, beside a
   card of one history titled with it.
 - `show_datasets` shows only the datasets an agent chose.
+- `show_run_status` follows a run (see below).
 
 Each card shows five rows and can show more, show less and collapse, and its rows open in
 place. A card names the Galaxy it shows under its title, and a dataset's row leads with its number
@@ -269,8 +273,8 @@ it was opened with.
 `@galaxyproject/galaxy-ops` exports the read behind `show_datasets` as `getSelectedDatasets`.
 That is a helper, not an operation, so it adds no tool. Cards are off by default, so the tool
 list and the parity report are unchanged unless they are turned on. With them on, a card's frame
-is declared to call only the reads it pages through (`get_histories`, `get_history_contents`,
-`show_datasets`); every other tool is advertised with `_meta.ui.visibility: ["model"]`, which
+is declared to call only the reads it pages through or checks again (`get_histories`,
+`get_history_contents`, `show_datasets`, `get_run_status`); every other tool is advertised with `_meta.ui.visibility: ["model"]`, which
 hosts that honour it enforce.
 
 ### `extract_workflow_from_history`: the tools already run, as a workflow

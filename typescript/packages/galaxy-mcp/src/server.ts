@@ -195,8 +195,10 @@ const readCards: { name: string; operation: string; card: CardSpec; guidance: st
     card: runStatusCard,
     guidance:
       "Show a run you started as a card the user can follow: its state, job counts and outputs. Pass the " +
-      "run as get_run_status takes it. While the run is accepted, queued or running the card checks it " +
-      "again every 15 seconds while it is on screen, and stops once it settles; it never submits anything. " +
+      "run as get_run_status takes it. While the run is accepted, queued, running or failing the card checks " +
+      "it again while it is on screen, every 15 seconds and each minute once nothing changes; it stops once " +
+      "the run settles or its jobs are paused, and never submits anything. A failing or paused run needs " +
+      "your look: read what failed with get_job_details before going on. " +
       "Show it once per run, when the user should see it, and at most one card per reply across all show_* " +
       "tools. For your own checks use get_run_status, which shows nothing, and wait for the outputs with " +
       "wait_for_datasets.",
