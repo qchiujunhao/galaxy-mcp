@@ -47,9 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Galaxy. A run's purpose goes on the output datasets, in one batch update, and collections
   Galaxy's reply lists; a collection's counts only when Galaxy keeps it, which it does from
   27.0. A history's is written straight after it is made, which works on any Galaxy. The
-  annotation is prefixed `AI assistant: `. A purpose that is empty, has a line break, or runs
-  over 300 characters for a run or 1000 for a history is refused before anything is sent; a
-  purpose that fails to save is said in the message and never fails the run or the creation.
+  annotation is prefixed `AI assistant: `. An empty purpose counts as none. One that has a
+  line break or runs over 300 characters for a run or 1000 for a history is refused before
+  anything is sent; a purpose that fails to save is said in the message and never fails the
+  run or the creation.
 - `update_purpose` rewrites that purpose on a history, or on up to 100 of its datasets and
   collections (300 characters each), when the plan changes. It reads each annotation first and
   replaces only an empty one or one starting with `AI assistant: `.

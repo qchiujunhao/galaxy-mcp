@@ -27,8 +27,12 @@ export const MAX_PURPOSE_ITEMS = 100;
 const CONTROL_CHARACTER = /[\x00-\x1f\x7f-\x9f]/;
 
 /** The annotation a purpose is saved as, or null without one. Refused before sending. */
-export function purposeNote(purpose: string | null | undefined, maxChars: number): string | null {
-  if (purpose == null) return null;
+export function purposeNote(
+  purpose: string | null | undefined,
+  maxChars: number,
+  { optional = false }: { optional?: boolean } = {},
+): string | null {
+  if (purpose == null || (optional && !purposeGiven(purpose))) return null;
   const text = pyStrip(purpose);
   // Code points, as Python's len counts them.
   const length = [...text].length;
@@ -40,6 +44,9 @@ export function purposeNote(purpose: string | null | undefined, maxChars: number
   }
   return PURPOSE_NOTE_PREFIX + text;
 }
+
+/** Whether an optional purpose, run_tool's or create_history's, was given: an empty one means none. */
+export const purposeGiven = (purpose: string | null | undefined): boolean => purpose != null && pyStrip(purpose) !== "";
 
 /** The ids of the records in one of a tool run reply's lists, in order, each once. */
 function itemIds(items: unknown): string[] {

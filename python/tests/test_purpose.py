@@ -91,7 +91,15 @@ class TestRunToolPurpose:
         mock_galaxy_instance.make_put_request.assert_not_called()
         assert "urpose" not in result.message
 
-    @pytest.mark.parametrize("purpose", ["", "   ", "two\nlines", "x" * 301])
+    @pytest.mark.parametrize("purpose", ["", "   "])
+    def test_an_empty_purpose_means_none(self, mock_galaxy_instance, purpose):
+        mock_galaxy_instance.tools.run_tool.return_value = {"outputs": [{"id": "d1"}]}
+        with _connected(mock_galaxy_instance):
+            result = run_tool_fn("h1", "fastqc", {}, purpose=purpose)
+        mock_galaxy_instance.make_put_request.assert_not_called()
+        assert "urpose" not in result.message
+
+    @pytest.mark.parametrize("purpose", ["two\nlines", "x" * 301])
     def test_refuses_a_purpose_that_is_not_one_short_paragraph(self, mock_galaxy_instance, purpose):
         with _connected(mock_galaxy_instance), pytest.raises(ValueError) as err:
             run_tool_fn("h1", "fastqc", {}, purpose=purpose)
@@ -133,10 +141,11 @@ class TestCreateHistoryPurpose:
             "Created history 'A'. The purpose could not be saved as its annotation."
         )
 
-    def test_without_a_purpose_the_message_is_unchanged(self, mock_galaxy_instance):
+    @pytest.mark.parametrize("purpose", [None, "", "  "])
+    def test_without_a_purpose_the_message_is_unchanged(self, mock_galaxy_instance, purpose):
         mock_galaxy_instance.histories.create_history.return_value = {"id": "h9", "name": "A"}
         with _connected(mock_galaxy_instance):
-            result = create_history_fn("A")
+            result = create_history_fn("A", purpose=purpose)
         mock_galaxy_instance.histories.update_history.assert_not_called()
         assert result.message == "Created history 'A'"
 

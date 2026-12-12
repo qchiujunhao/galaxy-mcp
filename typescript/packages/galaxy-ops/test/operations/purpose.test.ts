@@ -3,7 +3,13 @@
  * update_purpose, which rewrites only the notes these tools wrote.
  */
 import { describe, it, expect } from "vitest";
-import { purposeNote, saveRunPurpose, updatePurpose, updatePurposeOp } from "../../src/operations/purpose";
+import {
+  purposeGiven,
+  purposeNote,
+  saveRunPurpose,
+  updatePurpose,
+  updatePurposeOp,
+} from "../../src/operations/purpose";
 import { GalaxyAuthError, GalaxyNotFoundError, GalaxyValidationError } from "../../src/errors";
 import { mockClient } from "../util/mock-client";
 import { DEFAULT_POLL } from "../../src/context";
@@ -16,6 +22,12 @@ const ctxWith = (client: any): GalaxyContext => ({
 const NOTE = "AI assistant: Check read quality";
 
 describe("purposeNote", () => {
+  it("takes an empty optional purpose as none, and still refuses one update_purpose needs", () => {
+    expect(purposeNote("  ", 300, { optional: true })).toBeNull();
+    expect(purposeGiven("  ")).toBe(false);
+    expect(() => purposeNote("  ", 300)).toThrow(GalaxyValidationError);
+  });
+
   it("strips the purpose and marks it as the assistant's", () => {
     expect(purposeNote("  Check read quality \n", 300)).toBe(NOTE);
     expect(purposeNote(null, 300)).toBeNull();
