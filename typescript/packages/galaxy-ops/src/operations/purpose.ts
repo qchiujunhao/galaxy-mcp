@@ -16,7 +16,7 @@ import type { AnyOperation, InputOf, Operation } from "./types";
 /**
  * A purpose is why a run was submitted or what a history is for, saved as an annotation so
  * it stays next to the result in Galaxy. The prefix marks the notes these tools wrote, so
- * update_purpose can rewrite them and leave every note a person wrote alone. The checks and
+ * update_purpose rewrites only an empty annotation or one with the prefix. The checks and
  * sentences are the Python server's word for word (server.py, _purpose_note); change both.
  */
 export const PURPOSE_NOTE_PREFIX = "AI assistant: ";
@@ -147,7 +147,7 @@ const input = {
     .describe(
       "The new purpose, replacing the one saved before, as briefly as makes it clear: what the history, " +
         "dataset or collection is for; one paragraph, at most 1000 characters for the history and 300 for " +
-        "a dataset or collection. Anyone the history is shared with can read it: no personal details.",
+        "a dataset or collection. It is kept in Galaxy: no personal details.",
     ),
   datasetIds: z
     .array(z.string())
@@ -315,8 +315,9 @@ export const updatePurposeOp: Operation<typeof input, UpdatedPurposes> = {
   name: "update_purpose", // parity: Python server update_purpose
   domain: "histories",
   summary:
-    "Rewrite the purpose run_tool or create_history saved, when the plan changes. A purpose a person " +
-    "wrote is never replaced: only an empty annotation or one these tools wrote is.",
+    "Rewrite the purpose run_tool or create_history saved, when the plan changes. Only an empty " +
+    'annotation or one starting with "AI assistant: " is replaced, so one a person wrote is left alone ' +
+    "unless it keeps that prefix.",
   input,
   readOnly: false,
   run,

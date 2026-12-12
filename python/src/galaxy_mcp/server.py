@@ -2435,7 +2435,7 @@ def get_tool_citations(tool_id: str) -> GalaxyResult:
 
 # A purpose is why a run was submitted or what a history is for, saved as an annotation so
 # it stays next to the result in Galaxy. The prefix marks the notes these tools wrote, so
-# update_purpose can rewrite them and leave every note a person wrote alone. The checks and
+# update_purpose rewrites only an empty annotation or one with the prefix. The checks and
 # sentences are the other server's word for word (purpose.ts); change both.
 PURPOSE_NOTE_PREFIX = "AI assistant: "
 # One limit per target: a dataset's or collection's purpose, a run's outputs included, and
@@ -2586,8 +2586,8 @@ def run_tool(
         purpose: Why this run is submitted, as briefly as makes it clear, e.g. "Check
                  read quality before trimming"; one paragraph, at most 300 characters.
                  Saved as the annotation of the outputs Galaxy reports, so the reason
-                 stays next to the result. Anyone the history is shared with can read
-                 it: the analysis purpose only, no personal details. Optional.
+                 stays next to the result. It is kept in Galaxy: the analysis purpose
+                 only, no personal details. Optional.
 
     Returns:
         GalaxyResult with:
@@ -2888,11 +2888,11 @@ def create_history(history_name: str, purpose: str | None = None) -> GalaxyResul
                       - Include project/sample name: "RNA-seq Sample A"
                       - Include date if relevant: "ChIP-seq 2024-01"
                       - Be specific: "BWA alignment of patient_001"
-        purpose: What the history is for, as briefly as makes it clear to someone
-                 opening it in Galaxy: usually the question, the input data and the
-                 planned steps; one paragraph, at most 1000 characters. Saved as the
-                 history's annotation. Anyone the history is shared with can read it:
-                 the analysis purpose only, no personal details. Optional;
+        purpose: What the history is for, as briefly as makes it clear when it is opened
+                 in Galaxy later: usually the question, the input data and the planned
+                 steps; one paragraph, at most 1000 characters. Saved as the history's
+                 annotation, which is kept in Galaxy: the analysis purpose only, no
+                 personal details. Optional;
                  update_purpose rewrites it as the analysis moves on.
 
     Returns:
@@ -3017,8 +3017,9 @@ def update_purpose(
     collection_ids: list[str] | None = None,
 ) -> GalaxyResult:
     """
-    Rewrite the purpose run_tool or create_history saved, when the plan changes. A purpose
-    a person wrote is never replaced: only an empty annotation or one these tools wrote is.
+    Rewrite the purpose run_tool or create_history saved, when the plan changes. Only an
+    empty annotation or one starting with "AI assistant: " is replaced, so one a person
+    wrote is left alone unless it keeps that prefix.
 
     Args:
         history_id: Encoded id of the history. Without dataset_ids or collection_ids, the
@@ -3026,7 +3027,7 @@ def update_purpose(
         purpose: The new purpose, replacing the one saved before, as briefly as makes it
                  clear: what the history, dataset or collection is for; one paragraph, at
                  most 1000 characters for the history and 300 for a dataset or collection.
-                 Anyone the history is shared with can read it: no personal details.
+                 It is kept in Galaxy: no personal details.
         dataset_ids: Encoded ids of datasets in that history whose purpose is rewritten
                      instead.
         collection_ids: Encoded ids of collections in that history whose purpose is

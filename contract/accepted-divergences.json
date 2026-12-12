@@ -121,7 +121,7 @@
         "kind": "missing-builtin-param",
         "observed": "python=type=string required=false default=none",
         "status": "intentional",
-        "reason": "Only here, and on purpose: what the history is for, written as its annotation straight after it is made, so someone opening it in Galaxy reads why it exists. Prefixed `AI assistant: ` so update_purpose can tell the note from one a person wrote. Galaxy's server takes a name only."
+        "reason": "Only here, and on purpose: what the history is for, written as its annotation straight after it is made, so the history says in Galaxy why it exists. Prefixed `AI assistant: `, which is what update_purpose looks for before it replaces one. Galaxy's server takes a name only."
       },
       {
         "tool": "download_dataset",
@@ -569,7 +569,7 @@
         "kind": "missing-builtin-param",
         "observed": "python=type=string required=false default=none",
         "status": "intentional",
-        "reason": "Only here, and on purpose: why the run was submitted, written as the annotation of the output datasets and collections Galaxy's reply lists, so the reason stays next to the result. Prefixed `AI assistant: ` so update_purpose can tell the note from one a person wrote. A collection's note counts only when Galaxy echoes it back, since Galaxy before 27.0 drops it."
+        "reason": "Only here, and on purpose: why the run was submitted, written as the annotation of the output datasets and collections Galaxy's reply lists, so the reason stays next to the result. Prefixed `AI assistant: `, which is what update_purpose looks for before it replaces one. A collection's note counts only when Galaxy echoes it back, since Galaxy before 27.0 drops it."
       },
       {
         "tool": "search_iwc_workflows",
@@ -633,7 +633,7 @@
         "kind": "missing-builtin-tool",
         "observed": "python=write (tag) params=[collection_ids type=array&items<string> required=false default=none; dataset_ids type=array&items<string> required=false default=none; history_id type=string required=true default=none; purpose type=string required=true default=none]",
         "status": "intentional",
-        "reason": "Only here, and on purpose: rewrites the purpose run_tool or create_history saved on a history, its datasets or its collections. It reads each annotation first and replaces only an empty one or one prefixed `AI assistant: `, so a note a person wrote is never overwritten; update_history's annotation has no such check."
+        "reason": "Only here, and on purpose: rewrites the purpose run_tool or create_history saved on a history, its datasets or its collections. It reads each annotation first and replaces only an empty one or one starting with `AI assistant: `: one a person wrote is left alone unless it keeps that prefix, so an edited note that still starts with it can be replaced. update_history's annotation has no such check."
       },
       {
         "tool": "update_page",

@@ -101,7 +101,7 @@
               }
             ],
             "default": null,
-            "description": "What the history is for, as briefly as makes it clear to someone\n     opening it in Galaxy: usually the question, the input data and the\n     planned steps; one paragraph, at most 1000 characters. Saved as the\n     history's annotation. Anyone the history is shared with can read it:\n     the analysis purpose only, no personal details. Optional;\n     update_purpose rewrites it as the analysis moves on."
+            "description": "What the history is for, as briefly as makes it clear when it is opened\n     in Galaxy later: usually the question, the input data and the planned\n     steps; one paragraph, at most 1000 characters. Saved as the history's\n     annotation, which is kept in Galaxy: the analysis purpose only, no\n     personal details. Optional;\n     update_purpose rewrites it as the analysis moves on."
           }
         },
         "required": [
@@ -1699,7 +1699,7 @@
               }
             ],
             "default": null,
-            "description": "Why this run is submitted, as briefly as makes it clear, e.g. \"Check\n     read quality before trimming\"; one paragraph, at most 300 characters.\n     Saved as the annotation of the outputs Galaxy reports, so the reason\n     stays next to the result. Anyone the history is shared with can read\n     it: the analysis purpose only, no personal details. Optional."
+            "description": "Why this run is submitted, as briefly as makes it clear, e.g. \"Check\n     read quality before trimming\"; one paragraph, at most 300 characters.\n     Saved as the annotation of the outputs Galaxy reports, so the reason\n     stays next to the result. It is kept in Galaxy: the analysis purpose\n     only, no personal details. Optional."
           }
         },
         "required": [
@@ -2029,7 +2029,7 @@
           },
           "purpose": {
             "type": "string",
-            "description": "The new purpose, replacing the one saved before, as briefly as makes it\n     clear: what the history, dataset or collection is for; one paragraph, at\n     most 1000 characters for the history and 300 for a dataset or collection.\n     Anyone the history is shared with can read it: no personal details."
+            "description": "The new purpose, replacing the one saved before, as briefly as makes it\n     clear: what the history, dataset or collection is for; one paragraph, at\n     most 1000 characters for the history and 300 for a dataset or collection.\n     It is kept in Galaxy: no personal details."
           },
           "dataset_ids": {
             "anyOf": [
