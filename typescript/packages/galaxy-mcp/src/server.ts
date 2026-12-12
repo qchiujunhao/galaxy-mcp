@@ -212,8 +212,15 @@ const CARD_CALLABLE = new Set(
 );
 const CARD_UPLOAD = ["start_file_upload", "finish_file_upload"];
 
-/** Galaxy's tus endpoint, which a card that takes uploads probes from its frame before it offers Upload file. */
-const uploadEndpoint = (ctx: GalaxyContext) => (ctx.baseUrl ? `${ctx.baseUrl.replace(/\/+$/, "")}${UPLOAD_ROUTE}/` : undefined);
+/**
+ * Galaxy's tus endpoint, which a card that takes uploads probes from its frame before it offers
+ * Upload file. Built on the address get_galaxy_connections shows, so nothing in the configured URL
+ * that could carry a secret reaches the card.
+ */
+const uploadEndpoint = (ctx: GalaxyContext) => {
+  const shown = shownUrl(ctx.baseUrl);
+  return shown === null ? {} : { upload_endpoint: `${shown.replace(/\/+$/, "")}${UPLOAD_ROUTE}/` };
+};
 
 /**
  * One MCP server over one Galaxy context, or over several by name (see servers.ts). Contexts
@@ -244,7 +251,14 @@ export function buildServer(
   const register = (
     name: string,
     op: (typeof allOperations)[number],
-    extra: { guidance?: string; note?: string; _meta?: Record<string, unknown>; also?: Also } = {},
+    extra: {
+      guidance?: string;
+      note?: string;
+      _meta?: Record<string, unknown>;
+      also?: Also;
+      /** Added to `data` like `also`, but known before the read, so counted in its budget. */
+      fixed?: (ctx: GalaxyContext) => Record<string, unknown>;
+    } = {},
   ) => {
     // Advertised, validated and decoded under the Python parameter names; the op is handed
     // back its own. See wire-names.ts for why the rename stops at the top level.
@@ -277,8 +291,11 @@ export function buildServer(
         if ("error" in galaxy) return toolResult(name, { success: false, message: galaxy.error });
         // Started beside the read rather than after it; `also` settles its own failures.
         const added = extra.also?.(input as Record<string, unknown>, galaxy.ctx);
-        // The budget is measured on what is sent, so on the result with its server named.
-        const tagged = <T extends object>(result: T) => from(result, galaxy.server);
+        // The budget is measured on what is sent, so on the result with its server named and
+        // what is fixed added.
+        const fixed = extra.fixed?.(galaxy.ctx);
+        const tagged = <T extends { success: boolean; data?: unknown }>(result: T) =>
+          from(fixed && result.success ? { ...result, data: { ...(result.data as object), ...fixed } } : result, galaxy.server);
         const result = await runWithEnvelope(op as never, input as never, galaxy.ctx, (r) => JSON.stringify(tagged(r)));
         if (result.success && added) Object.assign(result.data as object, await added);
         return toolResult(name, tagged(result));
@@ -338,11 +355,12 @@ export function buildServer(
       registerCard(server, name, card, origin, uploadTo);
       const op = allOperations.find((candidate) => candidate.name === operation)!;
       // A card that can upload is told where Galaxy's tus endpoint is, for the frame to probe.
-      const added: Also | undefined =
-        cardUploads && card.upload
-          ? async (input, ctx) => ({ ...(await also?.(input, ctx)), upload_endpoint: uploadEndpoint(ctx) })
-          : also;
-      register(name, op, { guidance, _meta: { ui: { resourceUri: card.uri } }, ...(added && { also: added }) });
+      register(name, op, {
+        guidance,
+        _meta: { ui: { resourceUri: card.uri } },
+        ...(also && { also }),
+        ...(cardUploads && card.upload && { fixed: uploadEndpoint }),
+      });
     }
     registerCard(server, "show_datasets", datasetsCard, origin);
     const shownShape = { ...showDatasetsShape, ...serverParam };

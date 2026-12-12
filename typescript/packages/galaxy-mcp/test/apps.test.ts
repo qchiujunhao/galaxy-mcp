@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createGalaxyContext } from "@galaxyproject/galaxy-ops";
+import { createGalaxyContext, OUTPUT_BUDGET_BYTES } from "@galaxyproject/galaxy-ops";
 import { cardPage, galaxyLabel } from "../src/apps/card-page";
 import { DATASETS_CARD_URI, HISTORIES_CARD_URI, HISTORY_CARD_URI, datasetsCard, historiesCard, historyCard } from "../src/apps/cards";
 import { buildServer, toolNames } from "../src/server";
@@ -636,5 +636,42 @@ describe("the history card's probe of Galaxy's upload route", () => {
     };
     expect((await shown(false)).upload_endpoint).toBe(TUS_ENDPOINT);
     expect((await shown(true)).upload_endpoint).toBeUndefined();
+  });
+
+  it("names the route without anything in the configured URL that could carry a secret", async () => {
+    // The client reads as before; only the address the server holds has changed.
+    const secret = { ...ctx, baseUrl: "https://user:pw@galaxy.invalid/sub/?key=s3cret#frag" };
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await buildServer(secret, { apps: true, allowLocalFiles: false }).connect(serverSide);
+    const client = new Client({ name: "apps-test", version: "0" });
+    await client.connect(clientSide);
+    const result = await client.callTool({ name: "show_history", arguments: { history_id: "h1", limit: 5 } });
+    const { upload_endpoint } = JSON.parse((result.content as { text: string }[])[0]!.text).data;
+    expect(upload_endpoint).toBe("https://galaxy.invalid/sub/api/upload/resumable_upload/");
+  });
+
+  it("keeps a long history's result within the output budget with the route added", async () => {
+    let rows: unknown[] = [];
+    const long = createGalaxyContext({
+      baseUrl: "http://galaxy.invalid",
+      apiKey: "k",
+      fetchImpl: async (request) => {
+        const url = new URL(request instanceof Request ? request.url : String(request));
+        if (url.pathname === "/api/histories/h9/contents") return Response.json({ contents: rows, stats: { total_matches: rows.length } });
+        return new Response("not found", { status: 404 });
+      },
+    });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await buildServer(long, { apps: true, allowLocalFiles: false }).connect(serverSide);
+    const client = new Client({ name: "apps-test", version: "0" });
+    await client.connect(clientSide);
+    // Names of every length over a row's worth, so some page is cut to just under the budget.
+    for (let length = 400; length < 520; length++) {
+      rows = Array.from({ length: 100 }, (_, i) => ({ ...contents[0], id: `d${i}`, hid: i + 1, name: "n".repeat(length) }));
+      const result = await client.callTool({ name: "show_history", arguments: { history_id: "h9", limit: 100 } });
+      const text = (result.content as { text: string }[])[0]!.text;
+      expect(JSON.parse(text).data.upload_endpoint).toBe(TUS_ENDPOINT);
+      expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(OUTPUT_BUDGET_BYTES);
+    }
   });
 });
