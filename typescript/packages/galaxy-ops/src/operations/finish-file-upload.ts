@@ -48,8 +48,9 @@ async function run(i: In, ctx: GalaxyContext): Promise<FinishFileUploadResult> {
   const received = head.response.headers.get("upload-offset") ?? "";
   const expected = head.response.headers.get("upload-length") ?? "";
   if (!head.response.ok || !DIGITS.test(received) || !DIGITS.test(expected)) {
+    // Missing or expired, it is not there: a not-found error either way.
     throw statusError(
-      head.response.ok ? 404 : status,
+      404,
       "Galaxy has no upload with this session_id; it may have expired. Start again with start_file_upload. " +
         "No dataset was created.",
     );

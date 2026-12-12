@@ -315,6 +315,7 @@ const EXIT_CODES: Record<string, number> = {
   "delete_user_tool/not_found": 66,
   "delete_user_tool/not_found_with_an_empty_body": 66,
   "finish_file_upload/no_such_upload": 66,
+  "finish_file_upload/expired_upload": 66,
   "get_collection_details/not_found": 66,
   "get_history_details/not_found": 66,
   "get_invocations/malformed_id": 66,
