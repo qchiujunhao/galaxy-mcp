@@ -345,6 +345,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       probe();
     } catch (error) {
       view = null;
+      uploadable = null;
       failure = error.message;
     }
     opened = null;
@@ -425,15 +426,29 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     render();
   }
 
+  /** Whether Upload file is on offer: the route answers, and the history the card is on takes uploads. */
+  function canUpload() {
+    return Boolean(UPLOADS && reachable && canCallTools && view && kept.history_id && uploadable === kept.history_id);
+  }
+
   /**
    * The user's file, from this frame straight to Galaxy with tus: the server opens the upload and
    * makes the dataset, and the bytes never pass through it.
    */
   async function uploadFile(file) {
+    if (sending) return;
+    // The host may have moved the card on while the picker was open.
+    if (!canUpload()) {
+      uploaded = { text: "This card no longer shows a history that takes uploads, so nothing was sent.", failed: true };
+      return render();
+    }
     if (!file.size) {
       uploaded = { text: "The file is empty.", failed: true };
       return render();
     }
+    // Where the file goes is fixed now: a frame reused meanwhile changes none of it.
+    const historyId = kept.history_id;
+    const endpoint = uploadEndpoint;
     const target = kept.server ? { server: kept.server } : {};
     sending = { name: file.name, sent: 0, size: file.size };
     uploaded = null;
@@ -441,18 +456,21 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     try {
       const started = envelope(await request("tools/call", { name: "start_file_upload", arguments: { ...target, file_name: file.name, size: file.size } })).data;
       // The file goes only to the route this card probed, whatever the result says.
-      if (!onRoute(started?.upload_url)) throw new Error("Galaxy named an upload address outside its upload route, so nothing was sent.");
+      if (!onRoute(started?.upload_url, endpoint)) throw new Error("Galaxy named an upload address outside its upload route, so nothing was sent.");
       await sendFile(file, started.upload_url, started.chunk_bytes);
       const added = envelope(await request("tools/call", {
         name: "finish_file_upload",
-        arguments: { ...target, history_id: kept.history_id, session_id: started.session_id, file_name: file.name },
+        arguments: { ...target, history_id: historyId, session_id: started.session_id, file_name: file.name },
       })).data;
       // Named by its number, since in the default order a long history lists it out of sight.
       const hid = added?.outputs?.[0]?.hid;
       uploaded = { text: "Added " + file.name + (typeof hid === "number" ? " as dataset " + hid + "." : " to this history.") };
-      await refresh().catch((error) => {
-        uploaded.text += " The list could not be refreshed: " + error.message;
-      });
+      // The list is refreshed only if it still shows that history.
+      if (kept.history_id === historyId) {
+        await refresh().catch((error) => {
+          uploaded.text += " The list could not be refreshed: " + error.message;
+        });
+      }
     } catch (error) {
       uploaded = { text: String(error.message).replace(/^Error calling tool '\\w+': /, ""), failed: true };
     } finally {
@@ -461,11 +479,11 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     }
   }
 
-  /** Whether \`url\` is an upload under the probed endpoint, compared as a browser reads both. */
-  function onRoute(url) {
+  /** Whether \`url\` is an upload under the probed \`endpoint\`, compared as a browser reads both. */
+  function onRoute(url, endpoint) {
     try {
       const upload = new URL(url);
-      const route = new URL(uploadEndpoint);
+      const route = new URL(endpoint);
       return upload.origin === route.origin && upload.pathname.startsWith(route.pathname) && upload.pathname.length > route.pathname.length;
     } catch {
       return false;
@@ -535,6 +553,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   /** The history again from its first row, so the new dataset shows; the card keeps its title. */
   async function refresh() {
     const page = read(envelope(await request("tools/call", { name: PAGE_TOOL, arguments: { ...kept, limit: FETCH, offset: 0 } })), kept);
+    // A failed result meanwhile leaves no list to refresh.
+    if (!view) return;
     view = { ...view, items: page.items, total: page.total, nextOffset: page.nextOffset };
     shown = Math.min(Math.max(shown, STEP), view.items.length);
     opened = null;
@@ -569,7 +589,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
         ),
       ),
       el("div", { className: "header-actions" },
-        UPLOADS && reachable && canCallTools && view && kept.history_id && uploadable === kept.history_id
+        canUpload()
           ? el("button", { type: "button", className: "link", disabled: Boolean(sending) || loading, onclick: () => picker.click() }, "Upload file")
           : null,
         UPLOADS ? picker : null,

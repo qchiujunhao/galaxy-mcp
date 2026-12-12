@@ -607,6 +607,71 @@ describe("the history card's Upload file", () => {
     expect(card.root.text).toContain("The connection to Galaxy kept dropping, so the upload stopped. Try again.");
   });
 
+  it("finishes into the history it started on when the host moves the card mid-upload, and leaves the new list alone", async () => {
+    let moved = false;
+    let card: ReturnType<typeof runCard> | undefined;
+    const started = await uploading(async (_url, init) => {
+      if (!moved) {
+        moved = true;
+        await card!.deliver({ method: "ui/notifications/tool-input", params: { arguments: { history_id: "h2" } } });
+      }
+      const next = Number(init.headers["Upload-Offset"]) + String(init.body).length;
+      return new Response(null, { status: 204, headers: { "Upload-Offset": String(next) } });
+    });
+    card = started.card;
+    await pick(card, file("a\tb\n"), started.answerCalls);
+    // The move inside the PATCH costs the upload a few turns; answer on until it settles.
+    for (let i = 0; i < 6; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await started.answerCalls();
+    }
+    const finish = started.calls.find((m) => m.params.name === "finish_file_upload")!;
+    expect(finish.params.arguments.history_id).toBe("h1");
+    expect(started.calls.map((m) => m.params.name)).toEqual(["start_file_upload", "finish_file_upload"]);
+    expect(card.root.text).toContain("Added counts.tsv as dataset 9.");
+  });
+
+  it("sends nothing when the host moved the card to a history that takes no uploads while the picker was open", async () => {
+    const { card, calls, answerCalls } = await uploading(() => Promise.reject(new Error("not reached")));
+    await card.click("Upload file");
+    await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { history_id: "h2" } } });
+    expect(card.button("Upload file")).toBeUndefined();
+    const picker = card.root.all((n) => n.tag === "input")[0]!;
+    picker.files = [file("a\tb\n")];
+    await picker.listeners.change!();
+    await answerCalls();
+    expect(card.root.text).toContain("This card no longer shows a history that takes uploads, so nothing was sent.");
+    expect(calls).toEqual([]);
+  });
+
+  it("does not bring back a list that a failed result replaced while it was refreshed", async () => {
+    let card: ReturnType<typeof runCard> | undefined;
+    const started = await uploading(async (_url, init) => {
+      const next = Number(init.headers["Upload-Offset"]) + String(init.body).length;
+      return new Response(null, { status: 204, headers: { "Upload-Offset": String(next) } });
+    }, {
+      get_history_contents: undefined,
+    });
+    card = started.card;
+    await card.click("Upload file");
+    const picker = card.root.all((n) => n.tag === "input")[0]!;
+    picker.files = [file("a\tb\n")];
+    const done = picker.listeners.change!();
+    // Answer start and finish; then, before the refresh is answered, the host hands a failure.
+    for (let i = 0; i < 4; i++) {
+      for (const message of card.sent.filter((m) => m.method === "tools/call" && !started.calls.includes(m))) {
+        const name = message.params.name as string;
+        if (name === "get_history_contents") {
+          await card.deliver({ method: "ui/notifications/tool-result", params: { isError: true, content: [{ type: "text", text: "Galaxy is down" }] } });
+        }
+        await started.answerCalls();
+      }
+    }
+    await done;
+    expect(card.scope()).toBe("Could not load");
+    expect(card.rows()).toEqual([]);
+  });
+
   it("passes on Galaxy's refusal without the tool-call wrapping", async () => {
     const refused = { isError: true, content: [{ type: "text", text: "Error calling tool 'start_file_upload': Galaxy refused an upload of 4 bytes." }] };
     const { card, answerCalls } = await uploading(() => Promise.reject(new Error("not reached")), { start_file_upload: refused });
