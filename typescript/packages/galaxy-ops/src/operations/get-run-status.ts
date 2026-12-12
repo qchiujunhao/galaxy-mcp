@@ -238,6 +238,17 @@ async function readJobs(ctx: GalaxyContext, run: RunStatus, asked: string[]): Pr
 }
 
 const MAX_SUBINVOCATIONS = 20;
+// Why a run's sub-workflow jobs were not all counted. The run card keeps checking on the first,
+// which a later check can resolve, and stops on the second, which it cannot. server.py's
+// _RUN_UNCOUNTED.
+const UNCOUNTED = {
+  version:
+    "Galaxy did not report the jobs of every sub-workflow in this run; check them with " +
+    "get_invocations before relying on it.",
+  too_many:
+    `This run has more than ${MAX_SUBINVOCATIONS} sub-workflows, more than get_run_status ` +
+    "reads; check them with get_invocations before relying on it.",
+};
 const JOB_READS = 6;
 
 // The names runs are labelled with, read once: a card checks a run every few seconds, and a
@@ -374,18 +385,19 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
   const states = summaryStates(summary);
   let populatedState = summary.populated_state;
   // Before 26.0 a jobs summary leaves sub-workflows' jobs out, so they are added here; from
-  // 26.0 it counts them itself. A server that will not say its version is not added to, and
-  // is then never called completed or empty.
-  let everyJob = true;
+  // 26.0 it counts them itself. A run whose sub-workflow jobs are not all counted -- the server
+  // would not say its version, which a later check may learn, or the run has more
+  // sub-invocations than are read -- is never called completed or empty.
+  let uncounted: keyof typeof UNCOUNTED | null = null;
   const subIds = subinvocationIds(invocation);
   if (subIds.length) {
     const version = (await ctx.galaxyVersion?.())?.version;
-    if (!version) everyJob = false;
+    if (!version) uncounted = "version";
     else if (!satisfiesRequirement(version, ">=26.0")) {
       const sub = await subworkflowJobs(ctx, subIds);
       for (const [subState, count] of Object.entries(sub.states)) states[subState] = (states[subState] ?? 0) + count;
       if (populatedState !== "failed" && sub.populated) populatedState = sub.populated;
-      everyJob = sub.everyOne;
+      if (!sub.everyOne) uncounted = "too_many";
     }
   }
   run.job_counts = countJobs(states);
@@ -399,13 +411,11 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
   const outcome = invocationOutcome(scheduling, states);
   if (outcome === "failing" || outcome === "failed") run.state = outcome;
   else run.state = jobsState(states, run.job_counts, populated);
-  // A failure stands, but uncounted jobs may still run, so it is not settled.
-  if (!everyJob && run.state === "failed") run.state = "failing";
-  if (!everyJob && (run.state === "completed" || run.state === "empty")) {
+  // A failure stands, but jobs a later check may count can still run, so it is not settled.
+  if (uncounted === "version" && run.state === "failed") run.state = "failing";
+  if (uncounted && (run.state === "completed" || run.state === "empty")) {
     run.state = "unknown";
-    run.reason =
-      "Galaxy did not report the jobs of every sub-workflow in this run; check them with " +
-      "get_invocations before relying on it.";
+    run.reason = UNCOUNTED[uncounted];
   }
   if (state === "cancelling") {
     run.state = "running";

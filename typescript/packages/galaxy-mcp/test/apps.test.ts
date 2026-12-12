@@ -369,6 +369,20 @@ describe("the run status card", () => {
     expect(card.calls()).toEqual([]);
   });
 
+  it("stops checking a run with more sub-workflows than get_run_status reads", async () => {
+    const answer = JSON.parse(runAnswer("workflow_completed").content[0]!.text);
+    answer.data.state = "unknown";
+    answer.data.reason =
+      "This run has more than 20 sub-workflows, more than get_run_status reads; check them with get_invocations before relying on it.";
+    const clock = manualClock();
+    const card = runCard(cardPage(runStatusCard), clock);
+    await card.initialize();
+    await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { invocation_id: "1c1c1c1c1c1c1c1c" } } });
+    await card.deliver({ method: "ui/notifications/tool-result", params: { content: [{ type: "text", text: JSON.stringify(answer) }] } });
+    await clock.advance(120_000);
+    expect(card.calls()).toEqual([]);
+  });
+
   it("keeps checking a run whose sub-workflow jobs went uncounted, at the idle pace", async () => {
     const answer = JSON.parse(runAnswer("workflow_completed").content[0]!.text);
     answer.data.state = "unknown";

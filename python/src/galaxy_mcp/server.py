@@ -4642,6 +4642,18 @@ def _read_jobs(gi: GalaxyInstance, run: dict[str, Any], job_ids: list[str]) -> N
 
 
 _RUN_MAX_SUBINVOCATIONS = 20
+# Why a run's sub-workflow jobs were not all counted. The run card keeps checking on the
+# first, which a later check can resolve, and stops on the second, which it cannot.
+_RUN_UNCOUNTED = {
+    "version": (
+        "Galaxy did not report the jobs of every sub-workflow in this run; check them with "
+        "get_invocations before relying on it."
+    ),
+    "too_many": (
+        f"This run has more than {_RUN_MAX_SUBINVOCATIONS} sub-workflows, more than "
+        "get_run_status reads; check them with get_invocations before relying on it."
+    ),
+}
 
 # The names runs are labelled with, read once: a card checks a run every few seconds, and a
 # tool's or a workflow's name does not change under it. Kept per server and caller, since a
@@ -4765,16 +4777,18 @@ def _read_invocation(gi: GalaxyInstance, run: dict[str, Any], invocation_id: str
     states = _summary_states(summary)
     populated_state = summary.get("populated_state")
     # Before 26.0 a jobs summary leaves sub-workflows' jobs out, so they are added here; from
-    # 26.0 it counts them itself. A server that will not say its version is not added to,
-    # and is then never called completed or empty.
-    every_job = True
+    # 26.0 it counts them itself. A run whose sub-workflow jobs are not all counted -- the
+    # server would not say its version, which a later check may learn, or the run has more
+    # sub-invocations than are read -- is never called completed or empty.
+    uncounted = None
     sub_ids = _subinvocation_ids(invocation)
     if sub_ids:
         version = _connected_galaxy_version(ensure_connected())
         if version is None:
-            every_job = False
+            uncounted = "version"
         elif not satisfies(version, ">=26.0"):
-            sub_states, sub_populated, every_job = _subworkflow_jobs(gi, sub_ids)
+            sub_states, sub_populated, every_one = _subworkflow_jobs(gi, sub_ids)
+            uncounted = None if every_one else "too_many"
             for sub_state, count in sub_states.items():
                 states[sub_state] = states.get(sub_state, 0) + count
             if populated_state != "failed" and sub_populated:
@@ -4792,15 +4806,12 @@ def _read_invocation(gi: GalaxyInstance, run: dict[str, Any], invocation_id: str
         run["state"] = outcome
     else:
         run["state"] = _jobs_state(states, run["job_counts"], populated)
-    # A failure stands, but uncounted jobs may still run, so it is not settled.
-    if not every_job and run["state"] == "failed":
+    # A failure stands, but jobs a later check may count can still run, so it is not settled.
+    if uncounted == "version" and run["state"] == "failed":
         run["state"] = "failing"
-    if not every_job and run["state"] in ("completed", "empty"):
+    if uncounted and run["state"] in ("completed", "empty"):
         run["state"] = "unknown"
-        run["reason"] = (
-            "Galaxy did not report the jobs of every sub-workflow in this run; check them with "
-            "get_invocations before relying on it."
-        )
+        run["reason"] = _RUN_UNCOUNTED[uncounted]
     if state == "cancelling":
         run["state"] = "running"
         run["reason"] = (
