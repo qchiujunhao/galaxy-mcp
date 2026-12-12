@@ -183,6 +183,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   let checkWhenVisible = false;
   let inView = true; // whether the frame is on screen, as far as it can tell
   let unchanged = 0; // checks in a row that found nothing new
+  let generation = 0; // bumped by a new result or teardown, so a check from before is dropped
+  let tornDown = false;
   let origin = GALAXY;
 
   function post(message) {
@@ -218,6 +220,9 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     } else if (message.method === "ui/notifications/tool-result") {
       show(message.params);
     } else if (message.method === "ui/resource-teardown") {
+      tornDown = true;
+      generation++;
+      checkWhenVisible = false;
       clearTimeout(refreshTimer);
       refreshTimer = null;
       post({ jsonrpc: "2.0", id: message.id, result: {} });
@@ -322,6 +327,11 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   }
 
   function show(result) {
+    // A new result replaces whatever an earlier check was going to say.
+    generation++;
+    checking = false;
+    checkWhenVisible = false;
+    unchanged = 0;
     try {
       view = read(follow(envelope(result)), kept);
       failure = null;
@@ -346,7 +356,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   function schedule() {
     clearTimeout(refreshTimer);
     refreshTimer = null;
-    if (!REFRESH || !OPEN_TOOL || !canCallTools || !view?.pending || failure) return;
+    if (tornDown || !REFRESH || !OPEN_TOOL || !canCallTools || !view?.pending || failure) return;
     const seconds = unchanged >= 3 ? Math.max(REFRESH, 60) : REFRESH;
     refreshTimer = setTimeout(() => {
       refreshTimer = null;
@@ -369,12 +379,14 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
 
   /** Ask again. A failure keeps the last result on show and says why under it, with Retry. */
   async function check() {
-    if (checking) return;
+    if (checking || tornDown) return;
+    const asked = generation;
     checking = true;
     failure = null;
     render();
     try {
       const next = read(follow(envelope(await request("tools/call", { name: OPEN_TOOL, arguments: opening }))), kept);
+      if (asked !== generation) return;
       unchanged = JSON.stringify(next) === JSON.stringify(view) ? unchanged + 1 : 0;
       // The open detail follows its item wherever the new answer lists it, by kind and id:
       // a dataset and a collection can share an id.
@@ -387,12 +399,15 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
         opened = at === -1 ? null : at;
       }
     } catch (error) {
+      if (asked !== generation) return;
       failure = error.message;
       retry = check;
     } finally {
-      checking = false;
-      render();
-      schedule();
+      if (asked === generation) {
+        checking = false;
+        render();
+        schedule();
+      }
     }
   }
 

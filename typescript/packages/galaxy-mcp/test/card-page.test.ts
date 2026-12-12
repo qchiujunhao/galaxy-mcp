@@ -315,6 +315,36 @@ describe("a card that follows something under way", () => {
     expect(card.calls()).toHaveLength(1);
   });
 
+  it("drops a check that was in flight when a new result arrived, and follows the new one", async () => {
+    const { card, clock } = await opened("running", ["first.bam"]);
+    await clock.advance(15_000);
+    const stale = card.sent.at(-1)!.id;
+    await card.deliver({ method: "ui/notifications/tool-result", params: job("running", ["other.bam"]) });
+    await card.deliver({ id: stale, result: job("done", ["first.bam"]) });
+    expect(card.rows()).toEqual(["other.bam"]);
+    await clock.advance(15_000);
+    expect(card.calls()).toHaveLength(2);
+  });
+
+  it("checks nothing more once torn down, even with a check in flight", async () => {
+    const { card, clock } = await opened("running");
+    await clock.advance(15_000);
+    const inFlight = card.sent.at(-1)!.id;
+    await card.deliver({ id: 999, method: "ui/resource-teardown", params: {} });
+    await card.deliver({ id: inFlight, result: job("running") });
+    await clock.advance(120_000);
+    expect(card.calls()).toHaveLength(1);
+  });
+
+  it("forgets a check put off while out of view once the result settles", async () => {
+    const { card, clock } = await opened("running");
+    await card.setInView(false);
+    await clock.advance(15_000);
+    await card.deliver({ method: "ui/notifications/tool-result", params: job("done") });
+    await card.setInView(true);
+    expect(card.calls()).toEqual([]);
+  });
+
   it("checks a minute apart once a few checks found nothing new, and quickly again after a change", async () => {
     const { card, clock } = await opened("running", ["first.bam"]);
     for (let n = 1; n <= 3; n++) {
