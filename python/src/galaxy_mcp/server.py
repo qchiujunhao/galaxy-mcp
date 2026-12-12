@@ -3062,7 +3062,7 @@ def update_purpose(
         )
 
     not_ours = "Its annotation was not written by these tools."
-    updated: list[str] = []
+    updated: list[dict[str, str]] = []
     unchanged: list[dict[str, str]] = []
     if targets is None:
         # The history's own purpose fails the way update_history does when Galaxy refuses.
