@@ -4721,6 +4721,21 @@ def run_status_cases(add: AddCase) -> None:
 
     add(
         "get_run_status",
+        "workflow_completed_with_skipped_jobs",
+        "a conditional step skipped: completed, and the message says how many jobs did not run",
+        {"invocation_id": RUN_INVOCATION},
+        lambda: get_run_status_fn(invocation_id=RUN_INVOCATION),
+        [
+            route(f"/api/invocations/{RUN_INVOCATION}", run_invocation("scheduled")),
+            route("/api/workflows/w0000001", {"id": "w0000001", "name": "RNA-seq QC"}),
+            route(
+                f"/api/invocations/{RUN_INVOCATION}/jobs_summary",
+                summary(RUN_INVOCATION, {"ok": 1, "skipped": 3}),
+            ),
+        ],
+    )
+    add(
+        "get_run_status",
         "workflow_subworkflow_before_26_0",
         "Galaxy 25.0 leaves a sub-workflow's jobs out of the jobs summary, so they are read "
         "and added: running, not completed",

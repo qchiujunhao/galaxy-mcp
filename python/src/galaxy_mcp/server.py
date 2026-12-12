@@ -4543,6 +4543,17 @@ def _count_jobs(states: dict[str, Any]) -> dict[str, int]:
     return counts
 
 
+def _run_message(run: dict[str, Any]) -> str:
+    """The state's sentence; a completed run with jobs that did not run says how many."""
+    skipped = (run.get("job_counts") or {}).get("other", 0)
+    if run["state"] == "completed" and skipped:
+        return (
+            f"Every job that ran completed successfully; {skipped} were skipped and did not run. "
+            "Read the outputs to review the results."
+        )
+    return _RUN_STATE_SENTENCES[run["state"]]
+
+
 def _jobs_state(states: dict[str, int], counts: dict[str, int], populated: bool) -> str:
     """One word for a set of jobs. `populated` is whether every job the run will have exists.
     Failed, paused and still moving are counted as get_invocations counts them (_job_tally).
@@ -4868,7 +4879,7 @@ def get_run_status(
     return GalaxyResult(
         data=run,
         success=True,
-        message=_RUN_STATE_SENTENCES[run["state"]],
+        message=_run_message(run),
     )
 
 

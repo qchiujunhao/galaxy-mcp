@@ -77,6 +77,18 @@ const MAX_OUTPUTS = 50;
 /** Galaxy's WarningReason values (schema/invocation.py): messages that are not why a run stopped. */
 const WARNING_REASONS = new Set(["workflow_output_not_found"]);
 const MAX_JOBS_ASKED = 100;
+
+/** The state's sentence; a completed run with jobs that did not run says how many. server.py's _run_message. */
+function runMessage(run: RunStatus): string {
+  const skipped = run.job_counts?.other ?? 0;
+  if (run.state === "completed" && skipped) {
+    return (
+      `Every job that ran completed successfully; ${skipped} were skipped and did not run. ` +
+      "Read the outputs to review the results."
+    );
+  }
+  return RUN_STATE_SENTENCES[run.state];
+}
 export const LOOKS_LIKE_HID = /^#?\d{1,6}$/;
 /**
  * Said after a failed read that is not "no such run": the state is unconfirmed, and a second
@@ -468,7 +480,7 @@ export const getRunStatusOp: Operation<typeof input, RunStatus> = {
     "give one; get_job_logs has the logs.",
   input,
   run,
-  project: (out) => ({ message: RUN_STATE_SENTENCES[out.state] }),
+  project: (out) => ({ message: runMessage(out) }),
   failure: {
     shape: "bioblend-get",
     sentence: (text, status) => `${pyFormatError("Get run status", text, status)}. ${RUN_UNCONFIRMED}`,
