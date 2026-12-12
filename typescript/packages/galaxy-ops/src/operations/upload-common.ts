@@ -85,19 +85,28 @@ export function statusError(status: number, sentence: string): GalaxyError {
 /**
  * The history an upload goes to: the one named, or else the user's most recently used, as the
  * Python server picks. Asked before any bytes are sent, since Galaxy's fetch API needs one.
+ * Galaxy answers 404 when the account has none, and can return an archived one, which takes no
+ * new datasets.
  */
 export async function uploadHistory(ctx: GalaxyContext, historyId?: string): Promise<string> {
   if (historyId !== undefined) return historyId;
   const { data, error, response } = await (ctx.client.GET as unknown as Verb)("/api/histories/most_recently_used", {});
-  if (error || response.status < 200 || response.status >= 300) throw httpError(response, error);
-  const id = (data as { id?: unknown } | null | undefined)?.id;
-  if (typeof id !== "string") {
+  const none = response.status === 404;
+  if (!none && (error || response.status < 200 || response.status >= 300)) throw httpError(response, error);
+  const recent = none ? undefined : (data as { id?: unknown; name?: unknown; archived?: unknown } | null | undefined);
+  if (typeof recent?.id !== "string") {
     throw new GalaxyValidationError(
       "Failed to upload file: This account has no history to upload into. Create one with create_history, " +
         "or pass history_id. Nothing was uploaded.",
     );
   }
-  return id;
+  if (recent.archived === true) {
+    throw new GalaxyValidationError(
+      `Failed to upload file: The most recently used history, '${String(recent.name)}', is archived and takes ` +
+        "no new datasets. Pass history_id, or create one with create_history. Nothing was uploaded.",
+    );
+  }
+  return recent.id;
 }
 
 /** Galaxy's answer to the fetch request that adds an upload: the new dataset and its job. */
@@ -107,8 +116,8 @@ export interface UploadResult {
   [k: string]: unknown;
 }
 
-/** Add a finished upload to a history through Galaxy's fetch API; without a history Galaxy picks its current one. */
-export function addUpload(ctx: GalaxyContext, sessionId: string, fileName: string, historyId?: string): Promise<UploadResult> {
+/** Add a finished upload to a history through Galaxy's fetch API. */
+export function addUpload(ctx: GalaxyContext, sessionId: string, fileName: string, historyId: string): Promise<UploadResult> {
   const body: Record<string, unknown> = {
     targets: [
       {
@@ -120,7 +129,7 @@ export function addUpload(ctx: GalaxyContext, sessionId: string, fileName: strin
     ],
     "files_0|file_data": { session_id: sessionId, name: fileName },
     auto_decompress: false,
+    history_id: historyId,
   };
-  if (historyId !== undefined) body["history_id"] = historyId;
   return legacyPost<UploadResult>(ctx, "/api/tools/fetch", { body });
 }

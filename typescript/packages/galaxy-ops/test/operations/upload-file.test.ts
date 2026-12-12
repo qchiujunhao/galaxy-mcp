@@ -78,13 +78,39 @@ describe("upload_file", () => {
 
   it("(b2) without a history_id or any history, sends nothing", async () => {
     const { tusUploadFile } = await import("../../src/tus-upload");
+    // Galaxy answers 404 when the account has no history.
     const client = mockClient({
-      GET: () => ({ data: null, response: { status: 200 } }),
+      GET: () => ({
+        error: { err_msg: "No accessible history found.", err_code: 404001 },
+        response: { status: 404 },
+      }),
       POST: () => ({ data: {}, response: { status: 200 } }),
     });
     await expect(uploadFile({ path: "/tmp/data.tsv" }, ctxWith(client))).rejects.toThrow(
       "This account has no history to upload into.",
     );
+    expect(vi.mocked(tusUploadFile)).not.toHaveBeenCalled();
+  });
+
+  it("(b3) without a history_id, refuses an archived most recent history before sending", async () => {
+    const { tusUploadFile } = await import("../../src/tus-upload");
+    const client = mockClient({
+      GET: () => ({ data: { id: "h7", name: "Old run", archived: true }, response: { status: 200 } }),
+      POST: () => ({ data: {}, response: { status: 200 } }),
+    });
+    await expect(uploadFile({ path: "/tmp/data.tsv" }, ctxWith(client))).rejects.toThrow(
+      "'Old run', is archived",
+    );
+    expect(vi.mocked(tusUploadFile)).not.toHaveBeenCalled();
+  });
+
+  it("(b4) without a history_id, keeps other lookup failures and sends nothing", async () => {
+    const { tusUploadFile } = await import("../../src/tus-upload");
+    const client = mockClient({
+      GET: () => ({ error: { err_msg: "Server error" }, response: { status: 500 } }),
+      POST: () => ({ data: {}, response: { status: 200 } }),
+    });
+    await expect(uploadFile({ path: "/tmp/data.tsv" }, ctxWith(client))).rejects.toThrow();
     expect(vi.mocked(tusUploadFile)).not.toHaveBeenCalled();
   });
 
