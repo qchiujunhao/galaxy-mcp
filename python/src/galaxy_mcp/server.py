@@ -2446,9 +2446,12 @@ MAX_PURPOSE_ITEMS = 100
 _CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
-def _purpose_note(purpose: str | None, max_chars: int) -> str | None:
-    """The annotation a purpose is saved as, or None without one. Refused before sending."""
-    if purpose is None:
+def _purpose_note(purpose: str | None, max_chars: int, *, optional: bool = False) -> str | None:
+    """The annotation a purpose is saved as, or None without one. Refused before sending.
+
+    For an optional purpose, run_tool's and create_history's, an empty one means none.
+    """
+    if purpose is None or (optional and not purpose.strip()):
         return None
     text = purpose.strip()
     if text == "" or len(text) > max_chars or _CONTROL_CHARACTER.search(text):
@@ -2638,7 +2641,7 @@ def run_tool(
     submitting. Passing a collection where a parameter takes one dataset is refused
     with the fix, rather than sent on for Galaxy to reject.
     """
-    note = _purpose_note(purpose, ITEM_PURPOSE_MAX_CHARS)
+    note = _purpose_note(purpose, ITEM_PURPOSE_MAX_CHARS, optional=True)
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
 
@@ -2913,7 +2916,7 @@ def create_history(history_name: str, purpose: str | None = None) -> GalaxyResul
     - Upload from URL: upload_file_from_url(url, history_id)
     - Run a tool: run_tool(history_id, tool_id, inputs)
     """
-    note = _purpose_note(purpose, HISTORY_PURPOSE_MAX_CHARS)
+    note = _purpose_note(purpose, HISTORY_PURPOSE_MAX_CHARS, optional=True)
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
     history = gi.histories.create_history(history_name)

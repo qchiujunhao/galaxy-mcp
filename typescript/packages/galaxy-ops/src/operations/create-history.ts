@@ -3,7 +3,7 @@ import type { PostJson } from "../bindings";
 import type { GalaxyContext } from "../context";
 import { httpError } from "../errors";
 import { envelopeFact, readFact, recordFact } from "./envelope-facts";
-import { HISTORY_PURPOSE_MAX_CHARS, purposeNote } from "./purpose";
+import { HISTORY_PURPOSE_MAX_CHARS, purposeGiven, purposeNote } from "./purpose";
 import { register, runOperation } from "./registry";
 import { updateHistory } from "./update-history";
 import type { AnyOperation, Operation } from "./types";
@@ -28,7 +28,7 @@ type In = { historyName: string; purpose?: string | null };
 const purposeSaved = envelopeFact<boolean>("create_history.purpose_saved");
 
 async function run(i: In, ctx: GalaxyContext): Promise<CreatedHistory> {
-  const note = purposeNote(i.purpose, HISTORY_PURPOSE_MAX_CHARS);
+  const note = purposeNote(i.purpose, HISTORY_PURPOSE_MAX_CHARS, { optional: true });
   // The endpoint is form-urlencoded; serialize the body accordingly. The body type marks
   // all_datasets/archive_type required, but the server defaults them -- only `name` is sent,
   // so the `as never` cast is intentional (keep it; do not "fix" the required fields).
@@ -67,7 +67,7 @@ export const createHistoryOp: Operation<typeof input, CreatedHistory> = {
   project: (_h, i, facts) => {
     const saved = readFact(facts, purposeSaved);
     const purpose =
-      i.purpose == null
+      !purposeGiven(i.purpose)
         ? ""
         : saved
           ? ". Purpose saved as its annotation."

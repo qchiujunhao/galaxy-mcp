@@ -5,7 +5,7 @@ import { legacyPost } from "../legacy";
 import { enrichedRunFailure } from "../tool-input-error";
 import { preflightToolInputs, toolCredentialsContext } from "../tool-preflight";
 import { envelopeFact, readFact, recordFact } from "./envelope-facts";
-import { ITEM_PURPOSE_MAX_CHARS, purposeClause, purposeNote, saveRunPurpose } from "./purpose";
+import { ITEM_PURPOSE_MAX_CHARS, purposeClause, purposeGiven, purposeNote, saveRunPurpose } from "./purpose";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, Operation } from "./types";
 
@@ -84,7 +84,7 @@ const purposeSaved = envelopeFact<number>("run_tool.purpose_saved");
 
 async function run(i: RunToolInput, ctx: GalaxyContext): Promise<ToolSubmission> {
   // Refused before anything else is asked, as the other server refuses it before connecting.
-  const note = purposeNote(i.purpose, ITEM_PURPOSE_MAX_CHARS);
+  const note = purposeNote(i.purpose, ITEM_PURPOSE_MAX_CHARS, { optional: true });
   // Before anything is sent, and in this order, because that is the order over there: the
   // schema read only when an input looks like a dataset, then the credentials lookup, then
   // the run. The first two both decide a clause of the sentence the run answers with.
@@ -177,7 +177,7 @@ export const runToolOp: Operation<typeof input, ToolSubmission> = {
     const credentials = readFact(facts, withCredentials) ? " (with credentials)" : "";
     const unchecked = readFact(facts, uncheckedInputs);
     const notChecked = unchecked ? ` (inputs not pre-checked: ${unchecked})` : "";
-    const purpose = i.purpose != null ? purposeClause(readFact(facts, purposeSaved) ?? 0) : "";
+    const purpose = purposeGiven(i.purpose) ? purposeClause(readFact(facts, purposeSaved) ?? 0) : "";
     return {
       message:
         `Started tool '${i.toolId}'${version} in history ` +

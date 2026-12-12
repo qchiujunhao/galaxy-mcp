@@ -41,4 +41,18 @@ describe("create_history", () => {
     expect(kept.success).toBe(true);
     expect(kept.message).toBe("Created history 'A'. The purpose could not be saved as its annotation.");
   });
+
+  it.each(["", "  "])("takes an empty purpose %j as none", async (purpose) => {
+    let wrote = false;
+    const client = mockClient({
+      POST: () => ({ data: { id: "h9", name: "A" }, response: { status: 200 } }),
+      PUT: () => {
+        wrote = true;
+        return { data: {}, response: { status: 200 } };
+      },
+    });
+    const out = await runWithEnvelope(createHistoryOp as any, { historyName: "A", purpose }, ctxWith(client));
+    expect(wrote).toBe(false);
+    expect(out.message).toBe("Created history 'A'");
+  });
 });
