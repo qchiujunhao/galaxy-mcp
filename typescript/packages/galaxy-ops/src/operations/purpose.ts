@@ -129,7 +129,7 @@ const input = {
   historyId: z
     .string()
     .describe(
-      "Encoded id of the history. Without dataset_ids or collection_ids, the history's own purpose is rewritten.",
+      "Encoded id of the history. Without datasetIds or collectionIds, the history's own purpose is rewritten.",
     ),
   purpose: z
     .string()
@@ -147,7 +147,7 @@ const input = {
     .nullish()
     .describe(
       "Encoded ids of collections in that history whose purpose is rewritten instead; Galaxy keeps a " +
-        "collection's from 27.0. At most 100 ids with dataset_ids.",
+        "collection's from 27.0. At most 100 ids with datasetIds.",
     ),
 };
 
