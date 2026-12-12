@@ -612,6 +612,24 @@ describe("the history card's probe of Galaxy's upload route", () => {
     expect(card.button("Upload file")).toBeUndefined();
   });
 
+  it("asks OPTIONS next, for Galaxy's built-in tus server, whose 404 names no version", async () => {
+    const asked: string[] = [];
+    const card = await probed(async (url, init) => {
+      asked.push(`${init.method} ${url}`);
+      return init.method === "HEAD"
+        ? new Response(null, { status: 404 })
+        : new Response(null, { status: 204, headers: { "Tus-Resumable": "1.0.0", "Tus-Version": "1.0.0" } });
+    });
+    expect(asked).toEqual([`HEAD ${TUS_PROBE}`, `OPTIONS ${TUS_ENDPOINT}`]);
+    expect(card.button("Upload file")).toBeDefined();
+  });
+
+  it("leaves the button out when the route answers with an error of its own", async () => {
+    // tusd names its version on every answer, a failing store's 500 too.
+    const card = await probed(async () => new Response(null, { status: 500, headers: { "Tus-Resumable": "1.0.0" } }));
+    expect(card.button("Upload file")).toBeUndefined();
+  });
+
   it("leaves the button out when the route speaks a tus other than 1.0.0", async () => {
     const card = await probed(async () => new Response(null, { status: 412, headers: { "Tus-Resumable": "0.2.2" } }));
     expect(card.button("Upload file")).toBeUndefined();
@@ -671,6 +689,16 @@ describe("the history card's probe of Galaxy's upload route", () => {
     const result = await client.callTool({ name: "show_history", arguments: { history_id: "h1", limit: 5 } });
     const { upload_endpoint } = JSON.parse((result.content as { text: string }[])[0]!.text).data;
     expect(upload_endpoint).toBe("https://galaxy.invalid/sub/api/upload/resumable_upload/");
+  });
+
+  it("names the route on an internationalised host in its ASCII form", async () => {
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await buildServer({ ...ctx, baseUrl: "https://bücher.example/" }, { apps: true, allowLocalFiles: false }).connect(serverSide);
+    const client = new Client({ name: "apps-test", version: "0" });
+    await client.connect(clientSide);
+    const result = await client.callTool({ name: "show_history", arguments: { history_id: "h1", limit: 5 } });
+    const { upload_endpoint } = JSON.parse((result.content as { text: string }[])[0]!.text).data;
+    expect(upload_endpoint).toBe("https://xn--bcher-kva.example/api/upload/resumable_upload/");
   });
 
   it("keeps a long history's result within the output budget with the route added", async () => {

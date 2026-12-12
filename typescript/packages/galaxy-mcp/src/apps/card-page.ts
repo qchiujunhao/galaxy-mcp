@@ -380,18 +380,24 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
    * before Upload file is offered. A host that keeps the frame in, or a Galaxy that does not answer
    * cross-origin requests or keeps the tus headers from them, leaves the button out.
    *
-   * It asks after an upload that does not exist, with the HEAD an upload's resume uses: Galaxy
-   * answers 404, and tus 1.0.0 is readable on that answer only where the headers are exposed.
-   * tusd exposes them on such answers but not on OPTIONS, so OPTIONS cannot tell.
+   * It first asks after an upload that does not exist, with the HEAD an upload's resume uses. tusd
+   * answers 404 with tus 1.0.0 readable where the headers are exposed; it exposes them on such
+   * answers but not on OPTIONS. Galaxy's built-in tus server answers that 404 without the version,
+   * so OPTIONS, which it does answer with one, is asked next.
    */
   async function probe() {
     if (probed || !UPLOADS || !canCallTools || !uploadEndpoint) return;
     probed = true;
+    const ask = (method, url) =>
+      fetch(url, { method, headers: { "Tus-Resumable": "1.0.0" }, credentials: "omit", redirect: "error" });
+    const speaks = (response, header) => (response.headers.get(header) || "").split(",").map((v) => v.trim()).includes("1.0.0");
     try {
-      const response = await fetch(uploadEndpoint + "probe", {
-        method: "HEAD", headers: { "Tus-Resumable": "1.0.0" }, credentials: "omit", redirect: "error",
-      });
-      reachable = response.headers.get("Tus-Resumable") === "1.0.0";
+      const head = await ask("HEAD", uploadEndpoint + "probe");
+      reachable = (head.status === 404 || head.status === 410) && speaks(head, "Tus-Resumable");
+      if (!reachable) {
+        const options = await ask("OPTIONS", uploadEndpoint);
+        reachable = options.ok && speaks(options, "Tus-Version");
+      }
     } catch {
       reachable = false;
     }
