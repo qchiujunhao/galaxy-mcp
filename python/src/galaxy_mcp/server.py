@@ -4941,7 +4941,7 @@ def _read_history_datasets(
     one request per _IDS_PER_READ ids; None when `deadline` passes first. An id that is not in
     the history does not come back; one Galaxy cannot decode fails the read with a 400.
     selected-datasets.ts's readHistoryDatasets is the same read."""
-    url = gi.histories._make_url(history_id, contents=True)
+    url = f"{gi.url}/histories/{history_id}/contents"
     rows: list[Any] = []
     for start in range(0, len(ids), _IDS_PER_READ):
         batch = ids[start : start + _IDS_PER_READ]
@@ -4974,7 +4974,7 @@ def _check_dataset_id(value: str) -> None:
 
 def _wait_read_history(gi: GalaxyInstance, history_id: str, deadline: float) -> list[Any] | None:
     """Every page of the history's datasets; None when `deadline` passes before the last."""
-    url = gi.histories._make_url(history_id, contents=True)
+    url = f"{gi.url}/histories/{history_id}/contents"
     rows: list[Any] = []
     while True:
         params = {
