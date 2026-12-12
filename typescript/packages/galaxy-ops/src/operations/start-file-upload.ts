@@ -104,8 +104,8 @@ export const startFileUploadOp: Operation<typeof input, StartFileUploadResult> =
   readOnly: false,
   summary:
     "Open a Galaxy upload for a file you send there yourself. It is for a file on your side rather than on " +
-    "this server's machine, such as one attached to the conversation. Galaxy gives back an upload address. Send the file's bytes to it from " +
-    "your own code environment, then call finish_file_upload to add the file to a history. The bytes go straight " +
+    "this server's machine, such as one attached to the conversation. Galaxy gives back an upload address. " +
+    "Send the file's bytes to it from your own code environment, then call finish_file_upload to add the file to a history. The bytes go straight " +
     "to Galaxy: they pass through neither this server nor your context, and the address needs no API key -- it " +
     "is itself what lets the bytes in, so treat it like one. Sending: tus 1.0.0 PATCH requests to upload_url, in " +
     "order, each at most chunk_bytes long, with the headers Tus-Resumable: 1.0.0, Content-Type: " +
