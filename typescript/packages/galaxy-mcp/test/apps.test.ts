@@ -377,7 +377,11 @@ describe("the history card's Upload file", () => {
     const { card, calls, answerCalls } = await uploading(async (url, init) => {
       expect(url).toBe(UPLOAD_URL);
       expect(init.method).toBe("PATCH");
-      expect(init).toMatchObject({ credentials: "omit", headers: { "Tus-Resumable": "1.0.0", "Content-Type": "application/offset+octet-stream" } });
+      expect(init).toMatchObject({
+        credentials: "omit",
+        redirect: "error",
+        headers: { "Tus-Resumable": "1.0.0", "Content-Type": "application/offset+octet-stream" },
+      });
       patches.push({ offset: init.headers["Upload-Offset"]!, body: init.body });
       const next = Number(init.headers["Upload-Offset"]) + String(init.body).length;
       return new Response(null, { status: 204, headers: { "Upload-Offset": String(next) } });

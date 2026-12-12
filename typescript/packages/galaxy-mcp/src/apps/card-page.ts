@@ -396,7 +396,9 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
 
   /** tus PATCH requests of at most \`chunk\` bytes, picking up from what Galaxy holds after a dropped connection. */
   async function sendFile(file, url, chunk) {
-    const send = (method, headers = {}, body) => fetch(url, { method, headers: { "Tus-Resumable": "1.0.0", ...headers }, body, credentials: "omit" });
+    // No redirects, as on the servers: a 307 would carry the file to wherever it points.
+    const send = (method, headers = {}, body) =>
+      fetch(url, { method, headers: { "Tus-Resumable": "1.0.0", ...headers }, body, credentials: "omit", redirect: "error" });
     let offset = 0;
     let retries = 0;
     while (offset < file.size) {
