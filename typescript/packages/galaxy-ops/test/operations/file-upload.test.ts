@@ -182,9 +182,10 @@ describe("finish_file_upload", () => {
     const opened = await startFileUpload({ fileName: "counts.tsv", size: 12 }, ctx);
     expect(opened.upload_url).toBe(`${route}${SESSION}`);
     await finishFileUpload({ historyId: "h1", sessionId: opened.session_id, fileName: "counts.tsv" }, ctx);
-    expect(seen.slice(0, 2).map(({ method, url }) => `${method} ${url}`)).toEqual([
+    expect(seen.map(({ method, url }) => `${method} ${url}`)).toEqual([
       `POST ${route}`,
       `HEAD ${route}${SESSION}`,
+      `POST ${route.replace("upload/resumable_upload/", "tools/fetch")}`,
     ]);
   });
 

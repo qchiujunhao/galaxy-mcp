@@ -186,10 +186,12 @@ function versionLookup(
 }
 
 export function createGalaxyContext(opts: CreateContextOptions): GalaxyContext {
-  const client = createGalaxyClient(opts.baseUrl, opts.apiKey, opts.fetchImpl);
+  // A query or fragment on the configured URL would end up in the middle of every request path.
+  const baseUrl = opts.baseUrl.split(/[?#]/, 1)[0]!;
+  const client = createGalaxyClient(baseUrl, opts.apiKey, opts.fetchImpl);
   return {
     client,
-    baseUrl: opts.baseUrl,
+    baseUrl,
     apiKey: opts.apiKey,
     serverVersion: opts.serverVersion,
     galaxyVersion: versionLookup(client, opts.serverVersion, opts.signal, opts.versionProbeTimeoutMs),
