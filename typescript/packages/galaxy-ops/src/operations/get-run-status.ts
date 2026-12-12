@@ -85,8 +85,16 @@ async function runRead(ctx: GalaxyContext, path: string, notFound?: string): Pro
   try {
     return await legacyGet<unknown>(ctx, path);
   } catch (err) {
-    const status = err instanceof GalaxyError ? err.http?.status : undefined;
-    if (notFound && (status === 400 || status === 404)) throw new GalaxyNotFoundError(notFound);
+    if (!(err instanceof GalaxyError)) throw err;
+    const status = err.http?.status;
+    if (status === 400 || status === 404) {
+      if (notFound) throw new GalaxyNotFoundError(notFound);
+      // Not a missing run: the state is unconfirmed, as for any other failed read. The facts
+      // travel along, because the sentence is still worded from them.
+      const unconfirmed = new GalaxyConnectionError(err.message, status, err);
+      unconfirmed.http = err.http;
+      throw unconfirmed;
+    }
     throw err;
   }
 }
