@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 import pytest
 import requests
 
-from galaxy_mcp.tus_upload import UPLOAD_ROUTE, upload_route
+from galaxy_mcp.tus_upload import upload_route
 
 CASES = json.loads(
     (Path(__file__).resolve().parents[2] / "contract" / "upload-route.json").read_text()
@@ -25,12 +25,3 @@ def test_upload_route_goes_to_the_host_requests_sends_galaxy_calls_to(galaxy_url
     prepared = requests.PreparedRequest()
     prepared.prepare_url(galaxy_url, None)
     assert upload_route(galaxy_url)[0] == f"https://{urlsplit(prepared.url).hostname}"
-
-
-def test_upload_route_is_where_the_creation_post_goes():
-    # The base resolves to /team//; trimming it before adding the route would drop a slash.
-    galaxy_url = "https://galaxy.example/team//."
-    prepared = requests.PreparedRequest()
-    prepared.prepare_url(f"{galaxy_url}{UPLOAD_ROUTE}/", None)
-    sent = urlsplit(str(prepared.url)).path
-    assert upload_route(galaxy_url)[1] == sent == "/team//api/upload/resumable_upload/"

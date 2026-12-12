@@ -1,5 +1,5 @@
 {
-  "description": "Where a Galaxy's uploads go, from its configured URL: the origin, spelled as a browser's new URL(url).origin spells it (scheme and host lowercased, the default port dropped, an internationalised host in its ASCII form, no user or password), and the path uploads live under, with a trailing slash, spelled as new URL(url).pathname spells it (dot segments resolved, non-ASCII percent-encoded). Both servers build an upload's address from these, and the history card checks an address against the origin it probed. The cases are hosts that Python's requests and a browser's URL parser spell alike; where they differ (a capital sharp s or a final sigma, an IPv6 address written out, shorthand IPv4, a path escape such as %7E or %2f, which requests rewrites), each server sends its uploads where its HTTP library sends every other Galaxy call.",
+  "description": "Where a Galaxy's uploads go, from its configured URL: the origin, spelled as a browser's new URL(url).origin spells it (scheme and host lowercased, the default port dropped, an internationalised host in its ASCII form, no user or password), and the path uploads live under, with a trailing slash: the pathname of the whole upload URL as the client sends it (the base's trailing slashes dropped, the route appended, then dot segments resolved and non-ASCII percent-encoded). Both servers build an upload's address from these, and the history card checks an address against the origin it probed. The cases are hosts that Python's requests and a browser's URL parser spell alike; where they differ (a capital sharp s or a final sigma, an IPv6 address written out, shorthand IPv4, a path escape such as %7E or %2f, which requests rewrites; a backslash, |, [ or ], or an invalid % escape in the path, which requests percent-encodes and a browser does not), each server sends its uploads where its HTTP library sends every other Galaxy call.",
   "cases": [
     {
       "galaxy_url": "https://usegalaxy.org",
@@ -60,6 +60,11 @@
       "galaxy_url": "https://galaxy.example/a/../galaxy/",
       "origin": "https://galaxy.example",
       "prefix": "/galaxy/api/upload/resumable_upload/"
+    },
+    {
+      "galaxy_url": "https://galaxy.example/team//.",
+      "origin": "https://galaxy.example",
+      "prefix": "/team//api/upload/resumable_upload/"
     }
   ]
 }

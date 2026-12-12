@@ -8,7 +8,7 @@ import {
   getSelectedDatasets,
   MAX_SELECTED_DATASETS,
   runWithEnvelope,
-  UPLOAD_ROUTE,
+  uploadRouteOf,
   type GalaxyContext,
 } from "@galaxyproject/galaxy-ops";
 import { galaxyLabel, registerCard, type CardSpec } from "./apps/card-page.js";
@@ -221,13 +221,17 @@ const CARD_UPLOAD = ["start_file_upload", "finish_file_upload"];
 
 /**
  * Galaxy's tus endpoint, which a card that takes uploads probes from its frame before it offers
- * Upload file. Built on the address get_galaxy_connections shows, so nothing in the configured URL
- * that could carry a secret reaches the card.
+ * Upload file: the route start_file_upload's addresses lie under. It carries no user, password,
+ * query or fragment from the configured URL.
  */
 const uploadEndpoint = (ctx: GalaxyContext) => {
-  // An internationalised host is shown in its ASCII form, as the client reaches it.
-  const shown = shownUrl(URL.canParse(ctx.baseUrl ?? "") ? new URL(ctx.baseUrl!).href : ctx.baseUrl);
-  return shown === null ? {} : { upload_endpoint: `${shown.replace(/\/+$/, "")}${UPLOAD_ROUTE}/` };
+  if (!ctx.baseUrl) return {};
+  try {
+    const { origin, prefix } = uploadRouteOf(ctx.baseUrl);
+    return { upload_endpoint: `${origin}${prefix}` };
+  } catch {
+    return {};
+  }
 };
 
 /**

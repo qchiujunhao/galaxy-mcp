@@ -14,3 +14,13 @@ describe("uploadRoute", () => {
     expect(uploadRoute({ baseUrl: galaxy_url } as GalaxyContext)).toMatchObject({ origin, prefix });
   });
 });
+
+describe("uploadRoute, beyond the contract", () => {
+  // The Python server refuses such a URL when it connects; this server takes it, so drops both.
+  it("drops a query or fragment from the configured URL before adding the route", () => {
+    expect(uploadRoute({ baseUrl: "https://galaxy.example/sub/?key=s3cret#frag" } as GalaxyContext)).toMatchObject({
+      origin: "https://galaxy.example",
+      prefix: "/sub/api/upload/resumable_upload/",
+    });
+  });
+});

@@ -8,6 +8,17 @@
 
 export const UPLOAD_ROUTE = "/api/upload/resumable_upload";
 
+/**
+ * Where a Galaxy's uploads go, from its configured URL: the origin, and the path uploads live under
+ * with a trailing slash. Read off the whole upload URL as the client sends it (no query or
+ * fragment, the base's trailing slashes dropped, the route appended), so a path with dot segments
+ * resolves as the requests do. contract/upload-route.json lists the cases.
+ */
+export function uploadRouteOf(baseUrl: string): { origin: string; prefix: string } {
+  const upload = new URL(`${baseUrl.split(/[?#]/, 1)[0]!.replace(/\/+$/, "")}${UPLOAD_ROUTE}/`);
+  return { origin: upload.origin, prefix: upload.pathname };
+}
+
 /** How many bytes one PATCH should carry: bioblend's chunk size for the same upload. */
 export const UPLOAD_CHUNK_BYTES = 10_000_000;
 

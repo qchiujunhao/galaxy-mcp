@@ -9,7 +9,7 @@ import type { GalaxyContext } from "../context";
 import { classifyHttp, GalaxyConnectionError, GalaxyError, GalaxyValidationError, httpError, isRedirectStatus } from "../errors";
 import type { FailureContract } from "./types";
 import { legacyPost } from "../legacy";
-import { UPLOAD_ROUTE } from "../upload-route";
+import { UPLOAD_ROUTE, uploadRouteOf } from "../upload-route";
 
 export const UPLOAD_NAME_MAX = 255;
 export const LARGEST_SIZE = Number.MAX_SAFE_INTEGER;
@@ -35,12 +35,7 @@ export function checkUploadName(fileName: string): void {
  */
 export function uploadRoute(ctx: GalaxyContext): { origin: string; prefix: string; route: string } {
   if (!ctx.baseUrl) throw new GalaxyConnectionError("baseUrl is required to upload a file", 400);
-  const base = new URL(ctx.baseUrl);
-  return {
-    origin: base.origin,
-    prefix: `${base.pathname.replace(/\/+$/, "")}${UPLOAD_ROUTE}/`,
-    route: `${UPLOAD_ROUTE}/`,
-  };
+  return { ...uploadRouteOf(ctx.baseUrl), route: `${UPLOAD_ROUTE}/` };
 }
 
 type Reply = { data?: unknown; error?: unknown; response: Response };

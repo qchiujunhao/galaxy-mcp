@@ -127,7 +127,7 @@ export {
 } from "./operations/invoke-workflow";
 export { uploadFileFromUrlOp, uploadFileFromUrl, type UploadFileFromUrlResult } from "./operations/upload-file-from-url";
 export { startFileUploadOp, startFileUpload, type StartFileUploadResult } from "./operations/start-file-upload";
-export { UPLOAD_ROUTE } from "./upload-route";
+export { UPLOAD_ROUTE, uploadRouteOf } from "./upload-route";
 export { finishFileUploadOp, finishFileUpload, type FinishFileUploadResult } from "./operations/finish-file-upload";
 export { listPagesOp, listPages } from "./operations/list-pages";
 export { getPageOp, getPage } from "./operations/get-page";

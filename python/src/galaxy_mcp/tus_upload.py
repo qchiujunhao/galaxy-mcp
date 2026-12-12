@@ -114,8 +114,8 @@ def upload_route(galaxy_url: str) -> tuple[str, str]:
     dot segments resolved and anything else non-ASCII percent-encoded.
     contract/upload-route.json lists the cases.
     """
-    # The whole upload URL, as upload_via_tus sends its creation POST, so the path is the one
-    # requests resolves it to: trimming a resolved base could land somewhere else.
+    # The whole upload route, resolved as requests resolves it (the creation POST goes to the
+    # same path without its last slash): trimming a resolved base could land somewhere else.
     prepared = requests.PreparedRequest()
     prepared.prepare_url(f"{galaxy_url.rstrip('/')}{UPLOAD_ROUTE}/", None)
     sent = urlsplit(str(prepared.url))
