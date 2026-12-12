@@ -212,7 +212,10 @@ describe("update_purpose", () => {
   it("counts a collection only when Galaxy keeps its purpose, which it does from 27.0", async () => {
     const puts: string[] = [];
     const client = mockClient({
-      GET: () => ({ data: { annotation: null }, response: { status: 200 } }),
+      GET: (_path, init) => {
+        expect(init?.params?.query).toEqual({ view: "collection" });
+        return { data: { annotation: null }, response: { status: 200 } };
+      },
       PUT: (path) => {
         puts.push(path);
         return {

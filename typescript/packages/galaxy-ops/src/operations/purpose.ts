@@ -223,7 +223,8 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
       kind === "dataset" ? contentsPath(i.historyId, id) : contentsPath(i.historyId, "dataset_collections", id);
     let current: unknown;
     try {
-      current = await legacyGet(ctx, path);
+      // view=collection: the history_id and, from 27.0, the annotation, without the elements.
+      current = await legacyGet(ctx, path, kind === "collection" ? { params: { query: { view: "collection" } } } : {});
     } catch (err) {
       unchanged.push({
         src,

@@ -3236,6 +3236,7 @@ def history_mutation_cases(add: AddCase) -> None:
             route(
                 "/api/histories/h0000new/contents/dataset_collections/c0000001",
                 {"id": "c0000001", "history_id": "h0000new", "annotation": None},
+                query={"view": "collection"},
             ),
             route(
                 "/api/histories/h0000new/contents/dataset_collections/c0000001",
