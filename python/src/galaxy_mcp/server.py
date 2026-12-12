@@ -3064,6 +3064,10 @@ def update_purpose(
             isinstance(annotation, str) and annotation.startswith(PURPOSE_NOTE_PREFIX)
         )
 
+    def refused(e: Exception, what: str) -> str:
+        status = _http_status(e)
+        return f"{what} (HTTP {status})." if isinstance(status, int) else f"{what}."
+
     not_ours = "Its annotation was not written by these tools."
     updated: list[dict[str, str]] = []
     unchanged: list[dict[str, str]] = []
@@ -3085,11 +3089,6 @@ def update_purpose(
     for kind, item_id in targets or []:
         # A dataset and a collection can share an encoded id, so each entry says which it is.
         src = "hda" if kind == "dataset" else "hdca"
-
-        def refused(e: Exception, what: str) -> str:
-            status = _http_status(e)
-            return f"{what} (HTTP {status})." if isinstance(status, int) else f"{what}."
-
         try:
             if kind == "dataset":
                 current = gi.histories.show_dataset(history_id, item_id)
