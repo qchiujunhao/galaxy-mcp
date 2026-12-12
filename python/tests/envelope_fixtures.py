@@ -3351,7 +3351,8 @@ def history_mutation_cases(add: AddCase) -> None:
         ),
         [
             route(
-                "/api/histories/h0000new/contents/d0000001", {"id": "d0000001", "annotation": None}
+                "/api/histories/h0000new/contents/d0000001",
+                {"id": "d0000001", "history_id": "h0000new", "annotation": None},
             ),
             route(
                 "/api/histories/h0000new/contents/d0000001",
@@ -3361,11 +3362,12 @@ def history_mutation_cases(add: AddCase) -> None:
             ),
             route(
                 "/api/histories/h0000new/contents/dataset_collections/c0000001",
-                {"id": "c0000001", "annotation": None},
+                {"id": "c0000001", "history_id": "h0000new", "annotation": None},
             ),
             route(
                 "/api/histories/h0000new/contents/dataset_collections/c0000001",
-                {"id": "c0000001", "annotation": "AI assistant: Reads grouped by sample"},
+                # A collection's update answers with the fields it changed, and nothing else.
+                {"annotation": "AI assistant: Reads grouped by sample"},
                 method="PUT",
                 json_body={"annotation": "AI assistant: Reads grouped by sample"},
             ),

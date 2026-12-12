@@ -233,6 +233,16 @@ class TestUpdatePurpose:
             update_purpose_fn("h1", "x" * 301, collection_ids=["c1"])
         assert "1 to 300 characters" in str(err.value)
 
+    def test_leaves_an_item_from_another_history(self, mock_galaxy_instance):
+        mock_galaxy_instance.histories.show_dataset_collection.return_value = {
+            "history_id": "h2",
+            "annotation": None,
+        }
+        with _connected(mock_galaxy_instance), pytest.raises(ValueError) as err:
+            update_purpose_fn("h1", "Trimmed reads", collection_ids=["c1"])
+        mock_galaxy_instance.histories.update_dataset_collection.assert_not_called()
+        assert str(err.value) == "No purpose was updated. c1: It is not in this history."
+
     def test_a_collection_counts_only_when_galaxy_keeps_it(self, mock_galaxy_instance):
         mock_galaxy_instance.histories.show_dataset_collection.return_value = {"annotation": None}
         # From 27.0 Galaxy answers with the annotation; before, it drops it and answers {}.

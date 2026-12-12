@@ -251,6 +251,12 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
       });
       continue;
     }
+    const holder = (current as { history_id?: unknown } | null)?.history_id;
+    if (holder != null && holder !== i.historyId) {
+      // Galaxy finds an item by its id alone, in whichever history holds it.
+      unchanged.push({ id, reason: "It is not in this history." });
+      continue;
+    }
     if (!replaceable(annotationOf(current))) {
       unchanged.push({ id, reason: NOT_OURS });
       continue;
