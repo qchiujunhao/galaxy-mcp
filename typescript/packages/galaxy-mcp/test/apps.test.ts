@@ -71,7 +71,8 @@ describe("MCP Apps cards", () => {
     ] as const) {
       const shown = tools.find((t) => t.name === show)!;
       const plain = tools.find((t) => t.name === read)!;
-      expect(shown._meta).toEqual({ ui: { resourceUri: uri, visibility: ["model"] } });
+      // show_history is what the history card's Retry repeats, so its frame may call it.
+      expect(shown._meta).toEqual({ ui: { resourceUri: uri, ...(show === "show_histories" && { visibility: ["model"] }) } });
       expect(shown.inputSchema).toEqual(plain.inputSchema);
       expect(shown.annotations).toEqual(plain.annotations);
       expect(shown.description).toContain(`use ${read}, which shows nothing`);
@@ -82,15 +83,16 @@ describe("MCP Apps cards", () => {
   it("let a card's frame call only the reads it pages through, keeping every other tool to the model", async () => {
     const { tools } = await (await connect(true)).listTools();
     const visibility = (name: string) => (tools.find((t) => t.name === name)!._meta?.ui as { visibility?: string[] } | undefined)?.visibility;
-    for (const name of ["get_histories", "get_history_contents", "show_datasets"]) expect(visibility(name), name).toBeUndefined();
-    // Those three are what the cards' own definitions name, which is where the server reads them from.
+    const callable = ["get_histories", "get_history_contents", "show_datasets", "show_history"];
+    for (const name of callable) expect(visibility(name), name).toBeUndefined();
+    // Those four are what the cards' own definitions name, which is where the server reads them from.
     const named = [historiesCard, historyCard, datasetsCard].flatMap((card) => [card.pageTool, card.openTool]).filter(Boolean);
-    expect([...new Set(named)].sort()).toEqual(["get_histories", "get_history_contents", "show_datasets"]);
-    for (const tool of tools.filter((t) => !["get_histories", "get_history_contents", "show_datasets"].includes(t.name))) {
+    expect([...new Set(named)].sort()).toEqual(callable);
+    for (const tool of tools.filter((t) => !callable.includes(t.name))) {
       expect(visibility(tool.name), tool.name).toEqual(["model"]);
     }
     expect(visibility("run_tool")).toEqual(["model"]);
-    expect(tools.find((t) => t.name === "show_history")!._meta).toEqual({ ui: { resourceUri: HISTORY_CARD_URI, visibility: ["model"] } });
+    expect(tools.find((t) => t.name === "show_history")!._meta).toEqual({ ui: { resourceUri: HISTORY_CARD_URI } });
     // With the cards off nothing is advertised differently.
     expect((await (await connect(false)).listTools()).tools.some((t) => t._meta)).toBe(false);
   });
@@ -613,6 +615,27 @@ describe("the history card's probe of Galaxy's upload route", () => {
   it("leaves the button out when the route speaks a tus other than 1.0.0", async () => {
     const card = await probed(async () => new Response(null, { status: 412, headers: { "Tus-Resumable": "0.2.2" } }));
     expect(card.button("Upload file")).toBeUndefined();
+  });
+
+  it("probes after Retry, which repeats show_history, when the opening call failed", async () => {
+    let asked = 0;
+    const card = runCard(cardPage(historyCard, "galaxy.invalid", true), async () => {
+      asked++;
+      return notThere();
+    });
+    await card.initialize();
+    await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { history_id: "h1" } } });
+    await card.deliver({ method: "ui/notifications/tool-result", params: { isError: true, content: [{ type: "text", text: "Galaxy is busy" }] } });
+    const retrying = card.click("Retry");
+    const call = card.sent.at(-1)!;
+    expect(call.params).toEqual({ name: "show_history", arguments: { history_id: "h1" } });
+    await card.deliver({
+      id: call.id,
+      result: toolResult({ history_id: "h1", contents, upload_endpoint: TUS_ENDPOINT, history_name: "RNA-seq run" }),
+    });
+    await retrying;
+    expect(asked).toBe(1);
+    expect(card.button("Upload file")).toBeDefined();
   });
 
   it("leaves the button out, and asks nothing, when the result names no upload route", async () => {

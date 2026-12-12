@@ -263,8 +263,8 @@ it was opened with.
 `@galaxyproject/galaxy-ops` exports the read behind `show_datasets` as `getSelectedDatasets`.
 That is a helper, not an operation, so it adds no tool. Cards are off by default, so the tool
 list and the parity report are unchanged unless they are turned on. With them on, a card's frame
-is declared to call only the reads it pages through (`get_histories`, `get_history_contents`,
-`show_datasets`), and the upload tools where the history card can upload (see above); every
+is declared to call only the reads it pages through or reopens (`get_histories`,
+`get_history_contents`, `show_datasets`, `show_history`), and the upload tools where the history card can upload (see above); every
 other tool is advertised with `_meta.ui.visibility: ["model"]`, which hosts that honour it
 enforce.
 

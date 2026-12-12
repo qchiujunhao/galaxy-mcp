@@ -128,7 +128,7 @@ Show less hides rows again, and Collapse leaves only the header with the card's 
 open into their details within the card, and Full screen appears where the host offers it. A card is a
 self-contained page with no external resources. It reads only through tool calls the host relays,
 so it never holds a Galaxy credential, and the server declares that it may call only the reads it
-pages through, plus the two upload tools where the history card has its Upload file button; hosts
+pages through or reopens, plus the two upload tools where the history card has its Upload file button; hosts
 that honour `_meta.ui.visibility` enforce this. That button is the one time a card reaches Galaxy
 itself, sending the file to the upload address `start_file_upload` returned. Hosts
 without MCP Apps just see the `show_*` tools' results.
