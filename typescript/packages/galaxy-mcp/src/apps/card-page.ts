@@ -363,12 +363,14 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     render();
     try {
       const next = read(follow(envelope(await request("tools/call", { name: OPEN_TOOL, arguments: opening }))), kept);
-      // The open detail follows its item by id, wherever the new answer lists it.
-      const openId = opened === null ? null : view.items[opened]?.id;
+      // The open detail follows its item wherever the new answer lists it, by kind and id:
+      // a dataset and a collection can share an id.
+      const key = (item) => (item?.id == null ? null : (item.src ?? "") + ":" + item.id);
+      const openKey = opened === null ? null : key(view.items[opened]);
       view = next;
       shown = Math.min(Math.max(shown, STEP), view.items.length);
       if (opened !== null) {
-        const at = openId == null ? -1 : view.items.findIndex((item) => item?.id === openId);
+        const at = openKey === null ? -1 : view.items.findIndex((item) => key(item) === openKey);
         opened = at === -1 ? null : at;
       }
     } catch (error) {

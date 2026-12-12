@@ -2148,7 +2148,7 @@
               }
             ],
             "default": null,
-            "description": "Encoded dataset ids to wait for, at most 200. Omit to wait for every\ndataset in the history that is still processing."
+            "description": "Encoded dataset (hda) ids to wait for, at most 200; not collection\nids -- follow a collection with get_run_status, or omit dataset_ids. Omit to wait\nfor every dataset in the history that is still processing."
           },
           "timeout_seconds": {
             "default": 30,

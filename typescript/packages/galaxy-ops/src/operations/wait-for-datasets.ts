@@ -201,7 +201,11 @@ const input = {
   datasetIds: z
     .array(z.string())
     .nullish()
-    .describe("Encoded dataset ids to wait for, at most 200. Omit to wait for every dataset in the history that is still processing."),
+    .describe(
+      "Encoded dataset (hda) ids to wait for, at most 200; not collection ids -- follow a " +
+        "collection with get_run_status, or omit dataset_ids. Omit to wait for every dataset " +
+        "in the history that is still processing.",
+    ),
   timeoutSeconds: z.number().int().default(30).describe("How long to wait in this call, 1-45 seconds; default 30"),
 };
 type In = { historyId: string; datasetIds?: string[] | null; timeoutSeconds?: number };

@@ -425,8 +425,8 @@ export const getRunStatusOp: Operation<typeof input, RunStatus> = {
     "accepted, queued, running, failing (a job failed while others still run), paused (jobs " +
     "wait on a failed input until resumed), completed, failed, cancelled, empty (no jobs ran, " +
     "which is not a success) or unknown. It counts the jobs by state and lists the datasets (hda) and " +
-    "collections (hdca) the run writes, by output name: what to wait for with " +
-    "wait_for_datasets and read next. A failed run carries Galaxy's reason when its records " +
+    "collections (hdca) the run writes, by output name: what to read next. Pass the datasets' " +
+    "(hda) ids to wait_for_datasets; follow a collection with get_run_status itself. A failed run carries Galaxy's reason when its records " +
     "give one; get_job_logs has the logs.",
   input,
   run,

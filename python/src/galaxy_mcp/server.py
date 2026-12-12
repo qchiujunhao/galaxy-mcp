@@ -4793,7 +4793,8 @@ def get_run_status(
     job failed while others still run), paused (jobs wait on a failed input until resumed),
     completed, failed, cancelled, empty (no jobs ran, which is not a success) or unknown. It counts
     the jobs by state and lists the datasets (hda) and collections (hdca) the run writes,
-    by output name: what to wait for with wait_for_datasets and read next. A failed run
+    by output name: what to read next. Pass the datasets' (hda) ids to wait_for_datasets;
+    follow a collection with get_run_status itself. A failed run
     carries Galaxy's reason when its records give one; get_job_logs has the logs.
 
     Args:
@@ -5068,8 +5069,9 @@ def wait_for_datasets(
 
     Args:
         history_id: Encoded id of the history that holds the datasets
-        dataset_ids: Encoded dataset ids to wait for, at most 200. Omit to wait for every
-            dataset in the history that is still processing.
+        dataset_ids: Encoded dataset (hda) ids to wait for, at most 200; not collection
+            ids -- follow a collection with get_run_status, or omit dataset_ids. Omit to wait
+            for every dataset in the history that is still processing.
         timeout_seconds: How long to wait in this call, 1-45 seconds; default 30
 
     Returns:
