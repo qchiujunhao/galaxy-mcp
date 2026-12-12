@@ -6,12 +6,12 @@
     "unchanged": [
       {
         "id": "d0000002",
-        "reason": "Its note was not written by these tools."
+        "reason": "Its annotation was not written by these tools."
       }
     ]
   },
   "success": true,
-  "message": "Updated 1 note(s). Left 1 unchanged; see data.unchanged.",
+  "message": "Updated 1 purpose(s). Left 1 unchanged; see data.unchanged.",
   "count": null,
   "pagination": null
 }

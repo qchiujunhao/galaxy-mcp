@@ -2025,11 +2025,11 @@
         "properties": {
           "history_id": {
             "type": "string",
-            "description": "Encoded id of the history. Without dataset_ids, the history's own\n        note is rewritten."
+            "description": "Encoded id of the history. Without dataset_ids or collection_ids, the\n        history's own purpose is rewritten."
           },
           "purpose": {
             "type": "string",
-            "description": "The new note, replacing the one written before, as briefly as makes it\n     clear: what the history or dataset is for and, once known, what was\n     found; one paragraph, at most 1000 characters. Anyone the history is\n     shared with can read it: no personal details."
+            "description": "The new purpose, replacing the one saved before, as briefly as makes it\n     clear: what the history, dataset or collection is for; one paragraph, at\n     most 1000 characters for the history and 300 for a dataset or collection.\n     Anyone the history is shared with can read it: no personal details."
           },
           "dataset_ids": {
             "anyOf": [
@@ -2044,7 +2044,22 @@
               }
             ],
             "default": null,
-            "description": "Encoded ids of datasets in that history whose notes are rewritten\n         instead, at most 100."
+            "description": "Encoded ids of datasets in that history whose purpose is rewritten\n         instead."
+          },
+          "collection_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Encoded ids of collections in that history whose purpose is\n            rewritten instead; Galaxy keeps a collection's from 27.0. At most\n            100 ids with dataset_ids."
           }
         },
         "required": [

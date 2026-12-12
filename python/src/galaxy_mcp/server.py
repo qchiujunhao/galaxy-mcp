@@ -2438,8 +2438,11 @@ def get_tool_citations(tool_id: str) -> GalaxyResult:
 # update_purpose can rewrite them and leave every note a person wrote alone. The checks and
 # sentences are the other server's word for word (purpose.ts); change both.
 PURPOSE_NOTE_PREFIX = "AI assistant: "
-RUN_PURPOSE_MAX_CHARS = 300
+# One limit per target: a dataset's or collection's purpose, a run's outputs included, and
+# a history's.
+ITEM_PURPOSE_MAX_CHARS = 300
 HISTORY_PURPOSE_MAX_CHARS = 1000
+MAX_PURPOSE_ITEMS = 100
 _CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
@@ -2635,7 +2638,7 @@ def run_tool(
     submitting. Passing a collection where a parameter takes one dataset is refused
     with the fix, rather than sent on for Galaxy to reject.
     """
-    note = _purpose_note(purpose, RUN_PURPOSE_MAX_CHARS)
+    note = _purpose_note(purpose, ITEM_PURPOSE_MAX_CHARS)
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
 
@@ -3008,37 +3011,47 @@ def update_history(
 
 @mcp.tool(tags={"histories", "write", "extended"})
 def update_purpose(
-    history_id: str, purpose: str, dataset_ids: list[str] | None = None
+    history_id: str,
+    purpose: str,
+    dataset_ids: list[str] | None = None,
+    collection_ids: list[str] | None = None,
 ) -> GalaxyResult:
     """
-    Rewrite the note saved by run_tool's or create_history's purpose, when the plan changes
-    or the analysis ends, e.g. to add what was found. A note a person wrote is never
-    replaced: only an empty note or one these tools wrote is.
+    Rewrite the purpose run_tool or create_history saved, when the plan changes. A purpose
+    a person wrote is never replaced: only an empty annotation or one these tools wrote is.
 
     Args:
-        history_id: Encoded id of the history. Without dataset_ids, the history's own
-                    note is rewritten.
-        purpose: The new note, replacing the one written before, as briefly as makes it
-                 clear: what the history or dataset is for and, once known, what was
-                 found; one paragraph, at most 1000 characters. Anyone the history is
-                 shared with can read it: no personal details.
-        dataset_ids: Encoded ids of datasets in that history whose notes are rewritten
-                     instead, at most 100.
+        history_id: Encoded id of the history. Without dataset_ids or collection_ids, the
+                    history's own purpose is rewritten.
+        purpose: The new purpose, replacing the one saved before, as briefly as makes it
+                 clear: what the history, dataset or collection is for; one paragraph, at
+                 most 1000 characters for the history and 300 for a dataset or collection.
+                 Anyone the history is shared with can read it: no personal details.
+        dataset_ids: Encoded ids of datasets in that history whose purpose is rewritten
+                     instead.
+        collection_ids: Encoded ids of collections in that history whose purpose is
+                        rewritten instead; Galaxy keeps a collection's from 27.0. At most
+                        100 ids with dataset_ids.
 
     Returns:
         GalaxyResult whose data lists the ids updated and, under unchanged, each id left
         as it was with the reason.
     """
-    note = _purpose_note(purpose, HISTORY_PURPOSE_MAX_CHARS)
-    assert note is not None
-    targets: list[str] | None = None
-    if dataset_ids is not None:
-        targets = list(dict.fromkeys(dataset_ids))
-        if not targets or len(targets) > 100:
+    targets: list[tuple[str, str]] | None = None
+    if dataset_ids is not None or collection_ids is not None:
+        targets = [("dataset", item_id) for item_id in dict.fromkeys(dataset_ids or [])] + [
+            ("collection", item_id) for item_id in dict.fromkeys(collection_ids or [])
+        ]
+        if not targets or len(targets) > MAX_PURPOSE_ITEMS:
             raise ValueError(
-                "dataset_ids must name 1 to 100 datasets, or be left out to rewrite the "
-                "history's note. Nothing was sent to Galaxy."
+                f"dataset_ids and collection_ids must name 1 to {MAX_PURPOSE_ITEMS} items "
+                "together, or be left out to rewrite the history's purpose. Nothing was sent "
+                "to Galaxy."
             )
+    note = _purpose_note(
+        purpose, HISTORY_PURPOSE_MAX_CHARS if targets is None else ITEM_PURPOSE_MAX_CHARS
+    )
+    assert note is not None
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
 
@@ -3047,45 +3060,58 @@ def update_purpose(
             isinstance(annotation, str) and annotation.startswith(PURPOSE_NOTE_PREFIX)
         )
 
+    not_ours = "Its annotation was not written by these tools."
     updated: list[str] = []
     unchanged: list[dict[str, str]] = []
     if targets is None:
-        # The history's own note fails the way update_history does when Galaxy refuses.
+        # The history's own purpose fails the way update_history does when Galaxy refuses.
         try:
             current = gi.histories.show_history(history_id)
         except Exception as e:
             raise ValueError(format_error("Update purpose", e)) from e
         annotation = current.get("annotation") if isinstance(current, dict) else None
         if not replaceable(annotation):
-            unchanged.append(
-                {"id": history_id, "reason": "Its note was not written by these tools."}
-            )
+            unchanged.append({"id": history_id, "reason": not_ours})
         else:
             try:
                 gi.histories.update_history(history_id, annotation=note)
             except Exception as e:
                 raise ValueError(format_error("Update purpose", e)) from e
             updated.append(history_id)
-    for item_id in targets or []:
+    for kind, item_id in targets or []:
 
         def refused(e: Exception, what: str) -> str:
             status = _http_status(e)
             return f"{what} (HTTP {status})." if isinstance(status, int) else f"{what}."
 
         try:
-            current = gi.histories.show_dataset(history_id, item_id)
+            if kind == "dataset":
+                current = gi.histories.show_dataset(history_id, item_id)
+            else:
+                current = gi.histories.show_dataset_collection(history_id, item_id)
         except Exception as e:
-            reason = refused(e, "Galaxy did not return the dataset in this history")
+            reason = refused(e, f"Galaxy did not return the {kind} in this history")
             unchanged.append({"id": item_id, "reason": reason})
             continue
         annotation = current.get("annotation") if isinstance(current, dict) else None
         if not replaceable(annotation):
-            unchanged.append({"id": item_id, "reason": "Its note was not written by these tools."})
+            unchanged.append({"id": item_id, "reason": not_ours})
             continue
         try:
-            saved = gi.histories.update_dataset(history_id, item_id, annotation=note)
+            if kind == "dataset":
+                saved = gi.histories.update_dataset(history_id, item_id, annotation=note)
+            else:
+                saved = gi.histories.update_dataset_collection(history_id, item_id, annotation=note)
         except Exception as e:
-            unchanged.append({"id": item_id, "reason": refused(e, "Galaxy did not save the note")})
+            reason = refused(e, "Galaxy did not save the purpose")
+            unchanged.append({"id": item_id, "reason": reason})
+            continue
+        if kind == "collection" and not (
+            isinstance(saved, dict) and saved.get("annotation") == note
+        ):
+            # Galaxy before 27.0 accepts a collection's annotation and drops it.
+            reason = "Galaxy did not keep it; a collection keeps one from Galaxy 27.0."
+            unchanged.append({"id": item_id, "reason": reason})
             continue
         if not saved:
             # Galaxy answers {} and changes nothing for a dataset that is not in this history.
@@ -3095,11 +3121,11 @@ def update_purpose(
     left = f" Left {len(unchanged)} unchanged; see data.unchanged." if unchanged else ""
     if not updated:
         reasons = " ".join(f"{item['id']}: {item['reason']}" for item in unchanged)
-        raise ValueError(f"No note was updated. {reasons}")
+        raise ValueError(f"No purpose was updated. {reasons}")
     return GalaxyResult(
         data={"updated": updated, "unchanged": unchanged},
         success=True,
-        message=f"Updated {len(updated)} note(s).{left}",
+        message=f"Updated {len(updated)} purpose(s).{left}",
     )
 
 

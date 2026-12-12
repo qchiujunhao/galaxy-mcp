@@ -3207,6 +3207,44 @@ def history_mutation_cases(add: AddCase) -> None:
         ],
     )
     add(
+        "update_purpose",
+        "collections_from_27",
+        "a dataset and a collection; Galaxy 27.0 answers with the collection's annotation",
+        {
+            "history_id": "h0000new",
+            "purpose": "Reads grouped by sample",
+            "dataset_ids": ["d0000001"],
+            "collection_ids": ["c0000001"],
+        },
+        lambda: update_purpose_fn(
+            "h0000new",
+            "Reads grouped by sample",
+            dataset_ids=["d0000001"],
+            collection_ids=["c0000001"],
+        ),
+        [
+            route(
+                "/api/histories/h0000new/contents/d0000001", {"id": "d0000001", "annotation": None}
+            ),
+            route(
+                "/api/histories/h0000new/contents/d0000001",
+                {"id": "d0000001", "annotation": "AI assistant: Reads grouped by sample"},
+                method="PUT",
+                json_body={"annotation": "AI assistant: Reads grouped by sample"},
+            ),
+            route(
+                "/api/histories/h0000new/contents/dataset_collections/c0000001",
+                {"id": "c0000001", "annotation": None},
+            ),
+            route(
+                "/api/histories/h0000new/contents/dataset_collections/c0000001",
+                {"id": "c0000001", "annotation": "AI assistant: Reads grouped by sample"},
+                method="PUT",
+                json_body={"annotation": "AI assistant: Reads grouped by sample"},
+            ),
+        ],
+    )
+    add(
         "update_history",
         "name_only",
         "one field changed, which the message has to name and the record has to show",

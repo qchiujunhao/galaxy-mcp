@@ -1,0 +1,13 @@
+{
+  "data": {
+    "updated": [
+      "d0000001",
+      "c0000001"
+    ],
+    "unchanged": []
+  },
+  "success": true,
+  "message": "Updated 2 purpose(s).",
+  "count": null,
+  "pagination": null
+}

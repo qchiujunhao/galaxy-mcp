@@ -631,9 +631,9 @@
         "tool": "update_purpose",
         "param": null,
         "kind": "missing-builtin-tool",
-        "observed": "python=write (tag) params=[dataset_ids type=array&items<string> required=false default=none; history_id type=string required=true default=none; purpose type=string required=true default=none]",
+        "observed": "python=write (tag) params=[collection_ids type=array&items<string> required=false default=none; dataset_ids type=array&items<string> required=false default=none; history_id type=string required=true default=none; purpose type=string required=true default=none]",
         "status": "intentional",
-        "reason": "Only here, and on purpose: rewrites the note run_tool's or create_history's purpose saved on a history or its datasets. It reads each annotation first and replaces only an empty one or one prefixed `AI assistant: `, so a note a person wrote is never overwritten; update_history's annotation has no such check."
+        "reason": "Only here, and on purpose: rewrites the purpose run_tool or create_history saved on a history, its datasets or its collections. It reads each annotation first and replaces only an empty one or one prefixed `AI assistant: `, so a note a person wrote is never overwritten; update_history's annotation has no such check."
       },
       {
         "tool": "update_page",

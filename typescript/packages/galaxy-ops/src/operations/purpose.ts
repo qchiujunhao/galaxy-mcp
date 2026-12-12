@@ -20,8 +20,9 @@ import type { AnyOperation, InputOf, Operation } from "./types";
  * sentences are the Python server's word for word (server.py, _purpose_note); change both.
  */
 export const PURPOSE_NOTE_PREFIX = "AI assistant: ";
-export const RUN_PURPOSE_MAX_CHARS = 300;
+export const ITEM_PURPOSE_MAX_CHARS = 300;
 export const HISTORY_PURPOSE_MAX_CHARS = 1000;
+export const MAX_PURPOSE_ITEMS = 100;
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTER = /[\x00-\x1f\x7f-\x9f]/;
 
@@ -139,24 +140,36 @@ const input = {
   historyId: z
     .string()
     .describe(
-      "Encoded id of the history. Without dataset_ids, the history's own note is rewritten.",
+      "Encoded id of the history. Without dataset_ids or collection_ids, the history's own purpose is rewritten.",
     ),
   purpose: z
     .string()
     .describe(
-      "The new note, replacing the one written before, as briefly as makes it clear: what the " +
-        "history or dataset is for and, once known, what was found; one paragraph, at most 1000 " +
-        "characters. Anyone the history is shared with can read it: no personal details.",
+      "The new purpose, replacing the one saved before, as briefly as makes it clear: what the history, " +
+        "dataset or collection is for; one paragraph, at most 1000 characters for the history and 300 for " +
+        "a dataset or collection. Anyone the history is shared with can read it: no personal details.",
     ),
   datasetIds: z
     .array(z.string())
     .nullish()
     .describe(
-      "Encoded ids of datasets in that history whose notes are rewritten instead, at most 100.",
+      "Encoded ids of datasets in that history whose purpose is rewritten instead.",
+    ),
+  collectionIds: z
+    .array(z.string())
+    .nullish()
+    .describe(
+      "Encoded ids of collections in that history whose purpose is rewritten instead; Galaxy keeps a " +
+        "collection's from 27.0. At most 100 ids with dataset_ids.",
     ),
 };
 
-type In = { historyId: string; purpose: string; datasetIds?: string[] | null };
+type In = {
+  historyId: string;
+  purpose: string;
+  datasetIds?: string[] | null;
+  collectionIds?: string[] | null;
+};
 
 export interface UpdatedPurposes {
   updated: string[];
@@ -169,37 +182,48 @@ const replaceable = (annotation: unknown): boolean =>
   (typeof annotation === "string" &&
     annotation.startsWith(PURPOSE_NOTE_PREFIX));
 
+const NOT_OURS = "Its annotation was not written by these tools.";
+
 async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
-  const note = purposeNote(i.purpose, HISTORY_PURPOSE_MAX_CHARS)!;
-  let targets: string[] | null = null;
-  if (i.datasetIds != null) {
-    targets = [...new Set(i.datasetIds)];
-    if (targets.length === 0 || targets.length > 100) {
+  let targets: { kind: "dataset" | "collection"; id: string }[] | null = null;
+  if (i.datasetIds != null || i.collectionIds != null) {
+    targets = [
+      ...[...new Set(i.datasetIds ?? [])].map((id) => ({
+        kind: "dataset" as const,
+        id,
+      })),
+      ...[...new Set(i.collectionIds ?? [])].map((id) => ({
+        kind: "collection" as const,
+        id,
+      })),
+    ];
+    if (targets.length === 0 || targets.length > MAX_PURPOSE_ITEMS) {
       throw new GalaxyValidationError(
-        "dataset_ids must name 1 to 100 datasets, or be left out to rewrite the history's note. " +
-          "Nothing was sent to Galaxy.",
+        `dataset_ids and collection_ids must name 1 to ${MAX_PURPOSE_ITEMS} items together, or be left ` +
+          "out to rewrite the history's purpose. Nothing was sent to Galaxy.",
       );
     }
   }
+  const note = purposeNote(
+    i.purpose,
+    targets === null ? HISTORY_PURPOSE_MAX_CHARS : ITEM_PURPOSE_MAX_CHARS,
+  )!;
   const updated: string[] = [];
   const unchanged: { id: string; reason: string }[] = [];
   if (targets === null) {
-    // The history's own note fails the way update_history does when Galaxy refuses.
+    // The history's own purpose fails the way update_history does when Galaxy refuses.
     const current = await legacyGet(
       ctx,
       `/api/histories/${encodeURIComponent(i.historyId)}`,
     );
     if (!replaceable(annotationOf(current))) {
-      unchanged.push({
-        id: i.historyId,
-        reason: "Its note was not written by these tools.",
-      });
+      unchanged.push({ id: i.historyId, reason: NOT_OURS });
     } else {
       await updateHistory({ historyId: i.historyId, annotation: note }, ctx);
       updated.push(i.historyId);
     }
   }
-  // Each dataset's Galaxy failure, to keep its kind when every one of them failed that way.
+  // Each item's Galaxy failure, to keep its kind when every one of them failed that way.
   const refusals: GalaxyError[] = [];
   const refused = (err: unknown, what: string): string => {
     if (!(err instanceof GalaxyError)) throw err;
@@ -209,8 +233,11 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
       ? `${what} (HTTP ${status}).`
       : `${what}.`;
   };
-  for (const id of targets ?? []) {
-    const path = contentsPath(i.historyId, id);
+  for (const { kind, id } of targets ?? []) {
+    const path =
+      kind === "dataset"
+        ? contentsPath(i.historyId, id)
+        : contentsPath(i.historyId, "dataset_collections", id);
     let current: unknown;
     try {
       current = await legacyGet(ctx, path);
@@ -219,16 +246,13 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
         id,
         reason: refused(
           err,
-          "Galaxy did not return the dataset in this history",
+          `Galaxy did not return the ${kind} in this history`,
         ),
       });
       continue;
     }
     if (!replaceable(annotationOf(current))) {
-      unchanged.push({
-        id,
-        reason: "Its note was not written by these tools.",
-      });
+      unchanged.push({ id, reason: NOT_OURS });
       continue;
     }
     let saved: unknown;
@@ -237,7 +261,16 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
     } catch (err) {
       unchanged.push({
         id,
-        reason: refused(err, "Galaxy did not save the note"),
+        reason: refused(err, "Galaxy did not save the purpose"),
+      });
+      continue;
+    }
+    if (kind === "collection" && annotationOf(saved) !== note) {
+      // Galaxy before 27.0 accepts a collection's annotation and drops it.
+      unchanged.push({
+        id,
+        reason:
+          "Galaxy did not keep it; a collection keeps one from Galaxy 27.0.",
       });
       continue;
     }
@@ -254,8 +287,8 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
   }
   if (updated.length === 0) {
     const reasons = unchanged.map((u) => `${u.id}: ${u.reason}`).join(" ");
-    const message = `No note was updated. ${reasons}`;
-    // Every dataset failed in Galaxy: the kind is Galaxy's, so a refused key still reads as auth.
+    const message = `No purpose was updated. ${reasons}`;
+    // Every item failed in Galaxy: the kind is Galaxy's, so a refused key still reads as auth.
     if (refusals.length > 0 && refusals.length === unchanged.length)
       throw sameKind(refusals[0]!, message);
     throw new GalaxyValidationError(message);
@@ -282,15 +315,14 @@ export const updatePurposeOp: Operation<typeof input, UpdatedPurposes> = {
   name: "update_purpose", // parity: Python server update_purpose
   domain: "histories",
   summary:
-    "Rewrite the note saved by run_tool's or create_history's purpose, when the plan changes or the " +
-    "analysis ends, e.g. to add what was found. A note a person wrote is never replaced: only an empty " +
-    "note or one these tools wrote is.",
+    "Rewrite the purpose run_tool or create_history saved, when the plan changes. A purpose a person " +
+    "wrote is never replaced: only an empty annotation or one these tools wrote is.",
   input,
   readOnly: false,
   run,
   project: (d) => ({
     message:
-      `Updated ${d.updated.length} note(s).` +
+      `Updated ${d.updated.length} purpose(s).` +
       (d.unchanged.length
         ? ` Left ${d.unchanged.length} unchanged; see data.unchanged.`
         : ""),
