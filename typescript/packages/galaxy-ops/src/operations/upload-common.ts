@@ -9,7 +9,7 @@ import type { GalaxyContext } from "../context";
 import { classifyHttp, GalaxyConnectionError, GalaxyError, GalaxyValidationError, httpError, isRedirectStatus } from "../errors";
 import type { FailureContract } from "./types";
 import { legacyPost } from "../legacy";
-import { UPLOAD_ROUTE, uploadRouteOf } from "../upload-route";
+import { uploadRouteOf } from "../upload-route";
 
 export const UPLOAD_NAME_MAX = 255;
 export const LARGEST_SIZE = Number.MAX_SAFE_INTEGER;
@@ -29,13 +29,13 @@ export function checkUploadName(fileName: string): void {
 }
 
 /**
- * This Galaxy's origin, the full path its uploads live under (for Galaxy's Location and the
- * address handed out), and the same route relative to baseUrl (for the client, which adds
- * baseUrl's own path itself). Both end with a slash.
+ * This Galaxy's origin and the full path its uploads live under, ending with a slash: where
+ * the creation POST and the finishing HEAD go, what Galaxy's Location must sit under, and
+ * the address handed out.
  */
-export function uploadRoute(ctx: GalaxyContext): { origin: string; prefix: string; route: string } {
+export function uploadRoute(ctx: GalaxyContext): { origin: string; prefix: string } {
   if (!ctx.baseUrl) throw new GalaxyConnectionError("baseUrl is required to upload a file", 400);
-  return { ...uploadRouteOf(ctx.baseUrl), route: `${UPLOAD_ROUTE}/` };
+  return uploadRouteOf(ctx.baseUrl);
 }
 
 type Reply = { data?: unknown; error?: unknown; response: Response };
@@ -53,7 +53,10 @@ export function rawRequest(
   init: Record<string, unknown>,
 ): Promise<Reply> {
   const verb = (method === "POST" ? ctx.client.POST : ctx.client.HEAD) as unknown as Verb;
-  return verb(path, { parseAs: "text", ...init });
+  // To the upload route itself, as uploadRoute spells it, rather than under the configured URL
+  // as typed: the two differ for a URL with a query, a fragment or trailing slashes.
+  const { origin } = uploadRoute(ctx);
+  return verb(path, { parseAs: "text", baseUrl: origin, ...init });
 }
 
 /**

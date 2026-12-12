@@ -40,8 +40,8 @@ async function run(i: In, ctx: GalaxyContext): Promise<FinishFileUploadResult> {
       "session_id must be the session_id start_file_upload returned. Nothing was sent to Galaxy.",
     );
   }
-  const { route } = uploadRoute(ctx);
-  const head = await rawRequest(ctx, "HEAD", `${route}${i.sessionId}`, { headers: TUS_VERSION });
+  const { prefix } = uploadRoute(ctx);
+  const head = await rawRequest(ctx, "HEAD", `${prefix}${i.sessionId}`, { headers: TUS_VERSION });
   // Only a missing or expired upload means starting again; any other failure is Galaxy's.
   const status = head.response.status;
   if (!head.response.ok && status !== 404 && status !== 410) throw httpError(head.response, head.error);

@@ -59,11 +59,11 @@ async function run(i: In, ctx: GalaxyContext): Promise<StartFileUploadResult> {
       `size must be the file's size in bytes, a whole number from 1 to ${LARGEST_SIZE}. Nothing was sent to Galaxy.`,
     );
   }
-  const { origin, prefix, route } = uploadRoute(ctx);
+  const { origin, prefix } = uploadRoute(ctx);
   const { response, error } = await rawRequest(
     ctx,
     "POST",
-    route,
+    prefix,
     {
       headers: {
         ...TUS_VERSION,

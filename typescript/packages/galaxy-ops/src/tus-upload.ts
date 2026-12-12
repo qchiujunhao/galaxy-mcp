@@ -10,7 +10,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { DefaultHttpStack, DetailedError, Upload, type HttpRequest, type HttpStack } from "tus-js-client";
-import { UPLOAD_ROUTE, uploadPathIn, uploadRouteOf } from "./upload-route";
+import { uploadPathIn, uploadRouteOf } from "./upload-route";
 import {
   GalaxyConnectionError,
   GalaxyError,
@@ -46,8 +46,9 @@ export function tusUploadFile(opts: TusUploadOptions): Promise<string> {
     const data = readFileSync(path);
     const size = statSync(path).size;
 
-    const endpoint = `${baseUrl}${UPLOAD_ROUTE}`;
     const base = uploadRouteOf(baseUrl);
+    // The creation POST goes to the route as resolved, as the Python server's does.
+    const endpoint = `${base.origin}${base.prefix.replace(/\/$/, "")}`;
     const prefix = base.prefix;
 
     const refuse = (where: string) =>

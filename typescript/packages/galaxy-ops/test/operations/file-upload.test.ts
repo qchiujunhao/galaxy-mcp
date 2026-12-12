@@ -171,6 +171,23 @@ describe("finish_file_upload", () => {
     ]);
   });
 
+  it.each([
+    ["https://example.org/sub/?key=demo#frag", "https://example.org/sub/api/upload/resumable_upload/"],
+    ["https://example.org/team//.", "https://example.org/team//api/upload/resumable_upload/"],
+  ])("opens and checks the upload on the route it hands back, for %s", async (base, route) => {
+    const { ctx, seen } = galaxy(
+      (request) => (request.method === "POST" && request.url === route ? created(`${route}${SESSION}`)() : whole(request)),
+      base,
+    );
+    const opened = await startFileUpload({ fileName: "counts.tsv", size: 12 }, ctx);
+    expect(opened.upload_url).toBe(`${route}${SESSION}`);
+    await finishFileUpload({ historyId: "h1", sessionId: opened.session_id, fileName: "counts.tsv" }, ctx);
+    expect(seen.slice(0, 2).map(({ method, url }) => `${method} ${url}`)).toEqual([
+      `POST ${route}`,
+      `HEAD ${route}${SESSION}`,
+    ]);
+  });
+
   it("creates nothing from a partial upload", async () => {
     const { ctx, seen } = galaxy(() => new Response(null, { headers: { "upload-offset": "5", "upload-length": "12" } }));
     await expect(finishFileUpload({ historyId: "h1", sessionId: SESSION, fileName: "counts.tsv" }, ctx)).rejects.toThrow(
