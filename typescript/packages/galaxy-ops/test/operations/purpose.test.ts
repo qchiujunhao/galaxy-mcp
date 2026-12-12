@@ -4,7 +4,6 @@
  */
 import { describe, it, expect } from "vitest";
 import {
-  MAX_PURPOSE_DATASETS,
   purposeNote,
   saveRunPurpose,
   updatePurpose,
@@ -40,49 +39,60 @@ describe("purposeNote", () => {
 });
 
 describe("saveRunPurpose", () => {
-  it("annotates the datasets, then counts a collection only when Galaxy keeps the note", async () => {
-    const puts: string[] = [];
-    const client = mockClient({
+  // A FastQC run mapped over a one-sample list: two datasets and the two collections that
+  // gather them. FastQC has no collection output of its own.
+  const MAPPED_FASTQC = {
+    outputs: [{ id: "d1" }, { id: "d2" }, { id: "d1" }, { name: "no id" }],
+    output_collections: [],
+    implicit_collections: [{ id: "c1" }, { id: "c2" }, { id: "c1" }],
+  };
+  const kept = (ids: string[]) => ids.map((id) => ({ id, annotation: NOTE }));
+
+  /** Galaxy's replies: the batch echoes each dataset; a collection echoes from 27.0 and says {} before. */
+  const galaxy = (collectionsKeep: boolean, puts: [string, unknown, unknown][] = []) =>
+    mockClient({
       PUT: (path, init) => {
-        puts.push(path);
-        expect(init?.body).toEqual({ annotation: NOTE });
-        if (path.endsWith("/c2")) return { data: {}, response: { status: 200 } };
-        return { data: { annotation: NOTE }, response: { status: 200 } };
+        puts.push([path, init?.params?.query, init?.body]);
+        if (path === "/api/histories/h1/contents") {
+          const items = (init?.body as { items: { id: string }[] }).items;
+          return { data: kept(items.map((item) => item.id)), response: { status: 200 } };
+        }
+        return { data: collectionsKeep ? { annotation: NOTE } : {}, response: { status: 200 } };
       },
     });
-    const saved = await saveRunPurpose(
-      ctxWith(client),
-      "h1",
-      {
-        outputs: [{ id: "d1" }, { id: "d2" }, { id: "d1" }, { name: "no id" }],
-        output_collections: [{ id: "c1" }],
-        implicit_collections: [{ id: "c2" }, { id: "c1" }],
-      },
-      NOTE,
-    );
+
+  it("before 27.0, only the datasets keep the purpose", async () => {
+    const puts: [string, unknown, unknown][] = [];
+    const saved = await saveRunPurpose(ctxWith(galaxy(false, puts)), "h1", MAPPED_FASTQC, NOTE);
     expect(puts).toEqual([
-      "/api/histories/h1/contents/d1",
-      "/api/histories/h1/contents/d2",
-      "/api/histories/h1/contents/dataset_collections/c1",
-      "/api/histories/h1/contents/dataset_collections/c2",
+      [
+        "/api/histories/h1/contents",
+        { keys: "id,annotation" },
+        {
+          items: [
+            { history_content_type: "dataset", id: "d1" },
+            { history_content_type: "dataset", id: "d2" },
+          ],
+          annotation: NOTE,
+        },
+      ],
+      ["/api/histories/h1/contents/dataset_collections/c1", undefined, { annotation: NOTE }],
+      ["/api/histories/h1/contents/dataset_collections/c2", undefined, { annotation: NOTE }],
     ]);
-    expect(saved).toBe(3);
+    expect(saved).toBe(2);
   });
 
-  it("caps the datasets annotated, and a failed note is not a failed run", async () => {
-    let calls = 0;
-    const client = mockClient({
-      PUT: () => {
-        calls += 1;
-        return calls % 2
-          ? { data: { annotation: NOTE }, response: { status: 200 } }
-          : { error: "no", response: { status: 403 } };
-      },
-    });
+  it("from 27.0, the collections keep it too", async () => {
+    expect(await saveRunPurpose(ctxWith(galaxy(true)), "h1", MAPPED_FASTQC, NOTE)).toBe(4);
+  });
+
+  it("reaches every dataset in one request, and a failed purpose is not a failed run", async () => {
     const outputs = Array.from({ length: 150 }, (_, n) => ({ id: `d${n}` }));
-    const saved = await saveRunPurpose(ctxWith(client), "h1", { outputs }, NOTE);
-    expect(calls).toBe(MAX_PURPOSE_DATASETS);
-    expect(saved).toBe(MAX_PURPOSE_DATASETS / 2);
+    const puts: [string, unknown, unknown][] = [];
+    expect(await saveRunPurpose(ctxWith(galaxy(true, puts)), "h1", { outputs }, NOTE)).toBe(150);
+    expect(puts).toHaveLength(1);
+    const refused = mockClient({ PUT: () => ({ error: "no", response: { status: 403 } }) });
+    expect(await saveRunPurpose(ctxWith(refused), "h1", { outputs }, NOTE)).toBe(0);
   });
 });
 

@@ -44,8 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `run_tool` and `create_history` take an optional `purpose`: why the run was submitted, or
   what the history is for, saved as an annotation so the reason stays next to the result in
-  Galaxy. A run's purpose goes on the output datasets (the first 100) and collections Galaxy's
-  reply lists; a collection's note counts only when Galaxy keeps it, which it does from 27.0.
+  Galaxy. A run's purpose goes on the output datasets, in one batch update, and collections
+  Galaxy's reply lists; a collection's note counts only when Galaxy keeps it, which it does from 27.0.
   A history's is written straight after it is made, which works on any Galaxy. The note is
   prefixed `AI assistant: `. A purpose that is empty, has a line break, or runs over 300
   characters for a run or 1000 for a history is refused before anything is sent; a note that

@@ -3831,8 +3831,8 @@ def run_tool_cases(add: AddCase) -> None:
     add(
         "run_tool",
         "with_purpose",
-        "a run mapped over a collection: the purpose is saved on its datasets; the collections' "
-        "notes are dropped, as Galaxy before 27.0 drops them, so only the datasets count",
+        "a run mapped over a collection: its datasets take the purpose in one batch update; "
+        "Galaxy before 27.0 drops the collections' annotation, so only the datasets count",
         {
             "history_id": "h0000",
             "tool_id": "fastqc",
@@ -3845,15 +3845,22 @@ def run_tool_cases(add: AddCase) -> None:
         [
             route("/api/tools/fastqc", fastqc_schema),
             route("/api/tools", mapped, method="POST"),
-            *[
-                route(
-                    f"/api/histories/h0000/contents/{dataset_id}",
-                    {"id": dataset_id, "annotation": run_note},
-                    method="PUT",
-                    json_body={"annotation": run_note},
-                )
-                for dataset_id in ("d0000020", "d0000021")
-            ],
+            route(
+                "/api/histories/h0000/contents",
+                [
+                    {"id": dataset_id, "annotation": run_note}
+                    for dataset_id in ("d0000020", "d0000021")
+                ],
+                method="PUT",
+                query={"keys": "id,annotation"},
+                json_body={
+                    "items": [
+                        {"history_content_type": "dataset", "id": dataset_id}
+                        for dataset_id in ("d0000020", "d0000021")
+                    ],
+                    "annotation": run_note,
+                },
+            ),
             *[
                 route(
                     f"/api/histories/h0000/contents/dataset_collections/{collection_id}",
