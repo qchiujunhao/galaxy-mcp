@@ -45,14 +45,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `run_tool` and `create_history` take an optional `purpose`: why the run was submitted, or
   what the history is for, saved as an annotation so the reason stays next to the result in
   Galaxy. A run's purpose goes on the output datasets, in one batch update, and collections
-  Galaxy's reply lists; a collection's note counts only when Galaxy keeps it, which it does from 27.0.
-  A history's is written straight after it is made, which works on any Galaxy. The note is
-  prefixed `AI assistant: `. A purpose that is empty, has a line break, or runs over 300
-  characters for a run or 1000 for a history is refused before anything is sent; a note that
-  fails to save is said in the message and never fails the run or the creation.
-- `update_purpose` rewrites that note on a history, or on up to 100 of its datasets, when the
-  plan changes or the analysis ends. It reads each note first and replaces only an empty one
-  or one these tools wrote; the rest are listed in `data.unchanged` with the reason.
+  Galaxy's reply lists; a collection's counts only when Galaxy keeps it, which it does from
+  27.0. A history's is written straight after it is made, which works on any Galaxy. The
+  annotation is prefixed `AI assistant: `. A purpose that is empty, has a line break, or runs
+  over 300 characters for a run or 1000 for a history is refused before anything is sent; a
+  purpose that fails to save is said in the message and never fails the run or the creation.
+- `update_purpose` rewrites that purpose on a history, or on up to 100 of its datasets and
+  collections (300 characters each), when the plan changes. It reads each annotation first and
+  replaces only an empty one or one starting with `AI assistant: `.
+  - Some updated: `data.updated` lists them and `data.unchanged` gives each one left with the
+    reason, including Galaxy's HTTP status when Galaxy refused it.
+  - None updated: the call fails with every reason in the message, and there is no
+    `data.unchanged`.
+  - Galaxy refusing the history itself fails the call as `update_history` does.
 - `create_collection` groups datasets already in a history into a new `list`, `paired` or
   `list:paired` collection (`POST /api/histories/{id}/contents`), so reads uploaded one file
   at a time can go to a workflow or a batch tool run as one input. Each element is an object:
