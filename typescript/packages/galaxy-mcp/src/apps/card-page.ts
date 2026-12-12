@@ -181,9 +181,10 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   let reachable = false; // whether this frame can reach that endpoint and read its answers
   let uploadable = null; // the history the last result said takes uploads (the user's own, and live), or null
   let sending = null; // { name, sent, size } while a file goes to Galaxy
-  let uploaded = null; // what the last upload came to: { text, failed }
+  let uploaded = null; // what the last upload came to: { text, failed, place }
   let picking = null; // the Galaxy and history the card showed when Upload file was clicked
   let showing = null; // the history the last result was about
+  let named = null; // the Galaxy the host's last input named, if any
   let views = 0; // counts results shown, so a refresh asked for before the latest one is dropped
   const picker = el("input", { type: "file", hidden: true, onchange: () => {
     const file = picker.files?.[0];
@@ -220,6 +221,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     } else if (message.method === "ui/notifications/tool-input") {
       const args = message.params?.arguments ?? {};
       opening = args;
+      named = typeof args.server === "string" ? args.server : null;
       for (const key of KEEP) if (args[key] !== undefined) kept[key] = args[key];
       // A reused frame may now open the history its last result was about.
       if (view) render();
@@ -436,12 +438,17 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   }
 
   /**
-   * Where the card is: the Galaxy the host last named, the Galaxy that answered, the history it
-   * asks for and the history its last result showed. An input or a result for anywhere else
-   * changes it, whichever of the two arrives first.
+   * Where the card is: the Galaxy the host's last input named, the Galaxy that answered, the
+   * history it asks for and the history its last result showed. An input or a result for
+   * anywhere else changes it, whichever of the two arrives first.
    */
   function place() {
-    return JSON.stringify([opening.server ?? null, kept.server ?? null, kept.history_id ?? null, showing]);
+    return JSON.stringify([named, kept.server ?? null, kept.history_id ?? null, showing]);
+  }
+
+  /** A note about an upload, shown while the card is where it was written. */
+  function note(text, failed = false) {
+    uploaded = { text, failed, place: place() };
   }
 
   /** Whether Upload file is on offer: the route answers, and the history the card is on takes uploads. */
@@ -457,15 +464,15 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     if (sending) return;
     // The host may have moved the card on while the picker was open.
     if (place() !== picking) {
-      uploaded = { text: "The card moved to another history while the file was picked, so nothing was sent.", failed: true };
+      note("The card moved to another history while the file was picked, so nothing was sent.", true);
       return render();
     }
     if (!canUpload()) {
-      uploaded = { text: "This history no longer takes uploads, so nothing was sent.", failed: true };
+      note("This history no longer takes uploads, so nothing was sent.", true);
       return render();
     }
     if (!file.size) {
-      uploaded = { text: "The file is empty.", failed: true };
+      note("The file is empty.", true);
       return render();
     }
     // Where the file goes is fixed now: a frame reused meanwhile changes none of it.
@@ -498,9 +505,9 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       // Worded once the refresh is in, so a card moved meanwhile names the history.
       const here = place() === picking;
       const into = here ? dataset || " to this history" : " to " + (historyName || "the history it was picked for") + dataset;
-      uploaded = { text: "Added " + file.name + into + "." + (here ? unrefreshed : "") };
+      note("Added " + file.name + into + "." + (here ? unrefreshed : ""));
     } catch (error) {
-      uploaded = { text: String(error.message).replace(/^Error calling tool '\\w+': /, ""), failed: true };
+      note(String(error.message).replace(/^Error calling tool '\\w+': /, ""), true);
     } finally {
       sending = null;
       render();
@@ -582,9 +589,17 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   async function refresh() {
     const run = views;
     const asked = place();
-    const result = await request("tools/call", { name: PAGE_TOOL, arguments: { ...kept, limit: FETCH, offset: 0 } });
-    // A result shown meanwhile, or a move, replaced the list this was asked for or left none.
-    if (run !== views || asked !== place() || !view) return;
+    // A result shown meanwhile, or a move, replaced the list this was asked for or left none;
+    // then neither its answer nor its failure is the card's any more.
+    const stale = () => run !== views || asked !== place() || !view;
+    let result;
+    try {
+      result = await request("tools/call", { name: PAGE_TOOL, arguments: { ...kept, limit: FETCH, offset: 0 } });
+    } catch (error) {
+      if (stale()) return;
+      throw error;
+    }
+    if (stale()) return;
     const page = read(envelope(result), kept);
     view = { ...view, items: page.items, total: page.total, nextOffset: page.nextOffset };
     shown = Math.min(Math.max(shown, STEP), view.items.length);
@@ -597,7 +612,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       const percent = sending.size ? Math.floor((sending.sent / sending.size) * 100) : 100;
       return el("p", { className: "status upload", aria: { live: "polite" } }, "Uploading " + sending.name + ": " + percent + "%");
     }
-    return uploaded ? el("p", { className: uploaded.failed ? "error" : "status upload", aria: { live: "polite" } }, uploaded.text) : null;
+    return uploaded?.place === place() ? el("p", { className: uploaded.failed ? "error" : "status upload", aria: { live: "polite" } }, uploaded.text) : null;
   }
 
   async function toggleFullscreen() {

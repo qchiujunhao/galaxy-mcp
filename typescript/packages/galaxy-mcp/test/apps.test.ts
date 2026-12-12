@@ -670,6 +670,78 @@ describe("the history card's Upload file", () => {
     expect(calls).toEqual([]);
   });
 
+  /** A show_history result for h1 that names the Galaxy that answered. */
+  const answeredBy = (server: string) => {
+    const answer = { success: true, data: { history_id: "h1", upload_endpoint: TUS_ENDPOINT, history_uploadable: true, contents: existing }, pagination: page(existing), server };
+    return { method: "ui/notifications/tool-result", params: { content: [{ type: "text", text: JSON.stringify(answer) }] } };
+  };
+
+  it("sends nothing when the host named another Galaxy and an older result from the first one came in after", async () => {
+    const { card, calls, answerCalls } = await uploading(() => Promise.reject(new Error("not reached")));
+    await card.deliver(answeredBy("us"));
+    await card.click("Upload file");
+    await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { history_id: "h1", server: "eu" } } });
+    await card.deliver(answeredBy("us"));
+    const picker = card.root.all((n) => n.tag === "input")[0]!;
+    picker.files = [file("a\tb\n")];
+    await picker.listeners.change!();
+    await answerCalls();
+    expect(card.root.text).toContain("The card moved to another history while the file was picked, so nothing was sent.");
+    expect(calls).toEqual([]);
+  });
+
+  it("still sends when the host repeats an input that names no Galaxy while the picker is open", async () => {
+    const { card, calls, answerCalls } = await uploading(async (_url, init) => {
+      const next = Number(init.headers["Upload-Offset"]) + String(init.body).length;
+      return new Response(null, { status: 204, headers: { "Upload-Offset": String(next) } });
+    });
+    await card.deliver(answeredBy("us"));
+    await card.click("Upload file");
+    await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { history_id: "h1" } } });
+    const picker = card.root.all((n) => n.tag === "input")[0]!;
+    picker.files = [file("a\tb\n")];
+    const done = picker.listeners.change!();
+    for (let i = 0; i < 6; i++) await answerCalls();
+    await done;
+    expect(calls.map((m) => m.params.name)).toEqual(["start_file_upload", "finish_file_upload", "get_history_contents"]);
+    expect(card.root.text).toContain("Added counts.tsv as dataset 9.");
+  });
+
+  it("drops the note about an upload once the card shows another history", async () => {
+    const { card, answerCalls } = await uploading(async (_url, init) => {
+      const next = Number(init.headers["Upload-Offset"]) + String(init.body).length;
+      return new Response(null, { status: 204, headers: { "Upload-Offset": String(next) } });
+    });
+    await pick(card, file("a\tb\n"), answerCalls);
+    expect(card.root.text).toContain("Added counts.tsv as dataset 9.");
+    await card.open({ history_id: "h2" }, { history_id: "h2", upload_endpoint: TUS_ENDPOINT, history_uploadable: true, contents: [] }, page([]));
+    expect(card.root.text).not.toContain("Added counts.tsv");
+  });
+
+  it("says nothing of a refresh the host refused after a newer result for the same history", async () => {
+    const { card, calls, answerCalls } = await uploading(async (_url, init) => {
+      const next = Number(init.headers["Upload-Offset"]) + String(init.body).length;
+      return new Response(null, { status: 204, headers: { "Upload-Offset": String(next) } });
+    }, { get_history_contents: null });
+    await card.click("Upload file");
+    const picker = card.root.all((n) => n.tag === "input")[0]!;
+    picker.files = [file("a\tb\n")];
+    const done = picker.listeners.change!();
+    for (let i = 0; i < 4; i++) {
+      for (const message of card.sent.filter((m) => m.method === "tools/call" && !calls.includes(m))) {
+        if (message.params.name === "get_history_contents") {
+          calls.push(message);
+          await card.open({ history_id: "h1" }, { history_id: "h1", upload_endpoint: TUS_ENDPOINT, history_uploadable: true, contents: existing }, page(existing));
+          await card.deliver({ id: message.id, error: { code: -32000, message: "The host gave up." } });
+        }
+      }
+      await answerCalls();
+    }
+    await done;
+    expect(card.root.text).toContain("Added counts.tsv as dataset 9.");
+    expect(card.root.text).not.toContain("could not be refreshed");
+  });
+
   it("sends nothing when the host moved the card to another history that takes uploads while the picker was open", async () => {
     const { card, calls, answerCalls } = await uploading(() => Promise.reject(new Error("not reached")));
     await card.click("Upload file");
