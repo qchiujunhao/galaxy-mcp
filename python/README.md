@@ -226,6 +226,11 @@ export GALAXY_MCP_EXCLUDE_TAGS="write"            # then drop any tool carrying 
 
 The middleware also hides the `admin` and `user_tools` tags from callers that cannot use them, probing the connected Galaxy for `is_admin` and for `enable_unprivileged_tools`. Mind the cache scope: the middleware is constructed once when the server module loads, so those answers are cached for the life of the process, not per session -- the admin answer keyed by URL and API key, the `user_tools` answer by URL alone, and so shared across every key on that server. No tool currently carries either tag, so this half is inert until tools are labelled for it.
 
+Two more tags pick the way to upload a file of the user's. `upload_file` carries `local_files` and
+`start_file_upload` and `finish_file_upload` carry `client_upload`; the middleware hides
+`client_upload` where this server can read the caller's files (stdio, or
+`GALAXY_MCP_ALLOW_LOCAL_FILES=1`) and `local_files` everywhere else.
+
 The code-mode meta-tools are added by FastMCP's transform and carry no tags at all, so tag filtering and `--discovery-mode code` do not combine: with `GALAXY_MCP_INCLUDE_TAGS` set, all three meta-tools are hidden.
 
 ## Available MCP Tools

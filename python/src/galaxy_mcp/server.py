@@ -4441,7 +4441,7 @@ def _credential_headers(gi: GalaxyInstance) -> dict[str, str]:
     }
 
 
-@mcp.tool(tags={"datasets", "write", "extended", "client_upload"})
+@mcp.tool(tags={"datasets", "write", "core", "client_upload"})
 def start_file_upload(file_name: str, size: int) -> GalaxyResult:
     """
     Open a Galaxy upload for a file you send there yourself. It is for a file on your
@@ -4536,7 +4536,7 @@ def start_file_upload(file_name: str, size: int) -> GalaxyResult:
     )
 
 
-@mcp.tool(tags={"datasets", "write", "extended", "client_upload"})
+@mcp.tool(tags={"datasets", "write", "core", "client_upload"})
 def finish_file_upload(history_id: str, session_id: str, file_name: str) -> GalaxyResult:
     """
     Make a dataset of a finished upload. Call it once every byte sent with
