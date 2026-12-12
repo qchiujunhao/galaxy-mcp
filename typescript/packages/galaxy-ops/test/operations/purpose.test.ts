@@ -205,7 +205,7 @@ describe("update_purpose", () => {
     expect(out).toEqual({
       updated: ["d1"],
       unchanged: [
-        { id: "d2", reason: "Its note was not written by these tools." },
+        { id: "d2", reason: "Its annotation was not written by these tools." },
         {
           id: "d3",
           reason:
@@ -243,8 +243,62 @@ describe("update_purpose", () => {
     await expect(
       updatePurpose({ historyId: "h1", purpose: "x" }, ctxWith(client)),
     ).rejects.toThrow(
-      "No note was updated. h1: Its note was not written by these tools.",
+      "No purpose was updated. h1: Its annotation was not written by these tools.",
     );
+  });
+
+  it("counts a collection only when Galaxy keeps its purpose, which it does from 27.0", async () => {
+    const puts: string[] = [];
+    const client = mockClient({
+      GET: () => ({ data: { annotation: null }, response: { status: 200 } }),
+      PUT: (path) => {
+        puts.push(path);
+        return {
+          data: path.endsWith("/c1")
+            ? { annotation: "AI assistant: Trimmed reads" }
+            : {},
+          response: { status: 200 },
+        };
+      },
+    });
+    const out = await updatePurpose(
+      {
+        historyId: "h1",
+        purpose: "Trimmed reads",
+        collectionIds: ["c1", "c2"],
+      },
+      ctxWith(client),
+    );
+    expect(puts).toEqual([
+      "/api/histories/h1/contents/dataset_collections/c1",
+      "/api/histories/h1/contents/dataset_collections/c2",
+    ]);
+    expect(out).toEqual({
+      updated: ["c1"],
+      unchanged: [
+        {
+          id: "c2",
+          reason:
+            "Galaxy did not keep it; a collection keeps one from Galaxy 27.0.",
+        },
+      ],
+    });
+  });
+
+  it("takes 1000 characters for the history and 300 for a dataset or collection", async () => {
+    const client = mockClient({});
+    await expect(
+      updatePurpose(
+        { historyId: "h1", purpose: "x".repeat(1001) },
+        ctxWith(client),
+      ),
+    ).rejects.toThrow("1 to 1000 characters");
+    await expect(
+      updatePurpose(
+        { historyId: "h1", purpose: "x".repeat(301), datasetIds: ["d1"] },
+        ctxWith(client),
+      ),
+    ).rejects.toThrow("1 to 300 characters");
   });
 
   it("lets Galaxy's refusal of the history through, as update_history does", async () => {
@@ -271,7 +325,7 @@ describe("update_purpose", () => {
     );
     await expect(both).rejects.toBeInstanceOf(GalaxyNotFoundError);
     await expect(both).rejects.toThrow(
-      "No note was updated. d1: Galaxy did not return the dataset in this history (HTTP 404). " +
+      "No purpose was updated. d1: Galaxy did not return the dataset in this history (HTTP 404). " +
         "d2: Galaxy did not return the dataset in this history (HTTP 404).",
     );
     const mixed = mockClient({
@@ -298,8 +352,8 @@ describe("update_purpose", () => {
           ctxWith(client),
         ),
       ).rejects.toThrow(
-        "dataset_ids must name 1 to 100 datasets, or be left out to rewrite the history's note. " +
-          "Nothing was sent to Galaxy.",
+        "dataset_ids and collection_ids must name 1 to 100 items together, or be left out to rewrite " +
+          "the history's purpose. Nothing was sent to Galaxy.",
       );
     },
   );

@@ -5,10 +5,10 @@
     "content": [
       {
         "type": "text",
-        "text": "Error calling tool 'update_purpose': dataset_ids must name 1 to 100 datasets, or be left out to rewrite the history's note. Nothing was sent to Galaxy."
+        "text": "Error calling tool 'update_purpose': dataset_ids and collection_ids must name 1 to 100 items together, or be left out to rewrite the history's purpose. Nothing was sent to Galaxy."
       }
     ],
     "isError": true
   },
-  "sentence": "dataset_ids must name 1 to 100 datasets, or be left out to rewrite the history's note. Nothing was sent to Galaxy."
+  "sentence": "dataset_ids and collection_ids must name 1 to 100 items together, or be left out to rewrite the history's purpose. Nothing was sent to Galaxy."
 }

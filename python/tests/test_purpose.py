@@ -152,7 +152,7 @@ class TestUpdatePurpose:
             "h1", annotation="AI assistant: Found 3 variants"
         )
         assert result.data == {"updated": ["h1"], "unchanged": []}
-        assert result.message == "Updated 1 note(s)."
+        assert result.message == "Updated 1 purpose(s)."
 
     def test_leaves_a_note_a_person_wrote(self, mock_galaxy_instance):
         mock_galaxy_instance.histories.show_history.return_value = {"annotation": "Mine"}
@@ -160,7 +160,7 @@ class TestUpdatePurpose:
             update_purpose_fn("h1", "Found 3 variants")
         mock_galaxy_instance.histories.update_history.assert_not_called()
         assert str(err.value) == (
-            "No note was updated. h1: Its note was not written by these tools."
+            "No purpose was updated. h1: Its annotation was not written by these tools."
         )
 
     def test_a_refused_history_fails_as_update_history_does(self, mock_galaxy_instance):
@@ -190,14 +190,14 @@ class TestUpdatePurpose:
         assert result.data == {
             "updated": ["d1"],
             "unchanged": [
-                {"id": "d2", "reason": "Its note was not written by these tools."},
+                {"id": "d2", "reason": "Its annotation was not written by these tools."},
                 {
                     "id": "d3",
                     "reason": "Galaxy did not return the dataset in this history (HTTP 404).",
                 },
             ],
         }
-        assert result.message == "Updated 1 note(s). Left 2 unchanged; see data.unchanged."
+        assert result.message == "Updated 1 purpose(s). Left 2 unchanged; see data.unchanged."
 
     def test_a_dataset_galaxy_did_not_change_is_unchanged(self, mock_galaxy_instance):
         # Galaxy answers {} to the PUT for a dataset from another history.
@@ -221,11 +221,34 @@ class TestUpdatePurpose:
         with _connected(mock_galaxy_instance), pytest.raises(ValueError) as err:
             update_purpose_fn("h1", "x", dataset_ids=dataset_ids)
         assert str(err.value) == (
-            "dataset_ids must name 1 to 100 datasets, or be left out to rewrite the "
-            "history's note. Nothing was sent to Galaxy."
+            "dataset_ids and collection_ids must name 1 to 100 items together, or be left "
+            "out to rewrite the history's purpose. Nothing was sent to Galaxy."
         )
 
-    def test_refuses_a_long_purpose(self, mock_galaxy_instance):
+    def test_one_limit_per_target(self, mock_galaxy_instance):
         with _connected(mock_galaxy_instance), pytest.raises(ValueError) as err:
             update_purpose_fn("h1", "x" * 1001)
         assert "1 to 1000 characters" in str(err.value)
+        with _connected(mock_galaxy_instance), pytest.raises(ValueError) as err:
+            update_purpose_fn("h1", "x" * 301, collection_ids=["c1"])
+        assert "1 to 300 characters" in str(err.value)
+
+    def test_a_collection_counts_only_when_galaxy_keeps_it(self, mock_galaxy_instance):
+        mock_galaxy_instance.histories.show_dataset_collection.return_value = {"annotation": None}
+        # From 27.0 Galaxy answers with the annotation; before, it drops it and answers {}.
+        mock_galaxy_instance.histories.update_dataset_collection.side_effect = (
+            lambda history_id, collection_id, **_: (
+                {"annotation": "AI assistant: Trimmed reads"} if collection_id == "c1" else {}
+            )
+        )
+        with _connected(mock_galaxy_instance):
+            result = update_purpose_fn("h1", "Trimmed reads", collection_ids=["c1", "c2"])
+        assert result.data == {
+            "updated": ["c1"],
+            "unchanged": [
+                {
+                    "id": "c2",
+                    "reason": "Galaxy did not keep it; a collection keeps one from Galaxy 27.0.",
+                }
+            ],
+        }

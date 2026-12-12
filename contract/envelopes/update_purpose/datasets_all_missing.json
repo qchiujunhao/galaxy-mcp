@@ -5,10 +5,10 @@
     "content": [
       {
         "type": "text",
-        "text": "Error calling tool 'update_purpose': No note was updated. d0000404: Galaxy did not return the dataset in this history (HTTP 404). d0000405: Galaxy did not return the dataset in this history (HTTP 404)."
+        "text": "Error calling tool 'update_purpose': No purpose was updated. d0000404: Galaxy did not return the dataset in this history (HTTP 404). d0000405: Galaxy did not return the dataset in this history (HTTP 404)."
       }
     ],
     "isError": true
   },
-  "sentence": "No note was updated. d0000404: Galaxy did not return the dataset in this history (HTTP 404). d0000405: Galaxy did not return the dataset in this history (HTTP 404)."
+  "sentence": "No purpose was updated. d0000404: Galaxy did not return the dataset in this history (HTTP 404). d0000405: Galaxy did not return the dataset in this history (HTTP 404)."
 }
