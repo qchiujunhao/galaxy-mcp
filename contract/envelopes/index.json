@@ -1,8 +1,8 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 325,
-  "failureCaseCount": 118,
+  "caseCount": 326,
+  "failureCaseCount": 119,
   "cases": [
     {
       "tool": "search_tools_by_name",
@@ -3800,8 +3800,22 @@
     },
     {
       "tool": "wait_for_datasets",
-      "case": "dataset_id_not_an_id",
-      "note": "a named id Galaxy cannot decode: not a dataset id, not a missing history",
+      "case": "id_not_decodable",
+      "note": "Galaxy cannot decode the history's id or a named one: both are named, not a missing history",
+      "outcome": "failure",
+      "input": {
+        "history_id": "2d2d2d2d2d2d2d2d",
+        "dataset_ids": [
+          "d0000001"
+        ]
+      },
+      "envelope": "wait_for_datasets/id_not_decodable.json",
+      "replies": "wait_for_datasets/id_not_decodable.galaxy.json"
+    },
+    {
+      "tool": "wait_for_datasets",
+      "case": "dataset_id_a_hid",
+      "note": "a history item number where a dataset id belongs, refused before anything is sent",
       "outcome": "failure",
       "input": {
         "history_id": "2d2d2d2d2d2d2d2d",
@@ -3809,8 +3823,8 @@
           "3"
         ]
       },
-      "envelope": "wait_for_datasets/dataset_id_not_an_id.json",
-      "replies": "wait_for_datasets/dataset_id_not_an_id.galaxy.json"
+      "envelope": "wait_for_datasets/dataset_id_a_hid.json",
+      "replies": "get_invocations/malformed_id.galaxy.json"
     },
     {
       "tool": "wait_for_datasets",

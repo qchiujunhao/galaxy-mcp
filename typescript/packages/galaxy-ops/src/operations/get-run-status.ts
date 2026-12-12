@@ -73,7 +73,7 @@ const MAX_OUTPUTS = 50;
 const WARNING_REASONS = new Set(["workflow_output_not_found"]);
 const MAX_JOB_IDS = 20;
 const MAX_JOBS_ASKED = 100;
-const LOOKS_LIKE_HID = /^#?\d{1,6}$/;
+export const LOOKS_LIKE_HID = /^#?\d{1,6}$/;
 /**
  * Said after a failed read that is not "no such run": the state is unconfirmed, and a second
  * submission would run the analysis twice. server.py's _RUN_UNCONFIRMED, word for word.
@@ -178,9 +178,12 @@ function newRun(kind: "tool" | "workflow", id: string | null): RunStatus {
   };
 }
 
-/** Fill a tool run in from the jobs run_tool answered with, each counted once. */
+/**
+ * Fill a tool run in from the jobs run_tool answered with, each counted once. Galaxy decodes an
+ * id in either case and answers in lowercase, so ids are read in lowercase.
+ */
 async function readJobs(ctx: GalaxyContext, run: RunStatus, asked: string[]): Promise<void> {
-  const jobIds = [...new Set(asked)];
+  const jobIds = [...new Set(asked.map((id) => id.toLowerCase()))];
   const jobs: Json[] = [];
   for (const jobId of jobIds) {
     const job = await runRead(

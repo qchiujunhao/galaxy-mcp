@@ -4821,10 +4821,18 @@ def wait_for_datasets_failure_cases(add: AddFailure) -> None:
     )
     add(
         "wait_for_datasets",
-        "dataset_id_not_an_id",
-        "a named id Galaxy cannot decode: not a dataset id, not a missing history",
-        {"history_id": WAIT_HISTORY, "dataset_ids": ["3"]},
+        "id_not_decodable",
+        "Galaxy cannot decode the history's id or a named one: both are named, not a missing "
+        "history",
+        {"history_id": WAIT_HISTORY, "dataset_ids": ["d0000001"]},
         [fail(contents, 400, '{"err_msg": "Malformed id", "err_code": 400009}')],
+    )
+    add(
+        "wait_for_datasets",
+        "dataset_id_a_hid",
+        "a history item number where a dataset id belongs, refused before anything is sent",
+        {"history_id": WAIT_HISTORY, "dataset_ids": ["3"]},
+        [],
     )
     add(
         "wait_for_datasets",

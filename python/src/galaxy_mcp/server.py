@@ -4582,8 +4582,9 @@ def _new_run(kind: str, run_id: str | None) -> dict[str, Any]:
 
 
 def _read_jobs(gi: GalaxyInstance, run: dict[str, Any], job_ids: list[str]) -> None:
-    """Fill a tool run in from the jobs run_tool answered with, each counted once."""
-    job_ids = list(dict.fromkeys(job_ids))
+    """Fill a tool run in from the jobs run_tool answered with, each counted once. Galaxy
+    decodes an id in either case and answers in lowercase, so ids are read in lowercase."""
+    job_ids = list(dict.fromkeys(job_id.lower() for job_id in job_ids))
     jobs: list[dict[str, Any]] = []
     for job_id in job_ids:
         job = _run_read(
@@ -4790,6 +4791,20 @@ def _read_history_datasets(
     )
 
 
+def _check_dataset_id(value: str) -> None:
+    """Refuse, before anything is sent, a value that cannot name a dataset."""
+    if _LOOKS_LIKE_HID.fullmatch(value.strip()):
+        raise ValueError(
+            f"'{value}' looks like a history item number (hid), not a dataset id. Pass each "
+            "dataset's id as get_history_contents reports it. Nothing was sent to Galaxy."
+        )
+    if not _is_encoded_id(value):
+        raise ValueError(
+            f"'{value}' is not a Galaxy id: Galaxy's ids are hex strings, as "
+            "get_history_contents reports them. Nothing was sent to Galaxy."
+        )
+
+
 def _wait_read_history(gi: GalaxyInstance, history_id: str) -> list[Any]:
     rows: list[Any] = []
     while True:
@@ -4827,8 +4842,9 @@ def _wait_read(history_id: str, ids: list[str] | None) -> list[dict[str, Any]]:
         status = _http_status(e)
         if status == 400 and ids is not None:
             raise ValueError(
-                "Galaxy could not read one of dataset_ids as a dataset id. Pass each dataset's "
-                "id as get_history_contents reports it, not its hid (history item number)."
+                f"Galaxy could not decode history_id '{history_id}' or one of dataset_ids. Take "
+                "the history's id from get_histories and each dataset's id from "
+                "get_history_contents."
             ) from None
         if status in (400, 404):
             raise ValueError(
@@ -4938,11 +4954,14 @@ def wait_for_datasets(
             f"'{history_id}' is not a Galaxy id: Galaxy's ids are hex strings, as get_histories "
             "reports them. Nothing was sent to Galaxy."
         )
+    for dataset_id in dataset_ids or []:
+        _check_dataset_id(dataset_id)
     ensure_connected()
 
     started = time.monotonic()
     deadline = started + timeout_seconds
-    wanted = dataset_ids
+    # Galaxy decodes an id in either case and answers in lowercase: each id once, as answered.
+    wanted = None if dataset_ids is None else list(dict.fromkeys(i.lower() for i in dataset_ids))
     while True:
         datasets = _wait_read(history_id, wanted)
         now = time.monotonic()

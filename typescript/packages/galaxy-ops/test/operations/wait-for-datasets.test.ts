@@ -39,8 +39,9 @@ describe("wait_for_datasets", () => {
 
   it("does not call a discarded dataset ready", async () => {
     const { ctx } = history([dataset("d1", 1, "discarded")]);
-    const out = await waitForDatasets({ historyId: HISTORY, datasetIds: ["d1"] }, ctx);
-    expect(out).toMatchObject({ done: true, failed: 1, ready: 0 });
+    // One dataset, named twice and in either case.
+    const out = await waitForDatasets({ historyId: HISTORY, datasetIds: ["D1", "d1"] }, ctx);
+    expect(out).toMatchObject({ done: true, failed: 1, ready: 0, missing: [] });
   });
 
   it("reads past the first page of a long history", async () => {
@@ -111,11 +112,11 @@ describe("wait_for_datasets", () => {
     expect(err.message).toBe(`Galaxy has no history with id '${HISTORY}'. Take the id from get_histories.`);
   });
 
-  it("says a named id is not a dataset id when Galaxy cannot decode it", async () => {
+  it("names both kinds of id when Galaxy cannot decode one of them", async () => {
     const { ctx } = history({ status: 400 });
-    const err = await waitForDatasets({ historyId: HISTORY, datasetIds: ["7"] }, ctx).catch((e) => e);
+    const err = await waitForDatasets({ historyId: HISTORY, datasetIds: ["d1"] }, ctx).catch((e) => e);
     expect(err).toBeInstanceOf(GalaxyValidationError);
-    expect(err.message).toMatch(/^Galaxy could not read one of dataset_ids as a dataset id\./);
+    expect(err.message).toMatch(/^Galaxy could not decode history_id .* or one of dataset_ids\./);
   });
 
   it("leaves the states unconfirmed when the read fails otherwise", async () => {
@@ -129,6 +130,7 @@ describe("wait_for_datasets", () => {
     [{ timeoutSeconds: 0 }, "timeout_seconds must be 1 to 45; 0 was given"],
     [{ timeoutSeconds: 46 }, "timeout_seconds must be 1 to 45; 46 was given"],
     [{ datasetIds: [] }, "dataset_ids takes 1 to 200 ids; 0 were given"],
+    [{ datasetIds: ["7"] }, "'7' looks like a history item number"],
     [{ historyId: "my history" }, "'my history' is not a Galaxy id"],
   ])("refuses %j before anything is sent", async (input, message) => {
     const { ctx, asked } = history([]);

@@ -5,6 +5,7 @@ import { legacyGet } from "../legacy";
 import { pyFormatError } from "../python-failure";
 import { readHistoryDatasets } from "../selected-datasets";
 import { isEncodedId } from "./encoded-id";
+import { LOOKS_LIKE_HID } from "./get-run-status";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, Operation } from "./types";
 
@@ -47,8 +48,8 @@ async function readDatasets(ctx: GalaxyContext, historyId: string, ids: string[]
     const status = err instanceof GalaxyError ? err.http?.status : undefined;
     if (status === 400 && ids !== null) {
       throw new GalaxyValidationError(
-        "Galaxy could not read one of dataset_ids as a dataset id. Pass each dataset's id as " +
-          "get_history_contents reports it, not its hid (history item number).",
+        `Galaxy could not decode history_id '${historyId}' or one of dataset_ids. Take the ` +
+          "history's id from get_histories and each dataset's id from get_history_contents.",
       );
     }
     if (status === 400 || status === 404) {
@@ -69,6 +70,22 @@ async function readDatasets(ctx: GalaxyContext, historyId: string, ids: string[]
       },
     ];
   });
+}
+
+/** Refuse, before anything is sent, a value that cannot name a dataset. */
+function checkDatasetId(value: string): void {
+  if (LOOKS_LIKE_HID.test(value.trim())) {
+    throw new GalaxyValidationError(
+      `'${value}' looks like a history item number (hid), not a dataset id. Pass each ` +
+        "dataset's id as get_history_contents reports it. Nothing was sent to Galaxy.",
+    );
+  }
+  if (!isEncodedId(value)) {
+    throw new GalaxyValidationError(
+      `'${value}' is not a Galaxy id: Galaxy's ids are hex strings, as get_history_contents ` +
+        "reports them. Nothing was sent to Galaxy.",
+    );
+  }
 }
 
 async function readHistory(ctx: GalaxyContext, historyId: string): Promise<unknown[]> {
@@ -173,11 +190,14 @@ async function run(i: In, ctx: GalaxyContext): Promise<WaitSummary> {
     );
   }
 
+  for (const datasetId of datasetIds ?? []) checkDatasetId(datasetId);
+
   const started = Date.now();
   const deadline = started + timeoutSeconds * 1000;
   // Without ids, the datasets that were processing when the call began, so that datasets
   // added meanwhile do not extend the wait.
-  let wanted = datasetIds;
+  // Galaxy decodes an id in either case and answers in lowercase: each id once, as answered.
+  let wanted = datasetIds && [...new Set(datasetIds.map((id) => id.toLowerCase()))];
   for (;;) {
     const datasets = await readDatasets(ctx, i.historyId, wanted);
     const now = Date.now();

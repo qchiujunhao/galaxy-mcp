@@ -5,10 +5,10 @@
     "content": [
       {
         "type": "text",
-        "text": "Error calling tool 'wait_for_datasets': Galaxy could not read one of dataset_ids as a dataset id. Pass each dataset's id as get_history_contents reports it, not its hid (history item number)."
+        "text": "Error calling tool 'wait_for_datasets': '3' looks like a history item number (hid), not a dataset id. Pass each dataset's id as get_history_contents reports it. Nothing was sent to Galaxy."
       }
     ],
     "isError": true
   },
-  "sentence": "Galaxy could not read one of dataset_ids as a dataset id. Pass each dataset's id as get_history_contents reports it, not its hid (history item number)."
+  "sentence": "'3' looks like a history item number (hid), not a dataset id. Pass each dataset's id as get_history_contents reports it. Nothing was sent to Galaxy."
 }

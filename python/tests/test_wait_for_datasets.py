@@ -149,7 +149,9 @@ def test_all_named_ready(clock):
     contents(dataset("d1", 1, "ok"))
 
     assert (
-        wait_for_datasets_fn(HISTORY, dataset_ids=["d1"]).message == "All 1 dataset(s) are ready."
+        # One dataset, named twice and in either case.
+        wait_for_datasets_fn(HISTORY, dataset_ids=["D1", "d1"]).message
+        == "All 1 dataset(s) are ready."
     )
 
 
@@ -163,13 +165,11 @@ def test_a_history_galaxy_does_not_have(status, clock):
 
 
 @responses.activate
-def test_a_named_id_galaxy_cannot_decode_is_not_a_dataset_id(clock):
+def test_a_400_with_named_ids_names_both_ids(clock):
     contents(status=400)
 
-    with pytest.raises(
-        ValueError, match="^Galaxy could not read one of dataset_ids as a dataset id"
-    ):
-        wait_for_datasets_fn(HISTORY, dataset_ids=["7"])
+    with pytest.raises(ValueError, match="^Galaxy could not decode history_id .* or one of"):
+        wait_for_datasets_fn(HISTORY, dataset_ids=["d1"])
 
 
 @responses.activate
@@ -187,6 +187,7 @@ def test_a_read_that_fails_leaves_the_states_unconfirmed(clock):
         ({"timeout_seconds": 46}, "timeout_seconds must be 1 to 45; 46 was given"),
         ({"dataset_ids": []}, "dataset_ids takes 1 to 200 ids; 0 were given"),
         ({"dataset_ids": ["d"] * 201}, "dataset_ids takes 1 to 200 ids; 201 were given"),
+        ({"dataset_ids": ["7"]}, "'7' looks like a history item number"),
     ],
 )
 def test_refused_before_anything_is_sent(kwargs, message):
