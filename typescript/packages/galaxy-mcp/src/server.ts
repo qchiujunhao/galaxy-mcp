@@ -8,6 +8,7 @@ import {
   getSelectedDatasets,
   MAX_SELECTED_DATASETS,
   runWithEnvelope,
+  UPLOAD_ROUTE,
   type GalaxyContext,
 } from "@galaxyproject/galaxy-ops";
 import { galaxyLabel, registerCard, type CardSpec } from "./apps/card-page.js";
@@ -211,6 +212,9 @@ const CARD_CALLABLE = new Set(
 );
 const CARD_UPLOAD = ["start_file_upload", "finish_file_upload"];
 
+/** Galaxy's tus endpoint, which a card that takes uploads probes from its frame before it offers Upload file. */
+const uploadEndpoint = (ctx: GalaxyContext) => (ctx.baseUrl ? `${ctx.baseUrl.replace(/\/+$/, "")}${UPLOAD_ROUTE}/` : undefined);
+
 /**
  * One MCP server over one Galaxy context, or over several by name (see servers.ts). Contexts
  * are passed in rather than built here so servers can share them, along with the Galaxy
@@ -333,7 +337,12 @@ export function buildServer(
     for (const { name, operation, card, guidance, also } of readCards) {
       registerCard(server, name, card, origin, uploadTo);
       const op = allOperations.find((candidate) => candidate.name === operation)!;
-      register(name, op, { guidance, _meta: { ui: { resourceUri: card.uri } }, ...(also && { also }) });
+      // A card that can upload is told where Galaxy's tus endpoint is, for the frame to probe.
+      const added: Also | undefined =
+        cardUploads && card.upload
+          ? async (input, ctx) => ({ ...(await also?.(input, ctx)), upload_endpoint: uploadEndpoint(ctx) })
+          : also;
+      register(name, op, { guidance, _meta: { ui: { resourceUri: card.uri } }, ...(added && { also: added }) });
     }
     registerCard(server, "show_datasets", datasetsCard, origin);
     const shownShape = { ...showDatasetsShape, ...serverParam };

@@ -13,6 +13,7 @@ import { answer, openings, UPLOAD_PATH, uploads } from "./sample";
 const cards = {
   histories: { card: historiesCard, label: "show_histories" },
   history: { card: historyCard, label: "show_history" },
+  "history-no-cors": { card: historyCard, label: "show_history, on a Galaxy without CORS" },
   datasets: { card: datasetsCard, label: "show_datasets" },
 };
 
@@ -30,18 +31,23 @@ createServer(async (request, response) => {
   } else if (request.method === "GET" && shown) {
     // The history card offers Upload file, as on a server that lists the client upload.
     send(200, "text/html; charset=utf-8", cardPage(shown.card, "usegalaxy.example", true));
-  } else if (path.startsWith(UPLOAD_PATH)) {
-    // Galaxy's tus endpoint, as the card's frame (a sandboxed, opaque origin) reaches it.
-    const upload = uploads.get(path.slice(UPLOAD_PATH.length));
-    const cors = {
-      "access-control-allow-origin": "*",
-      "access-control-allow-methods": "PATCH, HEAD",
-      "access-control-allow-headers": "tus-resumable, upload-offset, content-type",
-      "access-control-expose-headers": "upload-offset",
-    };
+  } else if (path.startsWith(UPLOAD_PATH) || path.startsWith(`/no-cors${UPLOAD_PATH}`)) {
+    // Galaxy's tus endpoint, as the card's frame (a sandboxed, opaque origin) reaches it: answering
+    // cross-origin requests and exposing the tus headers, as tusd in front of Galaxy does. Under
+    // /no-cors it answers as Galaxy's own does, which the frame cannot read, so no button shows.
+    const cors = path.startsWith("/no-cors")
+      ? {}
+      : {
+          "access-control-allow-origin": "*",
+          "access-control-allow-methods": "OPTIONS, PATCH, HEAD",
+          "access-control-allow-headers": "tus-resumable, upload-offset, content-type",
+          "access-control-expose-headers": "tus-resumable, tus-version, upload-offset, upload-length, location",
+        };
+    const upload = uploads.get(path.slice(path.indexOf(UPLOAD_PATH) + UPLOAD_PATH.length));
     if (request.method === "PATCH" && upload) for await (const chunk of request) upload.received += (chunk as Buffer).length;
-    const status = !upload ? 404 : request.method === "PATCH" ? 204 : 200;
-    response.writeHead(status, { ...cors, ...(upload && { "upload-offset": String(upload.received) }) });
+    const status = request.method === "OPTIONS" ? 204 : !upload ? 404 : request.method === "PATCH" ? 204 : 200;
+    const tus = { "tus-resumable": "1.0.0", "tus-version": "1.0.0" };
+    response.writeHead(status, { ...cors, ...tus, ...(upload && { "upload-offset": String(upload.received) }) });
     response.end();
   } else if (request.method === "POST" && path === "/call") {
     let body = "";

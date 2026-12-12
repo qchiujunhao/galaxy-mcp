@@ -44,7 +44,8 @@ export interface CardSpec {
   /**
    * Offer an Upload file button that adds a file from the user's device to the history named by
    * the opening call's `history_id`. Shown only where the server offers start_file_upload and
-   * finish_file_upload, which is when `registerCard` is given the Galaxy origins to reach.
+   * finish_file_upload, which is when `registerCard` is given the Galaxy origins to reach, and only
+   * once the frame has reached the tus endpoint the opening result names as `upload_endpoint`.
    */
   upload?: boolean;
 }
@@ -174,6 +175,9 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   let loading = false;
   let failure = null;
   let origin = GALAXY;
+  let uploadEndpoint = null; // Galaxy's tus endpoint, from the opening result
+  let probed = false;
+  let reachable = false; // whether this frame can reach that endpoint and read its answers
   let sending = null; // { name, sent, size } while a file goes to Galaxy
   let uploaded = null; // what the last upload came to: { text, failed }
   const picker = el("input", { type: "file", hidden: true, onchange: () => {
@@ -318,9 +322,12 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
 
   function show(result) {
     try {
-      view = read(follow(envelope(result)), kept);
+      const answer = follow(envelope(result));
+      if (typeof answer?.data?.upload_endpoint === "string") uploadEndpoint = answer.data.upload_endpoint;
+      view = read(answer, kept);
       failure = null;
       shown = Math.min(STEP, view.items.length);
+      probe();
     } catch (error) {
       view = null;
       failure = error.message;
@@ -366,6 +373,25 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       loading = false;
       render();
     }
+  }
+
+  /**
+   * Whether this frame can reach Galaxy's tus endpoint and read its answers, asked once per card
+   * before Upload file is offered. A host that keeps the frame in, or a Galaxy that does not answer
+   * cross-origin requests or keeps the tus headers from them, leaves the button out.
+   */
+  async function probe() {
+    if (probed || !UPLOADS || !canCallTools || !uploadEndpoint) return;
+    probed = true;
+    try {
+      const response = await fetch(uploadEndpoint, {
+        method: "OPTIONS", headers: { "Tus-Resumable": "1.0.0" }, credentials: "omit", redirect: "error",
+      });
+      reachable = response.ok && response.headers.get("Tus-Resumable") !== null && response.headers.get("Tus-Version") !== null;
+    } catch {
+      reachable = false;
+    }
+    render();
   }
 
   /**
@@ -422,7 +448,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
         // arrived, means this host does not let the card reach Galaxy.
         const head = await send("HEAD").catch((failed) => {
           if (offset === 0 && failed instanceof TypeError) {
-            throw new Error("This app does not let the card reach Galaxy. Upload the file in Galaxy's web page instead.");
+            throw new Error("The card could not reach Galaxy from this app. Upload the file in Galaxy's web page instead.");
           }
           throw error;
         });
@@ -472,7 +498,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
         ),
       ),
       el("div", { className: "header-actions" },
-        UPLOADS && canCallTools && view && kept.history_id
+        UPLOADS && reachable && canCallTools && view && kept.history_id
           ? el("button", { type: "button", className: "link", disabled: Boolean(sending) || loading, onclick: () => picker.click() }, "Upload file")
           : null,
         UPLOADS ? picker : null,
@@ -558,6 +584,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     canCallTools = Boolean(result?.hostCapabilities?.serverTools);
     applyHost(result?.hostContext);
     render();
+    probe();
     post({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
     // Sizes are reported once the host has the card, starting now; collapsing shrinks it.
     new ResizeObserver(() => {

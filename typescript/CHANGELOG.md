@@ -26,7 +26,9 @@ setting these two are listed and `upload_file` is not, where before it was liste
 With the cards on, such a server's `show_history` card has an Upload file button: the user picks a
 file and the frame sends it straight to Galaxy with tus between `start_file_upload` and
 `finish_file_upload`, showing progress, then refreshes the list. The card may call those two tools,
-and its resource lists the Galaxy origins in `_meta.ui.csp.connectDomains`.
+and its resource lists the Galaxy origins in `_meta.ui.csp.connectDomains`. `show_history` names
+Galaxy's tus endpoint as `upload_endpoint`, and the button shows only once the frame has reached it:
+the route must answer cross-origin requests and expose the tus headers.
 
 ### galaxy-mcp can serve several Galaxies
 

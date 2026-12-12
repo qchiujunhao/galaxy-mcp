@@ -84,6 +84,8 @@ export const contents = [
 export const openings: Record<string, { tool: string; args: Record<string, unknown> }> = {
   histories: { tool: "show_histories", args: { limit: 10 } },
   history: { tool: "show_history", args: { history_id: "h1", limit: 10, order: "hid-dsc" } },
+  // Not an argument the tool takes: it tells the preview to name a tus endpoint without CORS.
+  "history-no-cors": { tool: "show_history", args: { history_id: "h1", limit: 10, order: "hid-dsc", galaxy: "no-cors" } },
   datasets: {
     tool: "show_datasets",
     args: { history_id: "h1", dataset_ids: ["d24", "d23", "d7", "not-in-this-history", "d-private"], caption: "The reports from today's run, and the read that failed" },
@@ -148,7 +150,9 @@ export function answer(tool: string, args: Record<string, unknown>, origin = "")
     const ordered = typeof args.order === "string" && args.order.endsWith("-dsc") ? [...kept].reverse() : kept;
     const { shown, pagination } = page(ordered, args);
     // show_history names the history for the card's title; the pages fetched after it do not.
-    const named = tool === "show_history" ? { history_name: histories[0]!.name } : {};
+    // show_history also names the tus endpoint, where the card can upload.
+    const endpoint = `${origin}${args.galaxy === "no-cors" ? "/no-cors" : ""}${UPLOAD_PATH}`;
+    const named = tool === "show_history" ? { history_name: histories[0]!.name, upload_endpoint: endpoint } : {};
     return { success: true, data: { history_id: "h1", contents: shown, ...named }, message: `Retrieved ${shown.length} items from history`, count: shown.length, pagination };
   }
   if (tool === "show_datasets") {

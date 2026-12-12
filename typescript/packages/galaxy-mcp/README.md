@@ -114,7 +114,7 @@ They are off by default, which keeps the tool list identical to the Python serve
 | Tool | Card |
 | --- | --- |
 | `show_histories` | The user's histories. Returns what `get_histories` returns. |
-| `show_history` | One history's datasets and collections, titled with its name. Returns what `get_history_contents` returns, plus the name as `history_name`. |
+| `show_history` | One history's datasets and collections, titled with its name. Returns what `get_history_contents` returns, plus the name as `history_name` and, where the card can upload, Galaxy's tus endpoint as `upload_endpoint`. |
 | `show_datasets` | Only the datasets an agent chose, in its order, with an optional caption shown as the assistant's note. |
 
 Reads stay card-free. An agent looks things up with `get_*` and calls a `show_*` tool only when the
@@ -138,7 +138,9 @@ Where the server offers `start_file_upload` and `finish_file_upload` (HTTP witho
 file, the card opens the upload with `start_file_upload`, sends the bytes from the frame straight to
 Galaxy with tus, adds the dataset with `finish_file_upload` and refreshes. The card may call those two
 tools as well, and its resource declares the Galaxy origins in `_meta.ui.csp.connectDomains` so the
-host lets the frame reach them. A host that does not shows a plain error instead.
+host lets the frame reach them. The card first probes Galaxy's upload route from the frame and shows
+the button only if that works: the route must answer cross-origin requests and expose the tus headers
+(tusd in front of Galaxy does; otherwise set Galaxy's `allowed_origin_hostnames` or the proxy).
 
 ## Tool arguments
 
