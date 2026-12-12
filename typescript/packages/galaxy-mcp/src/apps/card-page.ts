@@ -182,6 +182,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   let uploadable = null; // the history the last result said takes uploads (the user's own, and live), or null
   let sending = null; // { name, sent, size } while a file goes to Galaxy
   let uploaded = null; // what the last upload came to: { text, failed }
+  let picking = null; // the Galaxy and history the card showed when Upload file was clicked
+  let views = 0; // counts results shown, so a refresh asked for before the latest one is dropped
   const picker = el("input", { type: "file", hidden: true, onchange: () => {
     const file = picker.files?.[0];
     picker.value = "";
@@ -326,6 +328,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
 
   function show(result) {
     try {
+      views++;
       const answer = follow(envelope(result));
       // Each opening result says where uploads go and whether this history takes them; a route
       // other than the one probed is probed afresh.
@@ -430,6 +433,11 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     render();
   }
 
+  /** The Galaxy and history the card is on. */
+  function place() {
+    return JSON.stringify([kept.server ?? null, kept.history_id ?? null]);
+  }
+
   /** Whether Upload file is on offer: the route answers, and the history the card is on takes uploads. */
   function canUpload() {
     return Boolean(UPLOADS && reachable && canCallTools && view && kept.history_id && uploadable === kept.history_id);
@@ -442,8 +450,12 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   async function uploadFile(file) {
     if (sending) return;
     // The host may have moved the card on while the picker was open.
+    if (place() !== picking) {
+      uploaded = { text: "The card moved to another history while the file was picked, so nothing was sent.", failed: true };
+      return render();
+    }
     if (!canUpload()) {
-      uploaded = { text: "This card no longer shows a history that takes uploads, so nothing was sent.", failed: true };
+      uploaded = { text: "This history no longer takes uploads, so nothing was sent.", failed: true };
       return render();
     }
     if (!file.size) {
@@ -452,6 +464,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     }
     // Where the file goes is fixed now: a frame reused meanwhile changes none of it.
     const historyId = kept.history_id;
+    const historyName = view.title;
     const endpoint = uploadEndpoint;
     const target = kept.server ? { server: kept.server } : {};
     sending = { name: file.name, sent: 0, size: file.size };
@@ -468,9 +481,12 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       })).data;
       // Named by its number, since in the default order a long history lists it out of sight.
       const hid = added?.outputs?.[0]?.hid;
-      uploaded = { text: "Added " + file.name + (typeof hid === "number" ? " as dataset " + hid + "." : " to this history.") };
-      // The list is refreshed only if it still shows that history.
-      if (kept.history_id === historyId) {
+      const dataset = typeof hid === "number" ? " as dataset " + hid : "";
+      // The list is refreshed only if it still shows that history; otherwise the note names it.
+      const here = place() === picking;
+      const into = here ? dataset || " to this history" : " to " + (historyName || "the history it was picked for") + dataset;
+      uploaded = { text: "Added " + file.name + into + "." };
+      if (here) {
         await refresh().catch((error) => {
           uploaded.text += " The list could not be refreshed: " + error.message;
         });
@@ -556,9 +572,10 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
 
   /** The history again from its first row, so the new dataset shows; the card keeps its title. */
   async function refresh() {
+    const run = views;
     const page = read(envelope(await request("tools/call", { name: PAGE_TOOL, arguments: { ...kept, limit: FETCH, offset: 0 } })), kept);
-    // A failed result meanwhile leaves no list to refresh.
-    if (!view) return;
+    // A result shown meanwhile replaced the list this was asked for, or left none.
+    if (run !== views || !view) return;
     view = { ...view, items: page.items, total: page.total, nextOffset: page.nextOffset };
     shown = Math.min(Math.max(shown, STEP), view.items.length);
     opened = null;
@@ -594,7 +611,10 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       ),
       el("div", { className: "header-actions" },
         canUpload()
-          ? el("button", { type: "button", className: "link", disabled: Boolean(sending) || loading, onclick: () => picker.click() }, "Upload file")
+          ? el("button", { type: "button", className: "link", disabled: Boolean(sending) || loading, onclick: () => {
+            picking = place();
+            picker.click();
+          } }, "Upload file")
           : null,
         UPLOADS ? picker : null,
         displayModes.includes("fullscreen")
