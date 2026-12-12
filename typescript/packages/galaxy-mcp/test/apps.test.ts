@@ -549,6 +549,33 @@ describe("the history card's Upload file", () => {
     expect(calls.map((m) => m.params.name)).toEqual(["start_file_upload"]);
   });
 
+  it("gives up when Galaxy keeps rolling back what it took, rather than loop", async () => {
+    const pauses: number[] = [];
+    const { card, calls, answerCalls } = await uploading(async (_url, init) => {
+      if (init.method === "HEAD") return new Response(null, { status: 200, headers: { "Upload-Offset": "0" } });
+      if (init.headers["Upload-Offset"] === "0") return new Response(null, { status: 204, headers: { "Upload-Offset": "4" } });
+      return new Response(null, { status: 423 });
+    }, {}, { history_id: "h1" }, pauses);
+    await pick(card, file("a\tb\n1\t2\n"), answerCalls);
+    expect(pauses).toEqual([1000, 2000, 4000]);
+    expect(card.root.text).toContain("Galaxy refused the file (HTTP 423).");
+    expect(calls.map((m) => m.params.name)).toEqual(["start_file_upload"]);
+  });
+
+  it("tries again when the resume's HEAD itself fails, rather than give up at once", async () => {
+    const pauses: number[] = [];
+    const answers = [
+      new Response(null, { status: 204, headers: { "Upload-Offset": "4" } }), // PATCH 0
+      new Response(null, { status: 423 }), // PATCH 4: locked
+      new Response(null, { status: 503 }), // HEAD: Galaxy busy
+      new Response(null, { status: 204, headers: { "Upload-Offset": "8" } }), // PATCH 4
+    ];
+    const { card, answerCalls } = await uploading(async () => answers.shift()!, {}, { history_id: "h1" }, pauses);
+    await pick(card, file("a\tb\n1\t2\n"), answerCalls);
+    expect(pauses).toEqual([1000]);
+    expect(card.root.text).toContain("Added counts.tsv as dataset 9.");
+  });
+
   it("passes on Galaxy's refusal without the tool-call wrapping", async () => {
     const refused = { isError: true, content: [{ type: "text", text: "Error calling tool 'start_file_upload': Galaxy refused an upload of 4 bytes." }] };
     const { card, answerCalls } = await uploading(() => Promise.reject(new Error("not reached")), { start_file_upload: refused });
