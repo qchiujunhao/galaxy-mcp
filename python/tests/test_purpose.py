@@ -18,49 +18,76 @@ def _connected(gi):
     return patch.dict(galaxy_state, {"connected": True, "gi": gi})
 
 
+# A FastQC run mapped over a one-sample list: two datasets and the two collections that
+# gather them. FastQC has no collection output of its own.
+MAPPED_FASTQC = {
+    "jobs": [{"id": "j1"}],
+    "outputs": [{"id": "d1"}, {"id": "d2"}, {"id": "d1"}],
+    "output_collections": [],
+    "implicit_collections": [{"id": "c1"}, {"id": "c2"}],
+}
+
+
+def _kept(ids):
+    return [{"id": item_id, "annotation": NOTE} for item_id in ids]
+
+
 class TestRunToolPurpose:
-    def test_annotates_the_outputs_and_collections_galaxy_reports(self, mock_galaxy_instance):
-        mock_galaxy_instance.tools.run_tool.return_value = {
-            "jobs": [{"id": "j1"}],
-            "outputs": [{"id": "d1"}, {"id": "d2"}, {"id": "d1"}],
-            "output_collections": [{"id": "c1"}],
-            "implicit_collections": [{"id": "c2"}],
-        }
-        mock_galaxy_instance.histories.update_dataset_collection.side_effect = [
-            {"annotation": NOTE},
-            {},  # Galaxy before 27.0 drops the annotation and reports nothing changed
-        ]
+    def test_before_27_only_the_datasets_keep_the_purpose(self, mock_galaxy_instance):
+        mock_galaxy_instance.tools.run_tool.return_value = MAPPED_FASTQC
+        mock_galaxy_instance.url = "https://galaxy.test/api"
+        mock_galaxy_instance.make_put_request.return_value = _kept(["d1", "d2"])
+        # Galaxy before 27.0 drops a collection's annotation and reports nothing changed.
+        mock_galaxy_instance.histories.update_dataset_collection.return_value = {}
         with _connected(mock_galaxy_instance):
             result = run_tool_fn(
                 "h1", "fastqc", {}, purpose="  Check read quality before trimming "
             )
-        updates = mock_galaxy_instance.histories.update_dataset.call_args_list
-        assert [c.args for c in updates] == [("h1", "d1"), ("h1", "d2")]
-        assert all(c.kwargs == {"annotation": NOTE} for c in updates)
-        assert result.message.endswith(". Purpose saved on 3 output(s).")
+        mock_galaxy_instance.make_put_request.assert_called_once_with(
+            "https://galaxy.test/api/histories/h1/contents",
+            payload={
+                "items": [
+                    {"history_content_type": "dataset", "id": "d1"},
+                    {"history_content_type": "dataset", "id": "d2"},
+                ],
+                "annotation": NOTE,
+            },
+            params={"keys": "id,annotation"},
+        )
+        calls = mock_galaxy_instance.histories.update_dataset_collection.call_args_list
+        assert [c.args for c in calls] == [("h1", "c1"), ("h1", "c2")]
+        assert result.message.endswith(". Purpose saved on 2 output(s).")
 
-    def test_a_note_that_fails_does_not_fail_the_run(self, mock_galaxy_instance):
+    def test_from_27_the_collections_keep_it_too(self, mock_galaxy_instance):
+        mock_galaxy_instance.tools.run_tool.return_value = MAPPED_FASTQC
+        mock_galaxy_instance.make_put_request.return_value = _kept(["d1", "d2"])
+        mock_galaxy_instance.histories.update_dataset_collection.return_value = {"annotation": NOTE}
+        with _connected(mock_galaxy_instance):
+            result = run_tool_fn("h1", "fastqc", {}, purpose="Check read quality before trimming")
+        assert result.message.endswith(". Purpose saved on 4 output(s).")
+
+    def test_one_request_reaches_every_dataset(self, mock_galaxy_instance):
+        outputs = [{"id": f"d{n}"} for n in range(150)]
+        mock_galaxy_instance.tools.run_tool.return_value = {"outputs": outputs}
+        mock_galaxy_instance.make_put_request.return_value = _kept(o["id"] for o in outputs)
+        with _connected(mock_galaxy_instance):
+            result = run_tool_fn("h1", "fastqc", {}, purpose="Check read quality before trimming")
+        assert mock_galaxy_instance.make_put_request.call_count == 1
+        assert "Purpose saved on 150 output(s)." in result.message
+
+    def test_a_purpose_that_fails_does_not_fail_the_run(self, mock_galaxy_instance):
         mock_galaxy_instance.tools.run_tool.return_value = {"outputs": [{"id": "d1"}]}
-        mock_galaxy_instance.histories.update_dataset.side_effect = RuntimeError("403")
+        mock_galaxy_instance.make_put_request.side_effect = RuntimeError("403")
         with _connected(mock_galaxy_instance):
             result = run_tool_fn("h1", "fastqc", {}, purpose="QC")
         assert result.success is True
         assert result.message.endswith(". The purpose could not be saved on the outputs.")
 
-    def test_caps_the_datasets_annotated(self, mock_galaxy_instance):
-        mock_galaxy_instance.tools.run_tool.return_value = {
-            "outputs": [{"id": f"d{n}"} for n in range(150)]
-        }
-        with _connected(mock_galaxy_instance):
-            result = run_tool_fn("h1", "fastqc", {}, purpose="QC")
-        assert mock_galaxy_instance.histories.update_dataset.call_count == 100
-        assert "Purpose saved on 100 output(s)." in result.message
-
     def test_without_a_purpose_nothing_is_annotated(self, mock_galaxy_instance):
         mock_galaxy_instance.tools.run_tool.return_value = {"outputs": [{"id": "d1"}]}
         with _connected(mock_galaxy_instance):
             result = run_tool_fn("h1", "fastqc", {})
-        mock_galaxy_instance.histories.update_dataset.assert_not_called()
+        mock_galaxy_instance.make_put_request.assert_not_called()
         assert "urpose" not in result.message
 
     @pytest.mark.parametrize("purpose", ["", "   ", "two\nlines", "x" * 301])

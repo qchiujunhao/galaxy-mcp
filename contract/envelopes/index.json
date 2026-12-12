@@ -1884,7 +1884,7 @@
     {
       "tool": "run_tool",
       "case": "with_purpose",
-      "note": "a run mapped over a collection: the purpose is saved on its datasets; the collections' notes are dropped, as Galaxy before 27.0 drops them, so only the datasets count",
+      "note": "a run mapped over a collection: its datasets take the purpose in one batch update; Galaxy before 27.0 drops the collections' annotation, so only the datasets count",
       "outcome": "success",
       "input": {
         "history_id": "h0000",

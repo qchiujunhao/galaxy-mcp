@@ -2440,9 +2440,6 @@ def get_tool_citations(tool_id: str) -> GalaxyResult:
 PURPOSE_NOTE_PREFIX = "AI assistant: "
 RUN_PURPOSE_MAX_CHARS = 300
 HISTORY_PURPOSE_MAX_CHARS = 1000
-# A run mapped over a large collection can make hundreds of outputs; only the first ones
-# get the note.
-MAX_PURPOSE_DATASETS = 100
 _CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
@@ -2470,21 +2467,31 @@ def _item_ids(items: Any) -> list[str]:
 
 
 def _save_run_purpose(gi: GalaxyInstance, history_id: str, result: Any, note: str) -> int:
-    """Annotate the outputs a run reply lists with its purpose; how many took the note.
+    """Annotate the outputs a run reply lists with its purpose; how many kept it.
 
-    Datasets first, at most MAX_PURPOSE_DATASETS, then the output collections. A collection
-    counts only when Galaxy reports the annotation back: Galaxy older than 27.0 accepts the
-    update and drops it. The datasets of a collection Galaxy fills only when the job ends
-    are not in the reply, and are not annotated. A note that fails is never a reason to
-    fail the run, which has already been submitted.
+    The datasets take one batch update, which also reaches a run mapped over hundreds of
+    elements; asked for keys=id,annotation, Galaxy answers with each dataset's annotation,
+    so only the ones that kept the purpose count. The batch reply never shows a collection's
+    annotation, so each output collection takes its own update and counts when Galaxy
+    answers with the annotation: Galaxy older than 27.0 drops it and answers {}. The
+    datasets of a collection Galaxy fills only when the job ends are not in the reply, and
+    are not annotated. A purpose that fails is never a reason to fail the run, which has
+    already been submitted.
     """
     reply = result if isinstance(result, dict) else {}
     saved = 0
-    for dataset_id in _item_ids(reply.get("outputs"))[:MAX_PURPOSE_DATASETS]:
+    datasets = _item_ids(reply.get("outputs"))
+    if datasets:
         with contextlib.suppress(Exception):
-            # Galaxy answers {} and changes nothing for a dataset that is not in this history.
-            if gi.histories.update_dataset(history_id, dataset_id, annotation=note):
-                saved += 1
+            items = [{"history_content_type": "dataset", "id": item_id} for item_id in datasets]
+            kept = gi.make_put_request(
+                f"{gi.url}/histories/{history_id}/contents",
+                payload={"items": items, "annotation": note},
+                params={"keys": "id,annotation"},
+            )
+            saved += sum(
+                1 for item in kept if isinstance(item, dict) and item.get("annotation") == note
+            )
     collections = _item_ids(
         list(reply.get("output_collections") or []) + list(reply.get("implicit_collections") or [])
     )

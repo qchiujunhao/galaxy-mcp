@@ -16,8 +16,6 @@ import type { AnyOperation, InputOf, Operation } from "./types";
 export const PURPOSE_NOTE_PREFIX = "AI assistant: ";
 export const RUN_PURPOSE_MAX_CHARS = 300;
 export const HISTORY_PURPOSE_MAX_CHARS = 1000;
-/** A run mapped over a large collection can make hundreds of outputs; only the first get the note. */
-export const MAX_PURPOSE_DATASETS = 100;
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTER = /[\x00-\x1f\x7f-\x9f]/;
 
@@ -50,13 +48,16 @@ const contentsPath = (historyId: string, ...rest: string[]) =>
   ["/api/histories", historyId, "contents", ...rest].map((part, n) => (n ? encodeURIComponent(part) : part)).join("/");
 
 /**
- * Annotate the outputs a run reply lists with its purpose; how many took the note.
+ * Annotate the outputs a run reply lists with its purpose; how many kept it.
  *
- * Datasets first, at most MAX_PURPOSE_DATASETS, then the output collections. A collection
- * counts only when Galaxy reports the annotation back: Galaxy older than 27.0 accepts the
- * update and drops it. The datasets of a collection Galaxy fills only when the job ends are
- * not in the reply, and are not annotated. A note that fails is never a reason to fail the
- * run, which has already been submitted.
+ * The datasets take one batch update, which also reaches a run mapped over hundreds of
+ * elements; asked for keys=id,annotation, Galaxy answers with each dataset's annotation, so
+ * only the ones that kept the purpose count. The batch reply never shows a collection's
+ * annotation, so each output collection takes its own update and counts when Galaxy answers
+ * with the annotation: Galaxy older than 27.0 drops it and answers {}. The datasets of a
+ * collection Galaxy fills only when the job ends are not in the reply, and are not
+ * annotated. A purpose that fails is never a reason to fail the run, which has already been
+ * submitted.
  */
 export async function saveRunPurpose(
   ctx: GalaxyContext,
@@ -66,15 +67,18 @@ export async function saveRunPurpose(
 ): Promise<number> {
   const r = (reply !== null && typeof reply === "object" ? reply : {}) as Record<string, unknown>;
   let saved = 0;
-  for (const datasetId of itemIds(r["outputs"]).slice(0, MAX_PURPOSE_DATASETS)) {
+  const datasets = itemIds(r["outputs"]);
+  if (datasets.length) {
     try {
-      const updated = await legacyPut<Record<string, unknown>>(ctx, contentsPath(historyId, datasetId), {
-        body: { annotation: note },
+      const kept = await legacyPut<unknown>(ctx, contentsPath(historyId), {
+        params: { query: { keys: "id,annotation" } },
+        body: { items: datasets.map((id) => ({ history_content_type: "dataset", id })), annotation: note },
       });
-      // Galaxy answers {} and changes nothing for a dataset that is not in this history.
-      if (updated && Object.keys(updated).length > 0) saved += 1;
+      for (const item of Array.isArray(kept) ? kept : []) {
+        if (item !== null && typeof item === "object" && (item as { annotation?: unknown }).annotation === note) saved += 1;
+      }
     } catch {
-      // The run stands; the sentence says how many notes were saved.
+      // The run stands; the sentence says how many outputs kept the purpose.
     }
   }
   const collections = itemIds([

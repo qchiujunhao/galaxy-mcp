@@ -84,31 +84,35 @@
     },
     {
       "method": "PUT",
-      "path": "/api/histories/h0000/contents/d0000020",
-      "query": {},
+      "path": "/api/histories/h0000/contents",
+      "query": {
+        "keys": "id,annotation"
+      },
       "json": {
+        "items": [
+          {
+            "history_content_type": "dataset",
+            "id": "d0000020"
+          },
+          {
+            "history_content_type": "dataset",
+            "id": "d0000021"
+          }
+        ],
         "annotation": "AI assistant: Check read quality before trimming"
       },
       "status": 200,
       "headers": {},
-      "body": {
-        "id": "d0000020",
-        "annotation": "AI assistant: Check read quality before trimming"
-      }
-    },
-    {
-      "method": "PUT",
-      "path": "/api/histories/h0000/contents/d0000021",
-      "query": {},
-      "json": {
-        "annotation": "AI assistant: Check read quality before trimming"
-      },
-      "status": 200,
-      "headers": {},
-      "body": {
-        "id": "d0000021",
-        "annotation": "AI assistant: Check read quality before trimming"
-      }
+      "body": [
+        {
+          "id": "d0000020",
+          "annotation": "AI assistant: Check read quality before trimming"
+        },
+        {
+          "id": "d0000021",
+          "annotation": "AI assistant: Check read quality before trimming"
+        }
+      ]
     },
     {
       "method": "PUT",
