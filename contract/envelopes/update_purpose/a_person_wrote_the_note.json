@@ -5,10 +5,10 @@
     "content": [
       {
         "type": "text",
-        "text": "Error calling tool 'update_purpose': No purpose was updated. h0001: Its annotation was not written by these tools."
+        "text": "Error calling tool 'update_purpose': No purpose was updated. history h0001: Its annotation was not written by these tools."
       }
     ],
     "isError": true
   },
-  "sentence": "No purpose was updated. h0001: Its annotation was not written by these tools."
+  "sentence": "No purpose was updated. history h0001: Its annotation was not written by these tools."
 }

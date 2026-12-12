@@ -19,8 +19,9 @@ The new `update_purpose` rewrites the purpose on a history, or on up to 100 of i
 and collections (300 characters each). It replaces only an empty annotation or one starting
 with `AI assistant: `.
 
-- Some updated: `data.updated` lists them and `data.unchanged` gives each one left with the
-  reason, including Galaxy's HTTP status when Galaxy refused it.
+- Some updated: `data.updated` lists them as `{src, id}` (`history`, `hda` or `hdca`, since
+  a dataset and a collection can share an id) and `data.unchanged` gives each one left with
+  the reason, including Galaxy's HTTP status when Galaxy refused it.
 - None updated: the call fails with every reason in the message, and there is no
   `data.unchanged`. The kind is `validation`, or Galaxy's own kind (`auth`, `not_found`,
   `connection`) when Galaxy refused every item.
