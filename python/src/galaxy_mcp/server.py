@@ -4982,12 +4982,11 @@ def _wait_read_history(gi: GalaxyInstance, history_id: str, deadline: float) -> 
 
 
 def _wait_read(
-    history_id: str, ids: list[str] | None, deadline: float
+    gi: GalaxyInstance, history_id: str, ids: list[str] | None, deadline: float
 ) -> list[dict[str, Any]] | None:
     """Without ids, the history's non-deleted datasets, newest first, page by page: the one
     read that has to find what is processing. With ids, those datasets alone. Each as
     {id, hid?, name?, state}; None when `deadline` passes before every answer is in."""
-    gi: GalaxyInstance = ensure_connected()["gi"]
     try:
         if ids is None:
             rows = _wait_read_history(gi, history_id, deadline)
@@ -5129,7 +5128,8 @@ def wait_for_datasets(
         )
     for dataset_id in dataset_ids or []:
         _check_dataset_id(dataset_id)
-    ensure_connected()
+    # One Galaxy for the whole wait, even if the session reconnects while it sleeps.
+    gi: GalaxyInstance = ensure_connected()["gi"]
 
     started = time.monotonic()
     deadline = started + timeout_seconds
@@ -5138,7 +5138,7 @@ def wait_for_datasets(
     summary = None
     while True:
         # Every request is given only the time left, so the wait ends by its timeout.
-        datasets = _wait_read(history_id, wanted, deadline)
+        datasets = _wait_read(gi, history_id, wanted, deadline)
         now = time.monotonic()
         waited = math.floor(now - started + 0.5)
         if datasets is None:

@@ -78,6 +78,23 @@ def test_waits_until_what_was_processing_is_done(clock):
 
 
 @responses.activate
+def test_keeps_one_galaxy_for_the_whole_wait(monkeypatch, clock):
+    contents(dataset("d1", 1, "running"))
+    contents(dataset("d1", 1, "ok"))
+
+    def sleep(seconds):
+        clock.append(seconds)
+        # The session reconnects elsewhere while the wait sleeps.
+        galaxy_state["gi"] = GalaxyInstance(url="https://elsewhere.example", key="other")
+
+    monkeypatch.setattr(server.time, "sleep", sleep)
+    result = wait_for_datasets_fn(HISTORY, timeout_seconds=5)
+
+    assert result.data["done"] is True
+    assert all(call.request.url.startswith(BASE) for call in responses.calls)
+
+
+@responses.activate
 def test_a_first_read_that_outlasts_the_timeout_is_unconfirmed(monkeypatch):
     now = [100.0]
     monkeypatch.setattr(server.time, "monotonic", lambda: now[0])
