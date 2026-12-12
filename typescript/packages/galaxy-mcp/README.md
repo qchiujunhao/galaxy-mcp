@@ -114,7 +114,7 @@ They are off by default, which keeps the tool list identical to the Python serve
 | Tool | Card |
 | --- | --- |
 | `show_histories` | The user's histories. Returns what `get_histories` returns. |
-| `show_history` | One history's datasets and collections, titled with its name. Returns what `get_history_contents` returns, plus the name as `history_name` and, where the card can upload, Galaxy's tus endpoint as `upload_endpoint` and whether the history takes uploads as `history_uploadable`. |
+| `show_history` | One history's datasets and collections, titled with its name. Returns what `get_history_contents` returns, plus the name as `history_name` and, where the card can upload, Galaxy's tus endpoint as `upload_endpoint` and, as `history_uploadable`, whether the history is the user's own and not deleted, purged or archived. |
 | `show_datasets` | Only the datasets an agent chose, in its order, with an optional caption shown as the assistant's note. |
 
 Reads stay card-free. An agent looks things up with `get_*` and calls a `show_*` tool only when the
@@ -142,8 +142,8 @@ tools as well, and its resource declares the Galaxy origins in `_meta.ui.csp.con
 host lets the frame reach them. The card first probes Galaxy's upload route from the frame and shows
 the button only if that works: the route must answer cross-origin requests from the frame's opaque
 (`null`) origin and expose the tus headers. tusd or rustus in front of Galaxy does; Galaxy's own
-handling does not expose them, so without one the proxy in front of Galaxy has to add them. The button also shows
-only on a history the user owns that is not deleted, purged or archived.
+handling does not expose them, so without one the proxy in front of Galaxy has to add them. The
+button also shows only on a history the user owns that is not deleted, purged or archived.
 
 ## Tool arguments
 
