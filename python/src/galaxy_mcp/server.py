@@ -18,7 +18,7 @@ from collections.abc import Callable, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
-from functools import lru_cache, wraps
+from functools import lru_cache, partial, wraps
 from pathlib import Path
 from typing import Any, Literal, TypeVar, cast
 from urllib.parse import quote, urlsplit
@@ -4703,11 +4703,9 @@ def _subworkflow_jobs(
         if len(seen) >= _RUN_MAX_SUBINVOCATIONS:
             return states, populated, False
         seen.add(sub_id)
-        sub = _record(_run_read(lambda sub_id=sub_id: gi.invocations.show_invocation(sub_id), None))
+        sub = _record(_run_read(partial(gi.invocations.show_invocation, sub_id), None))
         queue += _subinvocation_ids(sub)
-        summary = _record(
-            _run_read(lambda sub_id=sub_id: gi.invocations.get_invocation_summary(sub_id), None)
-        )
+        summary = _record(_run_read(partial(gi.invocations.get_invocation_summary, sub_id), None))
         for sub_state, count in _summary_states(summary).items():
             states[sub_state] = states.get(sub_state, 0) + count
         sub_populated = summary.get("populated_state")
