@@ -114,8 +114,10 @@ def upload_route(galaxy_url: str) -> tuple[str, str]:
     dot segments resolved and anything else non-ASCII percent-encoded.
     contract/upload-route.json lists the cases.
     """
+    # The whole upload URL, as upload_via_tus sends its creation POST, so the path is the one
+    # requests resolves it to: trimming a resolved base could land somewhere else.
     prepared = requests.PreparedRequest()
-    prepared.prepare_url(galaxy_url, None)
+    prepared.prepare_url(f"{galaxy_url.rstrip('/')}{UPLOAD_ROUTE}/", None)
     sent = urlsplit(str(prepared.url))
     scheme = sent.scheme.lower()
     host = sent.hostname or ""
@@ -123,7 +125,7 @@ def upload_route(galaxy_url: str) -> tuple[str, str]:
         host = f"[{host}]"
     port = sent.port
     netloc = host if port is None or port == _DEFAULT_PORTS.get(scheme) else f"{host}:{port}"
-    return f"{scheme}://{netloc}", f"{sent.path.rstrip('/')}{UPLOAD_ROUTE}/"
+    return f"{scheme}://{netloc}", sent.path
 
 
 class GalaxyTusUploader(Uploader):
