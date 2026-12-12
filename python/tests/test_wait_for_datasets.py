@@ -1,5 +1,7 @@
 """wait_for_datasets: a bounded wait on a history's datasets, which only reads."""
 
+import json
+
 import pytest
 import responses
 from bioblend.galaxy import GalaxyInstance
@@ -73,6 +75,23 @@ def test_waits_until_what_was_processing_is_done(clock):
         assert part in query
     # Later reads ask for what was processing, by id.
     assert [call.request.params["qv"] for call in responses.calls[1:]] == ["dataset-d2"] * 2
+
+
+@responses.activate
+def test_a_first_read_that_outlasts_the_timeout_is_unconfirmed(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(server.time, "monotonic", lambda: now[0])
+
+    def slow_page(request):
+        now[0] += 1.5
+        return 200, {}, json.dumps([dataset(f"e{k}", 2000 - k, "ok") for k in range(1000)])
+
+    responses.add_callback(responses.GET, CONTENTS, callback=slow_page)
+
+    with pytest.raises(ValueError, match="did not answer for every dataset within 1s"):
+        wait_for_datasets_fn(HISTORY, timeout_seconds=1)
+    # The second page is not asked for once the time is up.
+    assert len(responses.calls) == 1
 
 
 @responses.activate

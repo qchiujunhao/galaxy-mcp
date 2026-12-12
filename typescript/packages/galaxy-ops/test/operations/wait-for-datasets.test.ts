@@ -97,6 +97,24 @@ describe("wait_for_datasets", () => {
     expect(asked.slice(1).map((a) => (a.query as { qv: string[] }).qv)).toEqual([["dataset-d2"], ["dataset-d2"]]);
   });
 
+  it("leaves the states unconfirmed when the first read outlasts the timeout", async () => {
+    const asked: unknown[] = [];
+    const page = Array.from({ length: 1000 }, (_, k) => dataset(`e${k}`, 2000 - k, "ok"));
+    const client = mockClient({
+      GET: async (path) => {
+        asked.push(path);
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        return { data: page, response: { status: 200 } };
+      },
+    });
+    const ctx = { client, poll: DEFAULT_POLL } as GalaxyContext;
+    const err = await settle(waitForDatasets({ historyId: HISTORY, timeoutSeconds: 1 }, ctx)).catch((e) => e);
+    expect(err).toBeInstanceOf(GalaxyConnectionError);
+    expect(err.message).toMatch(/did not answer for every dataset within 1s/);
+    // The second page is not asked for once the time is up.
+    expect(asked).toHaveLength(1);
+  });
+
   it("stops before a poll would pass the timeout", async () => {
     const { ctx } = history([dataset("d1", 1, "running")]);
     const out = await settle(waitForDatasets({ historyId: HISTORY, timeoutSeconds: 7 }, ctx));

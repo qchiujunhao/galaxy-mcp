@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
-import { GalaxyError, GalaxyNotFoundError, GalaxyValidationError } from "../errors";
+import { GalaxyConnectionError, GalaxyError, GalaxyNotFoundError, GalaxyValidationError } from "../errors";
 import { legacyGet } from "../legacy";
 import { pyFormatError } from "../python-failure";
 import { readHistoryDatasets } from "../selected-datasets";
@@ -43,13 +43,29 @@ export interface WaitSummary {
 
 /**
  * Without ids, the history's non-deleted datasets, newest first, page by page: the one read
- * that has to find what is processing. With ids, those datasets alone, in one request.
+ * that has to find what is processing. With ids, those datasets alone. Null when `deadline`
+ * passes before every answer is in: each request is given only the time left.
  */
-async function readDatasets(ctx: GalaxyContext, historyId: string, ids: string[] | null): Promise<WaitItem[]> {
+async function readDatasets(
+  ctx: GalaxyContext,
+  historyId: string,
+  ids: string[] | null,
+  deadline: number,
+): Promise<WaitItem[] | null> {
+  const left = deadline - Date.now();
+  if (left <= 0) return null;
+  const time = new AbortController();
+  const timer = setTimeout(() => time.abort(), left);
+  const stop = () => time.abort();
+  ctx.signal?.addEventListener("abort", stop, { once: true });
   let rows: unknown[];
   try {
-    rows = ids === null ? await readHistory(ctx, historyId) : await readHistoryDatasets(ctx, historyId, ids, KEYS);
+    rows =
+      ids === null
+        ? await readHistory(ctx, historyId, time.signal)
+        : await readHistoryDatasets(ctx, historyId, ids, KEYS, time.signal);
   } catch (err) {
+    if (time.signal.aborted) return null;
     const status = err instanceof GalaxyError ? err.http?.status : undefined;
     if (status === 400 && ids !== null) {
       throw new GalaxyValidationError(
@@ -61,7 +77,11 @@ async function readDatasets(ctx: GalaxyContext, historyId: string, ids: string[]
       throw new GalaxyNotFoundError(`Galaxy has no history with id '${historyId}'. Take the id from get_histories.`);
     }
     throw err;
+  } finally {
+    clearTimeout(timer);
+    ctx.signal?.removeEventListener("abort", stop);
   }
+  if (time.signal.aborted) return null;
   return rows.flatMap((raw) => {
     const value = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     if (typeof value.id !== "string" || value.deleted === true) return [];
@@ -93,10 +113,12 @@ function checkDatasetId(value: string): void {
   }
 }
 
-async function readHistory(ctx: GalaxyContext, historyId: string): Promise<unknown[]> {
+async function readHistory(ctx: GalaxyContext, historyId: string, signal: AbortSignal): Promise<unknown[]> {
   const rows: unknown[] = [];
   for (;;) {
+    signal.throwIfAborted();
     const page = await legacyGet<unknown>(ctx, `/api/histories/${historyId}/contents`, {
+      signal,
       params: {
         query: {
           v: "dev",
@@ -213,11 +235,22 @@ async function run(i: In, ctx: GalaxyContext): Promise<WaitSummary> {
   // added meanwhile do not extend the wait.
   // Galaxy decodes an id in either case and answers in lowercase: each id once, as answered.
   let wanted = datasetIds && [...new Set(datasetIds.map((id) => id.toLowerCase()))];
+  let summary: WaitSummary | null = null;
   for (;;) {
-    const datasets = await readDatasets(ctx, i.historyId, wanted);
+    const datasets = await readDatasets(ctx, i.historyId, wanted, deadline);
     const now = Date.now();
+    const waited = Math.round((now - started) / 1000);
+    if (datasets === null) {
+      if (summary === null) {
+        throw new GalaxyConnectionError(
+          `Galaxy did not answer for every dataset within ${timeoutSeconds}s. ${UNCONFIRMED}`,
+        );
+      }
+      // A later read ran out: the last complete one stands.
+      return { ...summary, waited_seconds: waited };
+    }
     wanted ??= datasets.filter((d) => pending(d.state)).map((d) => d.id);
-    const summary = summarize(datasets, wanted, Math.round((now - started) / 1000));
+    summary = summarize(datasets, wanted, waited);
     if (summary.done || now + WAIT_POLL_MS > deadline || ctx.signal?.aborted) {
       return summary;
     }
