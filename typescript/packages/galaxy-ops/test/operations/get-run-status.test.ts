@@ -14,7 +14,8 @@ type Reply = { data?: unknown; status?: number };
 function galaxy(routes: Record<string, Reply>) {
   const asked: string[] = [];
   const client = mockClient({
-    GET: (path, init) => {
+    GET: (template, init) => {
+      const path = template.replace(/\{(\w+)\}/g, (_: string, key: string) => init.params.path[key]);
       const query = init?.params?.query ? `?${new URLSearchParams(init.params.query)}` : "";
       asked.push(path + query);
       const reply = routes[path] ?? { status: 404, data: undefined };

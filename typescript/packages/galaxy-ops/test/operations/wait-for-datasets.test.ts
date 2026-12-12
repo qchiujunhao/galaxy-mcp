@@ -82,7 +82,7 @@ describe("wait_for_datasets", () => {
     expect(out).toEqual({ done: true, ready: 1, processing: 0, failed: 0, other: 0, missing: [], waited_seconds: 6, items: [] });
     expect(asked).toHaveLength(3);
     expect(asked[0]).toEqual({
-      path: `/api/histories/${HISTORY}/contents`,
+      path: "/api/histories/{history_id}/contents",
       query: {
         v: "dev",
         order: "hid-dsc",

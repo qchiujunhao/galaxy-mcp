@@ -88,9 +88,9 @@ const RUN_UNCONFIRMED =
 type Json = Record<string, unknown>;
 
 /** One read get_run_status makes: its answer, or `notFound` (when given) for a 400 (an id Galaxy cannot decode) or a 404. */
-async function runRead(ctx: GalaxyContext, path: string, notFound?: string): Promise<unknown> {
+async function runRead(ctx: GalaxyContext, path: string, init: unknown, notFound?: string): Promise<unknown> {
   try {
-    return await legacyGet<unknown>(ctx, path);
+    return await legacyGet<unknown>(ctx, path, init);
   } catch (err) {
     if (!(err instanceof GalaxyError)) throw err;
     const status = err.http?.status;
@@ -192,7 +192,8 @@ async function readJobs(ctx: GalaxyContext, run: RunStatus, asked: string[]): Pr
   for (const jobId of jobIds) {
     const job = await runRead(
       ctx,
-      `/api/jobs/${jobId}`,
+      "/api/jobs/{job_id}",
+      { params: { path: { job_id: jobId } } },
       `Galaxy has no job with id '${jobId}'. Pass the ids of the jobs run_tool answered with (its data.jobs).`,
     );
     if (!isThisRecord(job, jobId)) throw new GalaxyConnectionError(`${notThatRecord("job", jobId)} ${RUN_UNCONFIRMED}`);
@@ -218,7 +219,8 @@ async function readJobs(ctx: GalaxyContext, run: RunStatus, asked: string[]): Pr
   if (toolId) {
     // Only the label: a tool that will not give its name leaves the state as read.
     try {
-      run.name = text(record(await legacyGet(ctx, `/api/tools/${encodeURIComponent(toolId)}`)).name) ?? run.name;
+      const tool = await legacyGet(ctx, "/api/tools/{tool_id}", { params: { path: { tool_id: toolId } } });
+      run.name = text(record(tool).name) ?? run.name;
     } catch {
       // The name only labels the run.
     }
@@ -230,7 +232,8 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
     `Galaxy has no workflow invocation with id '${invocationId}'. Pass the invocation id ` +
     "invoke_workflow answered with, or a tool run's job ids as job_ids -- not a history or " +
     "dataset id.";
-  const answer = await runRead(ctx, `/api/invocations/${invocationId}`, notFound);
+  const byId = { params: { path: { invocation_id: invocationId } } };
+  const answer = await runRead(ctx, "/api/invocations/{invocation_id}", byId, notFound);
   if (!isThisRecord(answer, invocationId)) {
     throw new GalaxyConnectionError(`${notThatRecord("invocation", invocationId)} ${RUN_UNCONFIRMED}`);
   }
@@ -243,7 +246,9 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
     // An invocation's workflow_id names the Workflow version, not the StoredWorkflow.
     try {
       const workflow = record(
-        await legacyGet(ctx, `/api/workflows/${workflowId}`, { params: { query: { instance: true } } }),
+        await legacyGet(ctx, "/api/workflows/{workflow_id}", {
+          params: { path: { workflow_id: workflowId }, query: { instance: true } },
+        }),
       );
       run.name = text(workflow.name) ?? run.name;
     } catch {
@@ -270,7 +275,7 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
     if (state === "cancelled") return;
   }
   // The invocation was just read, so a failure here is no reason to call it missing.
-  const summary = record(await runRead(ctx, `/api/invocations/${invocationId}/jobs_summary`));
+  const summary = record(await runRead(ctx, "/api/invocations/{invocation_id}/jobs_summary", byId));
   const states = Object.fromEntries(
     Object.entries(record(summary.states)).filter(([, n]) => typeof n === "number"),
   ) as Record<string, number>;

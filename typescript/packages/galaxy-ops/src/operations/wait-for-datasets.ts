@@ -117,9 +117,10 @@ async function readHistory(ctx: GalaxyContext, historyId: string, signal: AbortS
   const rows: unknown[] = [];
   for (;;) {
     signal.throwIfAborted();
-    const page = await legacyGet<unknown>(ctx, `/api/histories/${historyId}/contents`, {
+    const page = await legacyGet<unknown>(ctx, "/api/histories/{history_id}/contents", {
       signal,
       params: {
+        path: { history_id: historyId },
         query: {
           v: "dev",
           order: "hid-dsc",
