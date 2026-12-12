@@ -4781,6 +4781,9 @@ def _read_invocation(gi: GalaxyInstance, run: dict[str, Any], invocation_id: str
         run["state"] = outcome
     else:
         run["state"] = _jobs_state(states, run["job_counts"], populated)
+    # A failure stands, but uncounted jobs may still run, so it is not settled.
+    if not every_job and run["state"] == "failed":
+        run["state"] = "failing"
     if not every_job and run["state"] in ("completed", "empty"):
         run["state"] = "unknown"
         run["reason"] = (

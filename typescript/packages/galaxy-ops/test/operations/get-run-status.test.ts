@@ -178,6 +178,15 @@ describe("get_run_status", () => {
     expect(out.reason).toMatch(/sub-workflow/);
   });
 
+  it("keeps a failure beside uncounted sub-workflows failing, not settled", async () => {
+    const steps = [{ subworkflow_invocation_id: "5e5e5e5e5e5e5e5e" }];
+    const { ctx } = galaxy({
+      [`/api/invocations/${INVOCATION}`]: { data: { id: INVOCATION, state: "scheduled", workflow_id: "w0001", steps } },
+      [`/api/invocations/${INVOCATION}/jobs_summary`]: { data: { populated_state: "ok", states: { ok: 1, error: 1 } } },
+    });
+    expect((await getRunStatus({ invocationId: INVOCATION }, ctx)).state).toBe("failing");
+  });
+
   it("does not call a scheduling invocation completed", async () => {
     const { ctx } = galaxy({
       [`/api/invocations/${INVOCATION}`]: { data: { id: INVOCATION, state: "ready", workflow_id: "w0001" } },

@@ -248,6 +248,19 @@ class TestWorkflowRun:
         assert "sub-workflow" in result.data["reason"]
 
     @responses.activate
+    def test_a_failure_beside_uncounted_sub_workflows_is_still_failing(self):
+        steps = [{"subworkflow_invocation_id": "5e5e5e5e5e5e5e5e"}]
+        add(f"invocations/{INVOCATION}", self.invocation("scheduled", steps=steps))
+        add("workflows/w0001", {"name": "RNA-seq QC"})
+        add(
+            f"invocations/{INVOCATION}/jobs_summary",
+            {"populated_state": "ok", "states": {"ok": 1, "error": 1}},
+        )
+        add("version", status=500)
+
+        assert get_run_status_fn(invocation_id=INVOCATION).data["state"] == "failing"
+
+    @responses.activate
     def test_scheduling_alone_is_not_completion(self):
         add(f"invocations/{INVOCATION}", self.invocation("ready"))
         add("workflows/w0001", {"name": "RNA-seq QC"})

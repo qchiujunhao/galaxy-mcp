@@ -385,6 +385,8 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
   const outcome = invocationOutcome(scheduling, states);
   if (outcome === "failing" || outcome === "failed") run.state = outcome;
   else run.state = jobsState(states, run.job_counts, populated);
+  // A failure stands, but uncounted jobs may still run, so it is not settled.
+  if (!everyJob && run.state === "failed") run.state = "failing";
   if (!everyJob && (run.state === "completed" || run.state === "empty")) {
     run.state = "unknown";
     run.reason =
