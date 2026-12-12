@@ -331,8 +331,11 @@ describe("the run status card", () => {
     expect(card.rows()).toEqual(["out_file1", "out_file1"]);
     await clock.advance(15_000);
     expect(card.calls()).toEqual([{ name: "get_run_status", arguments: { job_ids: ["0a0a0a0a0a0a0a0a", "0b0b0b0b0b0b0b0b"] } }]);
-    await card.deliver({ id: card.sent.at(-1)!.id, result: runAnswer("workflow_completed") });
-    expect(card.scope()).toBe("Completed \u00b7 3 of 3 jobs completed \u00b7 Showing 2 of 2");
+    const completed = JSON.parse(runAnswer("tool_run_by_jobs").content[0]!.text);
+    completed.data.state = "completed";
+    completed.data.job_counts = { completed: 2, failed: 0, running: 0, queued: 0, other: 0, total: 2 };
+    await card.deliver({ id: card.sent.at(-1)!.id, result: { content: [{ type: "text", text: JSON.stringify(completed) }] } });
+    expect(card.scope()).toBe("Completed \u00b7 2 of 2 jobs completed \u00b7 Showing 2 of 2");
     await clock.advance(60_000);
     expect(card.calls()).toHaveLength(1);
   });
