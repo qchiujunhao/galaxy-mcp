@@ -118,7 +118,8 @@ class TestToolRunByJobs:
             (["error", "running"], "failing"),
             (["stopped", "ok"], "cancelled"),
             (["skipped"], "empty"),
-            (["paused"], "unknown"),
+            (["paused"], "paused"),
+            (["error", "paused"], "failed"),
         ],
     )
     @responses.activate
@@ -190,10 +191,10 @@ class TestWorkflowRun:
             ("scheduled", "ok", {"running": 1, "error": 1}, "failing"),
             ("failed", "failed", {"running": 1, "error": 1}, "failing"),
             ("scheduled", "ok", {"finishing": 1, "ok": 1}, "running"),
-            ("scheduled", "ok", {"paused": 1, "ok": 1}, "unknown"),
+            ("scheduled", "ok", {"paused": 1, "ok": 1}, "paused"),
             ("scheduled", "new", {"ok": 2}, "queued"),
             # Galaxy's own "completed" is not a success when nothing came back ok.
-            ("completed", "ok", {"ok": 1, "paused": 1}, "unknown"),
+            ("completed", "ok", {"ok": 1, "paused": 1}, "paused"),
             ("completed", "ok", {"skipped": 2}, "empty"),
             ("completed", "ok", {"stopped": 1}, "cancelled"),
         ],

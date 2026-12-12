@@ -15,6 +15,7 @@ export type RunState =
   | "queued"
   | "running"
   | "failing"
+  | "paused"
   | "completed"
   | "failed"
   | "cancelled"
@@ -57,6 +58,9 @@ export const RUN_STATE_SENTENCES: Record<RunState, string> = {
   failing:
     "Part of the run failed while other jobs are still running. Inspect what failed with " +
     "get_job_details and get_job_logs, and check the run again for the rest.",
+  paused:
+    "Jobs are paused, usually because an input failed. They will not run until someone " +
+    "resumes them in Galaxy; inspect their inputs with get_job_details.",
   completed: "Every job completed successfully. Read the outputs to review the results.",
   failed:
     "Galaxy reported a failed job or step. Inspect the failed jobs with get_job_details and " +
@@ -147,7 +151,7 @@ function jobsState(states: Record<string, number>, counts: RunJobCounts, populat
   if (failed) return active ? "failing" : "failed";
   if (active) return active === counts.queued ? "queued" : "running";
   if (states.stopped) return "cancelled";
-  if (paused) return "unknown";
+  if (paused) return "paused";
   if (!populated) return counts.total ? "queued" : "accepted";
   return counts.completed ? "completed" : "empty";
 }
@@ -348,8 +352,9 @@ export const getRunStatusOp: Operation<typeof input, RunStatus> = {
     "Pass the run as run_tool or invoke_workflow answered with it: jobIds for a tool run (the " +
     "ids in run_tool's data.jobs), or invocationId for a workflow run (its id from " +
     "invoke_workflow). Give one of the two. The answer adds the run's jobs up to one state: " +
-    "accepted, queued, running, failing (a job failed while others still run), completed, " +
-    "failed, cancelled, empty (no jobs ran, which is not a success) or unknown. It counts the jobs by state and lists the datasets (hda) and " +
+    "accepted, queued, running, failing (a job failed while others still run), paused (jobs " +
+    "wait on a failed input until resumed), completed, failed, cancelled, empty (no jobs ran, " +
+    "which is not a success) or unknown. It counts the jobs by state and lists the datasets (hda) and " +
     "collections (hdca) the run writes, by output name: what to wait for with " +
     "wait_for_datasets and read next. A failed run carries Galaxy's reason when its records " +
     "give one; get_job_logs has the logs.",

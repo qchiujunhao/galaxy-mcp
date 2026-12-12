@@ -90,7 +90,8 @@ describe("get_run_status", () => {
     [["error", "running"], "failing"],
     [["stopped", "ok"], "cancelled"],
     [["skipped"], "empty"],
-    [["paused"], "unknown"],
+    [["paused"], "paused"],
+    [["error", "paused"], "failed"],
   ])("jobs in %j add up to %s", async (states, expected) => {
     const ids = [JOB_A, JOB_B].slice(0, states.length);
     const { ctx } = galaxy(Object.fromEntries(ids.map((id, n) => [`/api/jobs/${id}`, { data: job(id, states[n]!) }])));
@@ -119,9 +120,9 @@ describe("get_run_status", () => {
     ["scheduled", "ok", { running: 1, error: 1 }, "failing"],
     ["failed", "failed", { running: 1, error: 1 }, "failing"],
     ["scheduled", "ok", { finishing: 1, ok: 1 }, "running"],
-    ["scheduled", "ok", { paused: 1, ok: 1 }, "unknown"],
+    ["scheduled", "ok", { paused: 1, ok: 1 }, "paused"],
     ["scheduled", "new", { ok: 2 }, "queued"],
-    ["completed", "ok", { ok: 1, paused: 1 }, "unknown"],
+    ["completed", "ok", { ok: 1, paused: 1 }, "paused"],
     ["completed", "ok", { skipped: 2 }, "empty"],
     ["completed", "ok", { stopped: 1 }, "cancelled"],
   ])("an invocation %s (populated %s) with jobs %j is %s, as get_invocations has it", async (state, populated, states, expected) => {

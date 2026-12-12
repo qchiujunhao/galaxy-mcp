@@ -4590,6 +4590,19 @@ def run_status_cases(add: AddCase) -> None:
     )
     add(
         "get_run_status",
+        "tool_run_paused",
+        "a job done and one Galaxy paused: paused, not running, since it will not move until "
+        "someone resumes it",
+        {"job_ids": [RUN_JOB_A, RUN_JOB_B]},
+        lambda: get_run_status_fn(job_ids=[RUN_JOB_A, RUN_JOB_B]),
+        [
+            route(f"/api/jobs/{RUN_JOB_A}", run_job(RUN_JOB_A, "ok")),
+            route(f"/api/jobs/{RUN_JOB_B}", run_job(RUN_JOB_B, "paused")),
+            tool_route,
+        ],
+    )
+    add(
+        "get_run_status",
         "workflow_completed",
         "an invocation whose every step is scheduled and whose jobs all finished",
         {"invocation_id": RUN_INVOCATION},

@@ -115,7 +115,7 @@ export const datasetsCard: CardSpec = {
 
 // get_run_status's states, as the card words them; the first four are still under way.
 const RUN_STATES = `{
-  accepted: "Accepted", queued: "Queued", running: "Running", failing: "Failing", completed: "Completed",
+  accepted: "Accepted", queued: "Queued", running: "Running", failing: "Failing", paused: "Paused", completed: "Completed",
   failed: "Failed", cancelled: "Cancelled", empty: "No jobs ran", unknown: "State unclear",
 }`;
 

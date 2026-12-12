@@ -4459,6 +4459,10 @@ _RUN_STATE_SENTENCES = {
         "Part of the run failed while other jobs are still running. Inspect what failed with "
         "get_job_details and get_job_logs, and check the run again for the rest."
     ),
+    "paused": (
+        "Jobs are paused, usually because an input failed. They will not run until someone "
+        "resumes them in Galaxy; inspect their inputs with get_job_details."
+    ),
     "completed": "Every job completed successfully. Read the outputs to review the results.",
     "failed": (
         "Galaxy reported a failed job or step. Inspect the failed jobs with get_job_details and "
@@ -4552,7 +4556,7 @@ def _jobs_state(states: dict[str, int], counts: dict[str, int], populated: bool)
     if states.get("stopped", 0):
         return "cancelled"
     if paused:
-        return "unknown"
+        return "paused"
     if not populated:
         return "queued" if counts["total"] else "accepted"
     return "completed" if counts["completed"] else "empty"
@@ -4713,8 +4717,8 @@ def get_run_status(
     invoke_workflow). Give one of the two.
 
     The answer adds the run's jobs up to one state: accepted, queued, running, failing (a
-    job failed while others still run), completed, failed, cancelled, empty (no jobs ran,
-    which is not a success) or unknown. It counts
+    job failed while others still run), paused (jobs wait on a failed input until resumed),
+    completed, failed, cancelled, empty (no jobs ran, which is not a success) or unknown. It counts
     the jobs by state and lists the datasets (hda) and collections (hdca) the run writes,
     by output name: what to wait for with wait_for_datasets and read next. A failed run
     carries Galaxy's reason when its records give one; get_job_logs has the logs.

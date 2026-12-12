@@ -1,7 +1,7 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 326,
+  "caseCount": 327,
   "failureCaseCount": 119,
   "cases": [
     {
@@ -1697,6 +1697,20 @@
       },
       "envelope": "get_run_status/failed_job_with_its_reason.json",
       "replies": "get_run_status/failed_job_with_its_reason.galaxy.json"
+    },
+    {
+      "tool": "get_run_status",
+      "case": "tool_run_paused",
+      "note": "a job done and one Galaxy paused: paused, not running, since it will not move until someone resumes it",
+      "outcome": "success",
+      "input": {
+        "job_ids": [
+          "0a0a0a0a0a0a0a0a",
+          "0b0b0b0b0b0b0b0b"
+        ]
+      },
+      "envelope": "get_run_status/tool_run_paused.json",
+      "replies": "get_run_status/tool_run_paused.galaxy.json"
     },
     {
       "tool": "get_run_status",

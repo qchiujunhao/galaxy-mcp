@@ -351,6 +351,13 @@ describe("the run status card", () => {
     expect(card.calls()).toHaveLength(2);
   });
 
+  it("does not check a paused run again", async () => {
+    const { card, clock } = await open({ job_ids: ["0a0a0a0a0a0a0a0a", "0b0b0b0b0b0b0b0b"] }, "tool_run_paused");
+    expect(card.scope()).toMatch(/^Paused/);
+    await clock.advance(60_000);
+    expect(card.calls()).toEqual([]);
+  });
+
   it("gives a failed run's reason and does not check it again", async () => {
     const { card, clock } = await open({ invocation_id: "1c1c1c1c1c1c1c1c" }, "workflow_failed");
     expect(card.title()).toBe("RNA-seq QC");
