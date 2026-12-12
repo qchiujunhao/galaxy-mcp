@@ -4364,6 +4364,8 @@ def revision_cases(add: AddCase) -> None:
 
 UPLOAD_ROUTE_PATH = "/api/upload/resumable_upload/"
 UPLOAD_SESSION_ID = "0f9e8d7c6b5a4321"
+# An encoded id Galaxy would accept; a malformed one is refused (400008) before anything else.
+UPLOAD_HISTORY_ID = "a3f1c0de9b7e5d21"
 UPLOAD_HEAD = route(
     f"{UPLOAD_ROUTE_PATH}{UPLOAD_SESSION_ID}",
     None,
@@ -4400,8 +4402,12 @@ def file_upload_cases(add: AddCase) -> None:
         "finish_file_upload",
         "added",
         "a whole upload, checked and handed to the fetch API",
-        {"history_id": "h0001", "session_id": UPLOAD_SESSION_ID, "file_name": "counts.tsv"},
-        lambda: finish_file_upload_fn("h0001", UPLOAD_SESSION_ID, "counts.tsv"),
+        {
+            "history_id": UPLOAD_HISTORY_ID,
+            "session_id": UPLOAD_SESSION_ID,
+            "file_name": "counts.tsv",
+        },
+        lambda: finish_file_upload_fn(UPLOAD_HISTORY_ID, UPLOAD_SESSION_ID, "counts.tsv"),
         [
             UPLOAD_HEAD,
             route(
@@ -5423,7 +5429,9 @@ def refusal_cases(add: AddFailure) -> None:
                 None,
                 method="POST",
                 status=201,
-                headers={"Location": "https://elsewhere.example/api/histories/h0001"},
+                headers={
+                    "Location": f"https://elsewhere.example/api/histories/{UPLOAD_HISTORY_ID}"
+                },
             )
         ],
     )
@@ -5431,14 +5439,22 @@ def refusal_cases(add: AddFailure) -> None:
         "finish_file_upload",
         "session_id_that_names_something_else",
         "a session id with a path in it is refused before Galaxy is asked",
-        {"history_id": "h0001", "session_id": "../../histories", "file_name": "counts.tsv"},
+        {
+            "history_id": UPLOAD_HISTORY_ID,
+            "session_id": "../../histories",
+            "file_name": "counts.tsv",
+        },
         [],
     )
     add(
         "finish_file_upload",
         "incomplete",
         "Galaxy has only part of the file, so nothing is created",
-        {"history_id": "h0001", "session_id": UPLOAD_SESSION_ID, "file_name": "counts.tsv"},
+        {
+            "history_id": UPLOAD_HISTORY_ID,
+            "session_id": UPLOAD_SESSION_ID,
+            "file_name": "counts.tsv",
+        },
         [
             route(
                 f"{UPLOAD_ROUTE_PATH}{UPLOAD_SESSION_ID}",
@@ -5452,28 +5468,44 @@ def refusal_cases(add: AddFailure) -> None:
         "finish_file_upload",
         "no_such_upload",
         "Galaxy no longer has the upload",
-        {"history_id": "h0001", "session_id": UPLOAD_SESSION_ID, "file_name": "counts.tsv"},
+        {
+            "history_id": UPLOAD_HISTORY_ID,
+            "session_id": UPLOAD_SESSION_ID,
+            "file_name": "counts.tsv",
+        },
         [fail(f"{UPLOAD_ROUTE_PATH}{UPLOAD_SESSION_ID}", 404, "", method="HEAD")],
     )
     add(
         "finish_file_upload",
         "expired_upload",
         "Galaxy's tus server answers 410 once an upload has expired",
-        {"history_id": "h0001", "session_id": UPLOAD_SESSION_ID, "file_name": "counts.tsv"},
+        {
+            "history_id": UPLOAD_HISTORY_ID,
+            "session_id": UPLOAD_SESSION_ID,
+            "file_name": "counts.tsv",
+        },
         [fail(f"{UPLOAD_ROUTE_PATH}{UPLOAD_SESSION_ID}", 410, "", method="HEAD")],
     )
     add(
         "finish_file_upload",
         "check_failed",
         "Galaxy fails to say how much of the upload it has, which is not a missing upload",
-        {"history_id": "h0001", "session_id": UPLOAD_SESSION_ID, "file_name": "counts.tsv"},
+        {
+            "history_id": UPLOAD_HISTORY_ID,
+            "session_id": UPLOAD_SESSION_ID,
+            "file_name": "counts.tsv",
+        },
         [fail(f"{UPLOAD_ROUTE_PATH}{UPLOAD_SESSION_ID}", 503, "", method="HEAD")],
     )
     add(
         "finish_file_upload",
-        "history_not_accessible",
-        "Galaxy will not add the file to the history, and says why",
-        {"history_id": "h0001", "session_id": UPLOAD_SESSION_ID, "file_name": "counts.tsv"},
+        "history_not_owned",
+        "Galaxy will not add the file to a history the user does not own, and says why",
+        {
+            "history_id": UPLOAD_HISTORY_ID,
+            "session_id": UPLOAD_SESSION_ID,
+            "file_name": "counts.tsv",
+        },
         [
             UPLOAD_HEAD,
             fail(

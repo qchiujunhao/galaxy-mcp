@@ -388,7 +388,7 @@ const EXIT_CODES: Record<string, number> = {
   // EX_NOPERM 77 -- auth: a 401 or a 403
   "delete_user_tool/permission_denied_with_an_empty_body": 77,
   "extract_workflow_from_history/history_not_accessible": 77,
-  "finish_file_upload/history_not_accessible": 77,
+  "finish_file_upload/history_not_owned": 77,
   "get_collection_details/permission_denied": 77,
   "get_history_contents/permission_denied": 77,
   "get_tool_details/unauthorized": 77,
