@@ -1,7 +1,10 @@
 {
   "data": {
     "updated": [
-      "h0000new"
+      {
+        "src": "history",
+        "id": "h0000new"
+      }
     ],
     "unchanged": []
   },

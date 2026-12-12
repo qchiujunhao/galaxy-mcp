@@ -3035,8 +3035,8 @@ def update_purpose(
                         100 ids with dataset_ids.
 
     Returns:
-        GalaxyResult whose data lists the ids updated and, under unchanged, each id left
-        as it was with the reason.
+        GalaxyResult whose data lists each item updated as {src, id}, src being history,
+        hda or hdca, and, under unchanged, each one left as it was with the reason.
     """
     targets: list[tuple[str, str]] | None = None
     if dataset_ids is not None or collection_ids is not None:
@@ -3072,14 +3072,16 @@ def update_purpose(
             raise ValueError(format_error("Update purpose", e)) from e
         annotation = current.get("annotation") if isinstance(current, dict) else None
         if not replaceable(annotation):
-            unchanged.append({"id": history_id, "reason": not_ours})
+            unchanged.append({"src": "history", "id": history_id, "reason": not_ours})
         else:
             try:
                 gi.histories.update_history(history_id, annotation=note)
             except Exception as e:
                 raise ValueError(format_error("Update purpose", e)) from e
-            updated.append(history_id)
+            updated.append({"src": "history", "id": history_id})
     for kind, item_id in targets or []:
+        # A dataset and a collection can share an encoded id, so each entry says which it is.
+        src = "hda" if kind == "dataset" else "hdca"
 
         def refused(e: Exception, what: str) -> str:
             status = _http_status(e)
@@ -3092,15 +3094,15 @@ def update_purpose(
                 current = gi.histories.show_dataset_collection(history_id, item_id)
         except Exception as e:
             reason = refused(e, f"Galaxy did not return the {kind} in this history")
-            unchanged.append({"id": item_id, "reason": reason})
+            unchanged.append({"src": src, "id": item_id, "reason": reason})
             continue
         current = current if isinstance(current, dict) else {}
         if current.get("history_id") not in (None, history_id):
             # Galaxy finds an item by its id alone, in whichever history holds it.
-            unchanged.append({"id": item_id, "reason": "It is not in this history."})
+            unchanged.append({"src": src, "id": item_id, "reason": "It is not in this history."})
             continue
         if not replaceable(current.get("annotation")):
-            unchanged.append({"id": item_id, "reason": not_ours})
+            unchanged.append({"src": src, "id": item_id, "reason": not_ours})
             continue
         try:
             if kind == "dataset":
@@ -3109,23 +3111,23 @@ def update_purpose(
                 saved = gi.histories.update_dataset_collection(history_id, item_id, annotation=note)
         except Exception as e:
             reason = refused(e, "Galaxy did not save the purpose")
-            unchanged.append({"id": item_id, "reason": reason})
+            unchanged.append({"src": src, "id": item_id, "reason": reason})
             continue
         if kind == "collection" and not (
             isinstance(saved, dict) and saved.get("annotation") == note
         ):
             # Galaxy before 27.0 accepts a collection's annotation and drops it.
             reason = "Galaxy did not keep it; a collection keeps one from Galaxy 27.0."
-            unchanged.append({"id": item_id, "reason": reason})
+            unchanged.append({"src": src, "id": item_id, "reason": reason})
             continue
         if not saved:
             # Galaxy answers {} and changes nothing for a dataset that is not in this history.
-            unchanged.append({"id": item_id, "reason": "It is not in this history."})
+            unchanged.append({"src": src, "id": item_id, "reason": "It is not in this history."})
             continue
-        updated.append(item_id)
+        updated.append({"src": src, "id": item_id})
     left = f" Left {len(unchanged)} unchanged; see data.unchanged." if unchanged else ""
     if not updated:
-        reasons = " ".join(f"{item['id']}: {item['reason']}" for item in unchanged)
+        reasons = " ".join(f"{item['src']} {item['id']}: {item['reason']}" for item in unchanged)
         raise ValueError(f"No purpose was updated. {reasons}")
     return GalaxyResult(
         data={"updated": updated, "unchanged": unchanged},

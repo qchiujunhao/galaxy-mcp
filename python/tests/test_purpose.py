@@ -151,7 +151,7 @@ class TestUpdatePurpose:
         mock_galaxy_instance.histories.update_history.assert_called_once_with(
             "h1", annotation="AI assistant: Found 3 variants"
         )
-        assert result.data == {"updated": ["h1"], "unchanged": []}
+        assert result.data == {"updated": [{"src": "history", "id": "h1"}], "unchanged": []}
         assert result.message == "Updated 1 purpose(s)."
 
     def test_leaves_a_note_a_person_wrote(self, mock_galaxy_instance):
@@ -160,7 +160,7 @@ class TestUpdatePurpose:
             update_purpose_fn("h1", "Found 3 variants")
         mock_galaxy_instance.histories.update_history.assert_not_called()
         assert str(err.value) == (
-            "No purpose was updated. h1: Its annotation was not written by these tools."
+            "No purpose was updated. history h1: Its annotation was not written by these tools."
         )
 
     def test_a_refused_history_fails_as_update_history_does(self, mock_galaxy_instance):
@@ -188,10 +188,15 @@ class TestUpdatePurpose:
             "h1", "d1", annotation="AI assistant: Trimmed reads"
         )
         assert result.data == {
-            "updated": ["d1"],
+            "updated": [{"src": "hda", "id": "d1"}],
             "unchanged": [
-                {"id": "d2", "reason": "Its annotation was not written by these tools."},
                 {
+                    "src": "hda",
+                    "id": "d2",
+                    "reason": "Its annotation was not written by these tools.",
+                },
+                {
+                    "src": "hda",
                     "id": "d3",
                     "reason": "Galaxy did not return the dataset in this history (HTTP 404).",
                 },
@@ -212,8 +217,8 @@ class TestUpdatePurpose:
         with _connected(mock_galaxy_instance):
             result = update_purpose_fn("h1", "Trimmed reads", dataset_ids=["d1", "d9"])
         assert result.data == {
-            "updated": ["d1"],
-            "unchanged": [{"id": "d9", "reason": "It is not in this history."}],
+            "updated": [{"src": "hda", "id": "d1"}],
+            "unchanged": [{"src": "hda", "id": "d9", "reason": "It is not in this history."}],
         }
 
     @pytest.mark.parametrize("dataset_ids", [[], [f"d{n}" for n in range(101)]])
@@ -233,6 +238,26 @@ class TestUpdatePurpose:
             update_purpose_fn("h1", "x" * 301, collection_ids=["c1"])
         assert "1 to 300 characters" in str(err.value)
 
+    def test_says_which_of_a_dataset_and_collection_sharing_an_id_was_updated(
+        self, mock_galaxy_instance
+    ):
+        # Datasets and collections are numbered apart, so both can be encoded as "x1".
+        mock_galaxy_instance.histories.show_dataset.return_value = {"annotation": None}
+        mock_galaxy_instance.histories.update_dataset.return_value = {"id": "x1"}
+        mock_galaxy_instance.histories.show_dataset_collection.return_value = {"annotation": "Mine"}
+        with _connected(mock_galaxy_instance):
+            result = update_purpose_fn("h1", "QC", dataset_ids=["x1"], collection_ids=["x1"])
+        assert result.data == {
+            "updated": [{"src": "hda", "id": "x1"}],
+            "unchanged": [
+                {
+                    "src": "hdca",
+                    "id": "x1",
+                    "reason": "Its annotation was not written by these tools.",
+                }
+            ],
+        }
+
     def test_leaves_an_item_from_another_history(self, mock_galaxy_instance):
         mock_galaxy_instance.histories.show_dataset_collection.return_value = {
             "history_id": "h2",
@@ -241,7 +266,7 @@ class TestUpdatePurpose:
         with _connected(mock_galaxy_instance), pytest.raises(ValueError) as err:
             update_purpose_fn("h1", "Trimmed reads", collection_ids=["c1"])
         mock_galaxy_instance.histories.update_dataset_collection.assert_not_called()
-        assert str(err.value) == "No purpose was updated. c1: It is not in this history."
+        assert str(err.value) == "No purpose was updated. hdca c1: It is not in this history."
 
     def test_a_collection_counts_only_when_galaxy_keeps_it(self, mock_galaxy_instance):
         mock_galaxy_instance.histories.show_dataset_collection.return_value = {"annotation": None}
@@ -254,9 +279,10 @@ class TestUpdatePurpose:
         with _connected(mock_galaxy_instance):
             result = update_purpose_fn("h1", "Trimmed reads", collection_ids=["c1", "c2"])
         assert result.data == {
-            "updated": ["c1"],
+            "updated": [{"src": "hdca", "id": "c1"}],
             "unchanged": [
                 {
+                    "src": "hdca",
                     "id": "c2",
                     "reason": "Galaxy did not keep it; a collection keeps one from Galaxy 27.0.",
                 }

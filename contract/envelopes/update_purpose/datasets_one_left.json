@@ -1,10 +1,14 @@
 {
   "data": {
     "updated": [
-      "d0000001"
+      {
+        "src": "hda",
+        "id": "d0000001"
+      }
     ],
     "unchanged": [
       {
+        "src": "hda",
         "id": "d0000002",
         "reason": "Its annotation was not written by these tools."
       }

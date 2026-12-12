@@ -53,8 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `update_purpose` rewrites that purpose on a history, or on up to 100 of its datasets and
   collections (300 characters each), when the plan changes. It reads each annotation first and
   replaces only an empty one or one starting with `AI assistant: `.
-  - Some updated: `data.updated` lists them and `data.unchanged` gives each one left with the
-    reason, including Galaxy's HTTP status when Galaxy refused it.
+  - Some updated: `data.updated` lists them as `{src, id}` (`history`, `hda` or `hdca`, since
+    a dataset and a collection can share an id) and `data.unchanged` gives each one left with
+    the reason, including Galaxy's HTTP status when Galaxy refused it.
   - None updated: the call fails with every reason in the message, and there is no
     `data.unchanged`.
   - Galaxy refusing the history itself fails the call as `update_history` does.

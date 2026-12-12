@@ -171,7 +171,10 @@ describe("update_purpose", () => {
     expect(puts).toEqual([
       ["/api/histories/h1", { annotation: "AI assistant: Found 3 variants" }],
     ]);
-    expect(out).toEqual({ updated: ["h1"], unchanged: [] });
+    expect(out).toEqual({
+      updated: [{ src: "history", id: "h1" }],
+      unchanged: [],
+    });
   });
 
   it("leaves a person's note and says why for each dataset it did not write", async () => {
@@ -203,10 +206,15 @@ describe("update_purpose", () => {
     );
     expect(puts).toEqual(["/api/histories/h1/contents/d1"]);
     expect(out).toEqual({
-      updated: ["d1"],
+      updated: [{ src: "hda", id: "d1" }],
       unchanged: [
-        { id: "d2", reason: "Its annotation was not written by these tools." },
         {
+          src: "hda",
+          id: "d2",
+          reason: "Its annotation was not written by these tools.",
+        },
+        {
+          src: "hda",
           id: "d3",
           reason:
             "Galaxy did not return the dataset in this history (HTTP 404).",
@@ -231,8 +239,10 @@ describe("update_purpose", () => {
       ctxWith(client),
     );
     expect(out).toEqual({
-      updated: ["d1"],
-      unchanged: [{ id: "d9", reason: "It is not in this history." }],
+      updated: [{ src: "hda", id: "d1" }],
+      unchanged: [
+        { src: "hda", id: "d9", reason: "It is not in this history." },
+      ],
     });
   });
 
@@ -243,7 +253,7 @@ describe("update_purpose", () => {
     await expect(
       updatePurpose({ historyId: "h1", purpose: "x" }, ctxWith(client)),
     ).rejects.toThrow(
-      "No purpose was updated. h1: Its annotation was not written by these tools.",
+      "No purpose was updated. history h1: Its annotation was not written by these tools.",
     );
   });
 
@@ -274,12 +284,45 @@ describe("update_purpose", () => {
       "/api/histories/h1/contents/dataset_collections/c2",
     ]);
     expect(out).toEqual({
-      updated: ["c1"],
+      updated: [{ src: "hdca", id: "c1" }],
       unchanged: [
         {
+          src: "hdca",
           id: "c2",
           reason:
             "Galaxy did not keep it; a collection keeps one from Galaxy 27.0.",
+        },
+      ],
+    });
+  });
+
+  it("says which of a dataset and a collection sharing an encoded id was updated", async () => {
+    // Datasets and collections are numbered apart, so both can be encoded as "x1".
+    const client = mockClient({
+      GET: (path) => ({
+        data: {
+          annotation: path.includes("dataset_collections") ? "Mine" : null,
+        },
+        response: { status: 200 },
+      }),
+      PUT: () => ({ data: { id: "x1" }, response: { status: 200 } }),
+    });
+    const out = await updatePurpose(
+      {
+        historyId: "h1",
+        purpose: "QC",
+        datasetIds: ["x1"],
+        collectionIds: ["x1"],
+      },
+      ctxWith(client),
+    );
+    expect(out).toEqual({
+      updated: [{ src: "hda", id: "x1" }],
+      unchanged: [
+        {
+          src: "hdca",
+          id: "x1",
+          reason: "Its annotation was not written by these tools.",
         },
       ],
     });
@@ -302,7 +345,9 @@ describe("update_purpose", () => {
         { historyId: "h1", purpose: "Trimmed reads", collectionIds: ["c1"] },
         ctxWith(client),
       ),
-    ).rejects.toThrow("No purpose was updated. c1: It is not in this history.");
+    ).rejects.toThrow(
+      "No purpose was updated. hdca c1: It is not in this history.",
+    );
     expect(wrote).toBe(false);
   });
 
@@ -346,8 +391,8 @@ describe("update_purpose", () => {
     );
     await expect(both).rejects.toBeInstanceOf(GalaxyNotFoundError);
     await expect(both).rejects.toThrow(
-      "No purpose was updated. d1: Galaxy did not return the dataset in this history (HTTP 404). " +
-        "d2: Galaxy did not return the dataset in this history (HTTP 404).",
+      "No purpose was updated. hda d1: Galaxy did not return the dataset in this history (HTTP 404). " +
+        "hda d2: Galaxy did not return the dataset in this history (HTTP 404).",
     );
     const mixed = mockClient({
       GET: (path) =>

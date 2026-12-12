@@ -171,9 +171,15 @@ type In = {
   collectionIds?: string[] | null;
 };
 
+export interface PurposeTarget {
+  src: "history" | "hda" | "hdca";
+  id: string;
+}
+
 export interface UpdatedPurposes {
-  updated: string[];
-  unchanged: { id: string; reason: string }[];
+  /** A dataset and a collection can share an encoded id, so each entry says which it is. */
+  updated: PurposeTarget[];
+  unchanged: (PurposeTarget & { reason: string })[];
 }
 
 const replaceable = (annotation: unknown): boolean =>
@@ -208,8 +214,8 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
     i.purpose,
     targets === null ? HISTORY_PURPOSE_MAX_CHARS : ITEM_PURPOSE_MAX_CHARS,
   )!;
-  const updated: string[] = [];
-  const unchanged: { id: string; reason: string }[] = [];
+  const updated: UpdatedPurposes["updated"] = [];
+  const unchanged: UpdatedPurposes["unchanged"] = [];
   if (targets === null) {
     // The history's own purpose fails the way update_history does when Galaxy refuses.
     const current = await legacyGet(
@@ -217,10 +223,10 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
       `/api/histories/${encodeURIComponent(i.historyId)}`,
     );
     if (!replaceable(annotationOf(current))) {
-      unchanged.push({ id: i.historyId, reason: NOT_OURS });
+      unchanged.push({ src: "history", id: i.historyId, reason: NOT_OURS });
     } else {
       await updateHistory({ historyId: i.historyId, annotation: note }, ctx);
-      updated.push(i.historyId);
+      updated.push({ src: "history", id: i.historyId });
     }
   }
   // Each item's Galaxy failure, to keep its kind when every one of them failed that way.
@@ -234,6 +240,7 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
       : `${what}.`;
   };
   for (const { kind, id } of targets ?? []) {
+    const src = kind === "dataset" ? "hda" : "hdca";
     const path =
       kind === "dataset"
         ? contentsPath(i.historyId, id)
@@ -243,6 +250,7 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
       current = await legacyGet(ctx, path);
     } catch (err) {
       unchanged.push({
+        src,
         id,
         reason: refused(
           err,
@@ -254,11 +262,11 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
     const holder = (current as { history_id?: unknown } | null)?.history_id;
     if (holder != null && holder !== i.historyId) {
       // Galaxy finds an item by its id alone, in whichever history holds it.
-      unchanged.push({ id, reason: "It is not in this history." });
+      unchanged.push({ src, id, reason: "It is not in this history." });
       continue;
     }
     if (!replaceable(annotationOf(current))) {
-      unchanged.push({ id, reason: NOT_OURS });
+      unchanged.push({ src, id, reason: NOT_OURS });
       continue;
     }
     let saved: unknown;
@@ -266,6 +274,7 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
       saved = await legacyPut(ctx, path, { body: { annotation: note } });
     } catch (err) {
       unchanged.push({
+        src,
         id,
         reason: refused(err, "Galaxy did not save the purpose"),
       });
@@ -274,6 +283,7 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
     if (kind === "collection" && annotationOf(saved) !== note) {
       // Galaxy before 27.0 accepts a collection's annotation and drops it.
       unchanged.push({
+        src,
         id,
         reason:
           "Galaxy did not keep it; a collection keeps one from Galaxy 27.0.",
@@ -286,13 +296,15 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
       typeof saved !== "object" ||
       Object.keys(saved).length === 0
     ) {
-      unchanged.push({ id, reason: "It is not in this history." });
+      unchanged.push({ src, id, reason: "It is not in this history." });
       continue;
     }
-    updated.push(id);
+    updated.push({ src, id });
   }
   if (updated.length === 0) {
-    const reasons = unchanged.map((u) => `${u.id}: ${u.reason}`).join(" ");
+    const reasons = unchanged
+      .map((u) => `${u.src} ${u.id}: ${u.reason}`)
+      .join(" ");
     const message = `No purpose was updated. ${reasons}`;
     // Every item failed in Galaxy: the kind is Galaxy's, so a refused key still reads as auth.
     if (refusals.length > 0 && refusals.length === unchanged.length)
