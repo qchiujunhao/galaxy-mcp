@@ -19,6 +19,12 @@ connection failure (exit 69) saying the state could not be confirmed and the run
 submitted again. Held to the same golden envelopes as the
 Python server.
 
+### `get_invocations`: a failed invocation with jobs still running is `failing`
+
+Given an invocation id, `outcome` is now `failing`, not `failed`, while an invocation Galaxy
+marks failed still has jobs running; it becomes `failed` once they settle. `get_run_status`
+uses the same rule.
+
 ### `wait_for_datasets`: a bounded wait on a history's datasets
 
 A new read operation on both servers. It waits up to 45 seconds (`timeoutSeconds`, default 30) for
