@@ -218,7 +218,8 @@ const CARD_UPLOAD = ["start_file_upload", "finish_file_upload"];
  * that could carry a secret reaches the card.
  */
 const uploadEndpoint = (ctx: GalaxyContext) => {
-  const shown = shownUrl(ctx.baseUrl);
+  // An internationalised host is shown in its ASCII form, as the client reaches it.
+  const shown = shownUrl(URL.canParse(ctx.baseUrl ?? "") ? new URL(ctx.baseUrl!).href : ctx.baseUrl);
   return shown === null ? {} : { upload_endpoint: `${shown.replace(/\/+$/, "")}${UPLOAD_ROUTE}/` };
 };
 
