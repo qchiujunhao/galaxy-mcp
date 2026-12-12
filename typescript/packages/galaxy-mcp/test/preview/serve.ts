@@ -33,20 +33,26 @@ createServer(async (request, response) => {
     send(200, "text/html; charset=utf-8", cardPage(shown.card, "usegalaxy.example", true));
   } else if (path.startsWith(UPLOAD_PATH) || path.startsWith(`/no-cors${UPLOAD_PATH}`)) {
     // Galaxy's tus endpoint, as the card's frame (a sandboxed, opaque origin) reaches it: answering
-    // cross-origin requests and exposing the tus headers, as tusd in front of Galaxy does. Under
-    // /no-cors it answers as Galaxy's own does, which the frame cannot read, so no button shows.
+    // cross-origin requests as tusd in front of Galaxy does, exposing the tus headers on every
+    // answer but a preflight's. Under /no-cors it answers as Galaxy's own does, which the frame
+    // cannot read, so no button shows.
+    const preflight = request.method === "OPTIONS";
     const cors = path.startsWith("/no-cors")
       ? {}
-      : {
-          "access-control-allow-origin": "*",
-          "access-control-allow-methods": "OPTIONS, PATCH, HEAD",
-          "access-control-allow-headers": "tus-resumable, upload-offset, content-type",
-          "access-control-expose-headers": "tus-resumable, tus-version, upload-offset, upload-length, location",
-        };
+      : preflight
+        ? {
+            "access-control-allow-origin": "*",
+            "access-control-allow-methods": "POST, HEAD, PATCH, OPTIONS",
+            "access-control-allow-headers": "tus-resumable, upload-offset, content-type",
+          }
+        : {
+            "access-control-allow-origin": "*",
+            "access-control-expose-headers": "tus-resumable, tus-version, upload-offset, upload-length, location",
+          };
     const upload = uploads.get(path.slice(path.indexOf(UPLOAD_PATH) + UPLOAD_PATH.length));
     if (request.method === "PATCH" && upload) for await (const chunk of request) upload.received += (chunk as Buffer).length;
-    const status = request.method === "OPTIONS" ? 204 : !upload ? 404 : request.method === "PATCH" ? 204 : 200;
-    const tus = { "tus-resumable": "1.0.0", "tus-version": "1.0.0" };
+    const status = preflight ? 200 : !upload ? 404 : request.method === "PATCH" ? 204 : 200;
+    const tus = { "tus-resumable": "1.0.0", ...(preflight && { "tus-version": "1.0.0" }) };
     response.writeHead(status, { ...cors, ...tus, ...(upload && { "upload-offset": String(upload.received) }) });
     response.end();
   } else if (request.method === "POST" && path === "/call") {

@@ -379,15 +379,19 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
    * Whether this frame can reach Galaxy's tus endpoint and read its answers, asked once per card
    * before Upload file is offered. A host that keeps the frame in, or a Galaxy that does not answer
    * cross-origin requests or keeps the tus headers from them, leaves the button out.
+   *
+   * It asks after an upload that does not exist, with the HEAD an upload's resume uses: Galaxy
+   * answers 404, and tus 1.0.0 is readable on that answer only where the headers are exposed.
+   * tusd exposes them on such answers but not on OPTIONS, so OPTIONS cannot tell.
    */
   async function probe() {
     if (probed || !UPLOADS || !canCallTools || !uploadEndpoint) return;
     probed = true;
     try {
-      const response = await fetch(uploadEndpoint, {
-        method: "OPTIONS", headers: { "Tus-Resumable": "1.0.0" }, credentials: "omit", redirect: "error",
+      const response = await fetch(uploadEndpoint + "probe", {
+        method: "HEAD", headers: { "Tus-Resumable": "1.0.0" }, credentials: "omit", redirect: "error",
       });
-      reachable = response.ok && response.headers.get("Tus-Resumable") !== null && response.headers.get("Tus-Version") !== null;
+      reachable = response.headers.get("Tus-Resumable") === "1.0.0";
     } catch {
       reachable = false;
     }

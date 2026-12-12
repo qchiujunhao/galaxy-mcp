@@ -297,12 +297,14 @@ describe("the histories card", () => {
 });
 
 const TUS_ENDPOINT = "http://galaxy.invalid/api/upload/resumable_upload/";
-const TUS_HEADERS = { "Tus-Resumable": "1.0.0", "Tus-Version": "1.0.0" };
+const TUS_PROBE = `${TUS_ENDPOINT}probe`;
+/** What tusd answers a HEAD for an upload it does not have, read from a frame it exposes its headers to. */
+const notThere = () => new Response(null, { status: 404, headers: { "Tus-Resumable": "1.0.0" } });
 
 /** The card that takes uploads, its frame's probe answered as by a Galaxy the frame may reach. */
 const uploadCard = (fetch: FrameFetch) =>
   runCard(cardPage(historyCard, "galaxy.invalid", true), (url, init) =>
-    init.method === "OPTIONS" ? Promise.resolve(new Response(null, { status: 204, headers: TUS_HEADERS })) : fetch(url, init),
+    url === TUS_PROBE ? Promise.resolve(notThere()) : fetch(url, init),
   );
 
 describe("the history card's Upload file", () => {
@@ -586,10 +588,10 @@ describe("the history card's probe of Galaxy's upload route", () => {
     const asked: { url: string; init: Record<string, unknown> }[] = [];
     const card = await probed(async (url, init) => {
       asked.push({ url, init });
-      return new Response(null, { status: 204, headers: TUS_HEADERS });
+      return notThere();
     });
     expect(asked).toEqual([
-      { url: TUS_ENDPOINT, init: { method: "OPTIONS", headers: { "Tus-Resumable": "1.0.0" }, credentials: "omit", redirect: "error" } },
+      { url: TUS_PROBE, init: { method: "HEAD", headers: { "Tus-Resumable": "1.0.0" }, credentials: "omit", redirect: "error" } },
     ]);
     expect(card.button("Upload file")).toBeDefined();
     await card.click("Collapse");
@@ -604,7 +606,12 @@ describe("the history card's probe of Galaxy's upload route", () => {
 
   it("leaves the button out when Galaxy answers but keeps the tus headers from the frame", async () => {
     // Galaxy's own CORS handling answers without exposing them, so a PATCH's offset could not be read.
-    const card = await probed(async () => new Response(null, { status: 200 }));
+    const card = await probed(async () => new Response(null, { status: 404 }));
+    expect(card.button("Upload file")).toBeUndefined();
+  });
+
+  it("leaves the button out when the route speaks a tus other than 1.0.0", async () => {
+    const card = await probed(async () => new Response(null, { status: 412, headers: { "Tus-Resumable": "0.2.2" } }));
     expect(card.button("Upload file")).toBeUndefined();
   });
 
@@ -612,7 +619,7 @@ describe("the history card's probe of Galaxy's upload route", () => {
     let asked = 0;
     const card = await probed(async () => {
       asked++;
-      return new Response(null, { status: 204, headers: TUS_HEADERS });
+      return notThere();
     }, {});
     expect(asked).toBe(0);
     expect(card.button("Upload file")).toBeUndefined();
