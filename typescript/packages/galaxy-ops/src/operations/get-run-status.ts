@@ -166,8 +166,9 @@ function newRun(kind: "tool" | "workflow", id: string | null): RunStatus {
   };
 }
 
-/** Fill a tool run in from the jobs run_tool answered with. */
-async function readJobs(ctx: GalaxyContext, run: RunStatus, jobIds: string[]): Promise<void> {
+/** Fill a tool run in from the jobs run_tool answered with, each counted once. */
+async function readJobs(ctx: GalaxyContext, run: RunStatus, asked: string[]): Promise<void> {
+  const jobIds = [...new Set(asked)];
   const jobs: Json[] = [];
   for (const jobId of jobIds) {
     const job = await runRead(

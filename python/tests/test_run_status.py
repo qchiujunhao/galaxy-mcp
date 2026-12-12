@@ -79,9 +79,12 @@ class TestToolRunByJobs:
         add(f"jobs/{JOB_A}", job(JOB_A, "error", exit_code=1))
         add("tools/cat1", status=500)
 
-        result = get_run_status_fn(job_ids=[JOB_A])
+        # A job named twice is one job.
+        result = get_run_status_fn(job_ids=[JOB_A, JOB_A])
 
         assert result.data["state"] == "failed"
+        assert result.data["job_counts"]["total"] == 1
+        assert result.data["job_ids"] == [JOB_A]
         assert result.data["reason"] == "A job exited with code 1."
         # A tool that will not give its name leaves the state as read.
         assert result.data["name"] == "Tool run"

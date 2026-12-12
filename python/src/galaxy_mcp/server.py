@@ -4575,7 +4575,8 @@ def _new_run(kind: str, run_id: str | None) -> dict[str, Any]:
 
 
 def _read_jobs(gi: GalaxyInstance, run: dict[str, Any], job_ids: list[str]) -> None:
-    """Fill a tool run in from the jobs run_tool answered with."""
+    """Fill a tool run in from the jobs run_tool answered with, each counted once."""
+    job_ids = list(dict.fromkeys(job_ids))
     jobs: list[dict[str, Any]] = []
     for job_id in job_ids:
         job = _run_read(

@@ -70,8 +70,11 @@ describe("get_run_status", () => {
       },
       "/api/tools/cat1": { status: 500 },
     });
-    const out = await getRunStatus({ jobIds: [JOB_A] }, ctx);
+    // A job named twice is one job.
+    const out = await getRunStatus({ jobIds: [JOB_A, JOB_A] }, ctx);
     expect(out.state).toBe("failed");
+    expect(out.job_counts?.total).toBe(1);
+    expect(out.job_ids).toEqual([JOB_A]);
     expect(out.reason).toBe("A job exited with code 1.");
     expect(out.name).toBe("Tool run");
   });
