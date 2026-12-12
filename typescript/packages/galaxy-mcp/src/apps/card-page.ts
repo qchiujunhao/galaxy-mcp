@@ -476,7 +476,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     const dropped = (error) =>
       error instanceof TypeError ? new Error("The connection to Galaxy kept dropping, so the upload stopped. Try again.") : error;
     let offset = 0;
-    let furthest = 0; // retries start over only past this, so Galaxy rolling back cannot loop
+    let furthest = 0; // the most Galaxy has said it holds
     let retries = 0;
     while (offset < file.size) {
       const end = Math.min(file.size, offset + chunk);
@@ -493,28 +493,32 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
         const next = reported === null ? end : Number(reported);
         if (!(next > offset && next <= end)) throw Object.assign(new Error("Galaxy did not take the file."), { final: true });
         offset = next;
-        if (offset > furthest) {
-          furthest = offset;
-          retries = 0;
-        }
       } catch (error) {
         if (error.final) throw error;
         if (++retries > 3) throw dropped(error);
         await pause(retries);
-        // Ask Galaxy what it holds. No answer to that either, before a byte is known to have
-        // arrived, means this host does not let the card reach Galaxy.
+        // Ask Galaxy what it holds. No answer to that either, before Galaxy is known to have
+        // taken a byte, means this host does not let the card reach Galaxy.
         const { head, failed } = await send("HEAD").then((head) => ({ head }), (failed) => ({ failed }));
         if (failed) {
-          if (offset === 0 && failed instanceof TypeError) {
+          if (furthest === 0 && failed instanceof TypeError) {
             throw new Error("The card could not reach Galaxy from this app. Upload the file in Galaxy's web page instead.");
           }
           continue; // the next try, or its failure, says more
         }
         // Still locked, or Galaxy in trouble: try again, after the next pause if that fails too.
         if (head.status === 423 || head.status >= 500) continue;
+        if (head.status === 404 || head.status === 410) {
+          throw new Error("Galaxy no longer has this upload; it may have expired. Upload the file again.");
+        }
         const held = Number(head.headers.get("Upload-Offset") ?? NaN);
         if (!head.ok || !Number.isSafeInteger(held) || held < 0 || held > file.size) throw dropped(error);
         offset = held;
+      }
+      // Retries start over only past the furthest Galaxy has taken, so a rollback cannot loop.
+      if (offset > furthest) {
+        furthest = offset;
+        retries = 0;
       }
       sending.sent = offset;
       render();

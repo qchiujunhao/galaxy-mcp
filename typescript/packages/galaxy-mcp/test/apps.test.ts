@@ -576,6 +576,37 @@ describe("the history card's Upload file", () => {
     expect(card.root.text).toContain("Added counts.tsv as dataset 9.");
   });
 
+  it("starts its retries over when a resume's HEAD shows Galaxy took more, so lost answers do not end the upload", async () => {
+    const pauses: number[] = [];
+    let held = 0;
+    // Galaxy takes every chunk, but each PATCH's answer is lost on the way back.
+    const { card, answerCalls } = await uploading(async (_url, init) => {
+      if (init.method === "HEAD") return new Response(null, { status: 200, headers: { "Upload-Offset": String(held) } });
+      held = Number(init.headers["Upload-Offset"]) + 4;
+      throw new TypeError("Failed to fetch");
+    }, {}, { history_id: "h1" }, pauses);
+    await pick(card, file("a\tb\n1\t2\n3\t4\n5\t6\n"), answerCalls);
+    expect(pauses).toEqual([1000, 1000, 1000, 1000]);
+    expect(card.root.text).toContain("Added counts.tsv as dataset 9.");
+  });
+
+  it("says the frame cannot reach Galaxy only before Galaxy has taken a byte", async () => {
+    // Galaxy takes a chunk, then rolls back to 0; after that the connection keeps failing.
+    const answers: (Response | TypeError)[] = [
+      new Response(null, { status: 204, headers: { "Upload-Offset": "4" } }), // PATCH 0
+      new Response(null, { status: 409 }), // PATCH 4
+      new Response(null, { status: 200, headers: { "Upload-Offset": "0" } }), // HEAD
+    ];
+    const { card, answerCalls } = await uploading(async () => {
+      const next = answers.shift() ?? new TypeError("Failed to fetch");
+      if (next instanceof TypeError) throw next;
+      return next;
+    }, {}, { history_id: "h1" });
+    await pick(card, file("a\tb\n1\t2\n"), answerCalls);
+    expect(card.root.text).not.toContain("could not reach Galaxy from this app");
+    expect(card.root.text).toContain("The connection to Galaxy kept dropping, so the upload stopped. Try again.");
+  });
+
   it("passes on Galaxy's refusal without the tool-call wrapping", async () => {
     const refused = { isError: true, content: [{ type: "text", text: "Error calling tool 'start_file_upload': Galaxy refused an upload of 4 bytes." }] };
     const { card, answerCalls } = await uploading(() => Promise.reject(new Error("not reached")), { start_file_upload: refused });
@@ -628,10 +659,18 @@ describe("the history card's upload, when Galaxy's offsets do not add up", () =>
     expect(finished).toBe(false);
   });
 
+  it("says an upload Galaxy no longer has expired, rather than that the connection dropped", async () => {
+    const { card, finished } = await upload(async (_url, init) =>
+      init.method === "HEAD" ? new Response(null, { status: 410 }) : Promise.reject(new TypeError("Failed to fetch")),
+    );
+    expect(card.root.text).toContain("Galaxy no longer has this upload; it may have expired. Upload the file again.");
+    expect(finished).toBe(false);
+  });
+
   it("does not resume from what a failed HEAD says", async () => {
     const offsets: string[] = [];
     const { card, finished } = await upload(async (_url, init) => {
-      if (init.method === "HEAD") return new Response(null, { status: 404, headers: { "Upload-Offset": "4" } });
+      if (init.method === "HEAD") return new Response(null, { status: 403, headers: { "Upload-Offset": "4" } });
       offsets.push(init.headers["Upload-Offset"]!);
       return new Response(null, { status: 409 });
     });
