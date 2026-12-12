@@ -2,6 +2,10 @@
  * `pnpm cards:preview`: serves the cards on this machine, framed by the stand-in host and fed the
  * sample results, at http://127.0.0.1:5179 (or PORT). Each page is built when it is asked for, and
  * the script restarts when a source file changes, so a reload shows the cards as the code has them.
+ *
+ * Chrome keeps a sandboxed frame (origin `null`) from fetching loopback, so the framed history card
+ * never shows Upload file here. To see it, open /card/history at top level and play the host from
+ * the console: answer its postMessage requests by posting them to /call.
  */
 import { createServer } from "node:http";
 import { cardPage } from "../../src/apps/card-page";
