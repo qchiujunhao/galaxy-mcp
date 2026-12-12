@@ -4706,6 +4706,56 @@ def run_status_cases(add: AddCase) -> None:
         ],
     )
 
+    sub = "5e5e5e5e5e5e5e5e"
+    with_sub = run_invocation(
+        "scheduled", steps=[{"id": "s0000002", "subworkflow_invocation_id": sub}]
+    )
+
+    def summary(invocation_id: str, states: dict[str, int]) -> dict[str, Any]:
+        return {
+            "id": invocation_id,
+            "model": "WorkflowInvocation",
+            "populated_state": "ok",
+            "states": states,
+        }
+
+    add(
+        "get_run_status",
+        "workflow_subworkflow_before_26_0",
+        "Galaxy 25.0 leaves a sub-workflow's jobs out of the jobs summary, so they are read "
+        "and added: running, not completed",
+        {"invocation_id": RUN_INVOCATION},
+        lambda: get_run_status_fn(invocation_id=RUN_INVOCATION),
+        [
+            route("/api/version", {"version_major": "25.0", "version_minor": "1"}),
+            route(f"/api/invocations/{RUN_INVOCATION}", with_sub),
+            route("/api/workflows/w0000001", {"id": "w0000001", "name": "RNA-seq QC"}),
+            route(
+                f"/api/invocations/{RUN_INVOCATION}/jobs_summary",
+                summary(RUN_INVOCATION, {"ok": 1}),
+            ),
+            route(f"/api/invocations/{sub}", {**run_invocation("scheduled"), "id": sub}),
+            route(f"/api/invocations/{sub}/jobs_summary", summary(sub, {"running": 1})),
+        ],
+    )
+    add(
+        "get_run_status",
+        "workflow_subworkflow_from_26_0",
+        "from Galaxy 26.0 the jobs summary counts a sub-workflow's jobs itself, so nothing is "
+        "added twice",
+        {"invocation_id": RUN_INVOCATION},
+        lambda: get_run_status_fn(invocation_id=RUN_INVOCATION),
+        [
+            VERSION_ROUTE,
+            route(f"/api/invocations/{RUN_INVOCATION}", with_sub),
+            route("/api/workflows/w0000001", {"id": "w0000001", "name": "RNA-seq QC"}),
+            route(
+                f"/api/invocations/{RUN_INVOCATION}/jobs_summary",
+                summary(RUN_INVOCATION, {"ok": 2}),
+            ),
+        ],
+    )
+
 
 NO_SUCH_RUN = '{"err_msg": "Object not found", "err_code": 404001}'
 

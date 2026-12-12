@@ -134,6 +134,17 @@ describe("get_run_status", () => {
     expect((await getRunStatus({ invocationId: INVOCATION }, ctx)).state).toBe(expected);
   });
 
+  it("does not call sub-workflows completed on a Galaxy of unknown version", async () => {
+    const steps = [{ subworkflow_invocation_id: "5e5e5e5e5e5e5e5e" }];
+    const { ctx } = galaxy({
+      [`/api/invocations/${INVOCATION}`]: { data: { id: INVOCATION, state: "scheduled", workflow_id: "w0001", steps } },
+      [`/api/invocations/${INVOCATION}/jobs_summary`]: { data: { populated_state: "ok", states: { ok: 2 } } },
+    });
+    const out = await getRunStatus({ invocationId: INVOCATION }, ctx);
+    expect(out.state).toBe("unknown");
+    expect(out.reason).toMatch(/sub-workflow/);
+  });
+
   it("does not call a scheduling invocation completed", async () => {
     const { ctx } = galaxy({
       [`/api/invocations/${INVOCATION}`]: { data: { id: INVOCATION, state: "ready", workflow_id: "w0001" } },

@@ -5,6 +5,7 @@ import { invocationOutcome, jobTally } from "../invocation-outcome";
 import { legacyGet } from "../legacy";
 import { pyFormatError } from "../python-failure";
 import { JOB_FAILED_STATES } from "../terminal-states";
+import { satisfiesRequirement } from "../version";
 import { stepsInOrder } from "../workflow-steps";
 import { isEncodedId, isThisRecord, notThatRecord } from "./encoded-id";
 import { register, runOperation } from "./registry";
@@ -227,6 +228,50 @@ async function readJobs(ctx: GalaxyContext, run: RunStatus, asked: string[]): Pr
   }
 }
 
+const MAX_SUBINVOCATIONS = 20;
+
+const summaryStates = (summary: Json): Record<string, number> =>
+  Object.fromEntries(Object.entries(record(summary.states)).filter(([, n]) => typeof n === "number")) as Record<
+    string,
+    number
+  >;
+
+const subinvocationIds = (invocation: Json): string[] =>
+  list(invocation.steps).flatMap((step) => text(record(step).subworkflow_invocation_id) ?? []);
+
+/**
+ * The jobs of these sub-invocations and of theirs, for a Galaxy before 26.0, whose jobs summary
+ * leaves them out (invocation_job_source_iter: "TODO: Handle subworkflows"). Their job states
+ * added up; "failed" if one failed to schedule, another populated state if one is not fully
+ * scheduled, null if all are; and whether every one was read -- at most MAX_SUBINVOCATIONS are.
+ * server.py's _subworkflow_jobs.
+ */
+async function subworkflowJobs(
+  ctx: GalaxyContext,
+  subIds: string[],
+): Promise<{ states: Record<string, number>; populated: string | null; everyOne: boolean }> {
+  const queue = [...subIds];
+  const seen = new Set<string>();
+  const states: Record<string, number> = {};
+  let populated: string | null = null;
+  while (queue.length) {
+    const subId = queue.shift()!;
+    if (seen.has(subId)) continue;
+    if (seen.size >= MAX_SUBINVOCATIONS) return { states, populated, everyOne: false };
+    seen.add(subId);
+    const byId = { params: { path: { invocation_id: subId } } };
+    queue.push(...subinvocationIds(record(await runRead(ctx, "/api/invocations/{invocation_id}", byId))));
+    const summary = record(await runRead(ctx, "/api/invocations/{invocation_id}/jobs_summary", byId));
+    for (const [subState, count] of Object.entries(summaryStates(summary))) {
+      states[subState] = (states[subState] ?? 0) + count;
+    }
+    const subPopulated = summary.populated_state;
+    if (subPopulated === "failed") populated = "failed";
+    else if (subPopulated !== "ok" && populated === null) populated = text(subPopulated) ?? "new";
+  }
+  return { states, populated, everyOne: true };
+}
+
 async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: string): Promise<void> {
   const notFound =
     `Galaxy has no workflow invocation with id '${invocationId}'. Pass the invocation id ` +
@@ -276,20 +321,40 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
   }
   // The invocation was just read, so a failure here is no reason to call it missing.
   const summary = record(await runRead(ctx, "/api/invocations/{invocation_id}/jobs_summary", byId));
-  const states = Object.fromEntries(
-    Object.entries(record(summary.states)).filter(([, n]) => typeof n === "number"),
-  ) as Record<string, number>;
+  const states = summaryStates(summary);
+  let populatedState = summary.populated_state;
+  // Before 26.0 a jobs summary leaves sub-workflows' jobs out, so they are added here; from
+  // 26.0 it counts them itself. A server that will not say its version is not added to, and
+  // is then never called completed or empty.
+  let everyJob = true;
+  const subIds = subinvocationIds(invocation);
+  if (subIds.length) {
+    const version = (await ctx.galaxyVersion?.())?.version;
+    if (!version) everyJob = false;
+    else if (!satisfiesRequirement(version, ">=26.0")) {
+      const sub = await subworkflowJobs(ctx, subIds);
+      for (const [subState, count] of Object.entries(sub.states)) states[subState] = (states[subState] ?? 0) + count;
+      if (populatedState !== "failed" && sub.populated) populatedState = sub.populated;
+      everyJob = sub.everyOne;
+    }
+  }
   run.job_counts = countJobs(states);
   // 'scheduled' and a populated_state of 'ok' say every step was expanded into jobs, not that
   // those jobs succeeded.
-  const populated = (state === "scheduled" || state === "completed") && summary.populated_state === "ok";
+  const populated = (state === "scheduled" || state === "completed") && populatedState === "ok";
   // A failure is the one get_invocations reports for the same invocation, failing while other
   // jobs still move; anything else is read off the jobs, since that outcome can pass on
   // Galaxy's own "completed". A step that failed to expand into jobs fails it the same way.
-  const scheduling = summary.populated_state === "failed" ? "failed" : state;
+  const scheduling = populatedState === "failed" ? "failed" : state;
   const outcome = invocationOutcome(scheduling, states);
   if (outcome === "failing" || outcome === "failed") run.state = outcome;
   else run.state = jobsState(states, run.job_counts, populated);
+  if (!everyJob && (run.state === "completed" || run.state === "empty")) {
+    run.state = "unknown";
+    run.reason =
+      "Galaxy did not report the jobs of every sub-workflow in this run; check them with " +
+      "get_invocations before relying on it.";
+  }
   if (state === "cancelling") {
     run.state = "running";
     run.reason = "Cancellation was requested; Galaxy has not yet confirmed that the run stopped.";

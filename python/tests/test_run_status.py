@@ -211,6 +211,22 @@ class TestWorkflowRun:
         assert get_run_status_fn(invocation_id=INVOCATION).data["state"] == expected
 
     @responses.activate
+    def test_sub_workflows_on_a_galaxy_of_unknown_version_are_not_called_completed(self):
+        steps = [{"subworkflow_invocation_id": "5e5e5e5e5e5e5e5e"}]
+        add(f"invocations/{INVOCATION}", self.invocation("scheduled", steps=steps))
+        add("workflows/w0001", {"name": "RNA-seq QC"})
+        add(
+            f"invocations/{INVOCATION}/jobs_summary",
+            {"populated_state": "ok", "states": {"ok": 2}},
+        )
+        add("version", status=500)
+
+        result = get_run_status_fn(invocation_id=INVOCATION)
+
+        assert result.data["state"] == "unknown"
+        assert "sub-workflow" in result.data["reason"]
+
+    @responses.activate
     def test_scheduling_alone_is_not_completion(self):
         add(f"invocations/{INVOCATION}", self.invocation("ready"))
         add("workflows/w0001", {"name": "RNA-seq QC"})

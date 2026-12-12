@@ -1,7 +1,7 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 327,
+  "caseCount": 329,
   "failureCaseCount": 119,
   "cases": [
     {
@@ -1744,6 +1744,28 @@
       },
       "envelope": "get_run_status/workflow_failing.json",
       "replies": "get_run_status/workflow_failing.galaxy.json"
+    },
+    {
+      "tool": "get_run_status",
+      "case": "workflow_subworkflow_before_26_0",
+      "note": "Galaxy 25.0 leaves a sub-workflow's jobs out of the jobs summary, so they are read and added: running, not completed",
+      "outcome": "success",
+      "input": {
+        "invocation_id": "1c1c1c1c1c1c1c1c"
+      },
+      "envelope": "get_run_status/workflow_subworkflow_before_26_0.json",
+      "replies": "get_run_status/workflow_subworkflow_before_26_0.galaxy.json"
+    },
+    {
+      "tool": "get_run_status",
+      "case": "workflow_subworkflow_from_26_0",
+      "note": "from Galaxy 26.0 the jobs summary counts a sub-workflow's jobs itself, so nothing is added twice",
+      "outcome": "success",
+      "input": {
+        "invocation_id": "1c1c1c1c1c1c1c1c"
+      },
+      "envelope": "get_run_status/workflow_subworkflow_from_26_0.json",
+      "replies": "get_run_status/workflow_subworkflow_from_26_0.galaxy.json"
     },
     {
       "tool": "wait_for_datasets",
