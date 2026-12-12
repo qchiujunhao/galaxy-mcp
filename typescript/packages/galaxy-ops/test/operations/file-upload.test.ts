@@ -174,6 +174,7 @@ describe("finish_file_upload", () => {
   it.each([
     ["https://example.org/sub/?key=demo#frag", "https://example.org/sub/api/upload/resumable_upload/"],
     ["https://example.org/team//.", "https://example.org/team//api/upload/resumable_upload/"],
+    ["https://example.org/sub//?key=demo#frag", "https://example.org/sub/api/upload/resumable_upload/"],
   ])("opens and checks the upload on the route it hands back, for %s", async (base, route) => {
     const { ctx, seen } = galaxy(
       (request) => (request.method === "POST" && request.url === route ? created(`${route}${SESSION}`)() : whole(request)),

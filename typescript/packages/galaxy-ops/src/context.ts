@@ -186,12 +186,14 @@ function versionLookup(
 }
 
 export function createGalaxyContext(opts: CreateContextOptions): GalaxyContext {
-  // A query or fragment on the configured URL would end up in the middle of every request path.
-  const baseUrl = opts.baseUrl.split(/[?#]/, 1)[0]!;
-  const client = createGalaxyClient(baseUrl, opts.apiKey, opts.fetchImpl);
+  // The client's requests go where the upload route's do (see uploadRouteOf): without a query
+  // or fragment, which would end up in the middle of every path, or trailing slashes. The URL
+  // as configured is kept for what the server shows of it, and redacts.
+  const requestBase = opts.baseUrl.split(/[?#]/, 1)[0]!.replace(/\/+$/, "");
+  const client = createGalaxyClient(requestBase, opts.apiKey, opts.fetchImpl);
   return {
     client,
-    baseUrl,
+    baseUrl: opts.baseUrl,
     apiKey: opts.apiKey,
     serverVersion: opts.serverVersion,
     galaxyVersion: versionLookup(client, opts.serverVersion, opts.signal, opts.versionProbeTimeoutMs),
