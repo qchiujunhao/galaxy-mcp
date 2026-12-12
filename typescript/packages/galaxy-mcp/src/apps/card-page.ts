@@ -179,7 +179,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   let probed = false;
   let probeRun = 0; // counts probes, so only the latest one's answer is kept
   let reachable = false; // whether this frame can reach that endpoint and read its answers
-  let uploadable = false; // whether the history takes uploads: the user's own, and live
+  let uploadable = null; // the history the last result said takes uploads (the user's own, and live), or null
   let sending = null; // { name, sent, size } while a file goes to Galaxy
   let uploaded = null; // what the last upload came to: { text, failed }
   const picker = el("input", { type: "file", hidden: true, onchange: () => {
@@ -218,6 +218,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       const args = message.params?.arguments ?? {};
       opening = args;
       for (const key of KEEP) if (args[key] !== undefined) kept[key] = args[key];
+      // A reused frame may now open the history its last result was about.
+      if (view) render();
     } else if (message.method === "ui/notifications/tool-result") {
       show(message.params);
     } else if (message.method === "ui/resource-teardown") {
@@ -334,8 +336,9 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
         reachable = false;
         probeRun++;
       }
-      // Only for the history the card would upload into.
-      uploadable = answer?.data?.history_uploadable === true && answer?.data?.history_id === kept.history_id;
+      // Held as the history it was said of; the button checks it against the one the card would
+      // upload into, whichever of the two arrives last.
+      uploadable = answer?.data?.history_uploadable === true && typeof answer?.data?.history_id === "string" ? answer.data.history_id : null;
       view = read(answer, kept);
       failure = null;
       shown = Math.min(STEP, view.items.length);
@@ -566,7 +569,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
         ),
       ),
       el("div", { className: "header-actions" },
-        UPLOADS && reachable && uploadable && canCallTools && view && kept.history_id
+        UPLOADS && reachable && canCallTools && view && kept.history_id && uploadable === kept.history_id
           ? el("button", { type: "button", className: "link", disabled: Boolean(sending) || loading, onclick: () => picker.click() }, "Upload file")
           : null,
         UPLOADS ? picker : null,

@@ -863,6 +863,9 @@ describe("the history card's probe of Galaxy's upload route", () => {
     const card = await probed(async () => notThere());
     await card.deliver({ method: "ui/notifications/tool-result", params: toolResult({ history_id: "h2", contents, upload_endpoint: TUS_ENDPOINT, history_uploadable: true }) });
     expect(card.button("Upload file")).toBeUndefined();
+    // Once told to open h2 as well, it offers the upload there.
+    await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { history_id: "h2" } } });
+    expect(card.button("Upload file")).toBeDefined();
   });
 
   it("keeps the answer of the latest probe when a frame is handed one route, another, then the first again", async () => {
