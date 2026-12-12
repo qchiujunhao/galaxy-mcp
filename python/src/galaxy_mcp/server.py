@@ -15,6 +15,7 @@ import time
 import types
 import typing
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
@@ -4589,16 +4590,21 @@ def _read_jobs(gi: GalaxyInstance, run: dict[str, Any], job_ids: list[str]) -> N
     """Fill a tool run in from the jobs run_tool answered with, each counted once. Galaxy
     decodes an id in either case and answers in lowercase, so ids are read in lowercase."""
     job_ids = list(dict.fromkeys(job_id.lower() for job_id in job_ids))
-    jobs: list[dict[str, Any]] = []
-    for job_id in job_ids:
+
+    def read(job_id: str) -> dict[str, Any]:
         job = _run_read(
-            lambda job_id=job_id: gi.jobs.show_job(job_id),
+            lambda: gi.jobs.show_job(job_id),
             f"Galaxy has no job with id '{job_id}'. Pass the ids of the jobs run_tool answered "
             "with (its data.jobs).",
         )
         if not _is_this_record(job, job_id):
             raise ValueError(f"{_not_that_record('job', job_id)} {_RUN_UNCONFIRMED}")
-        jobs.append(job)
+        return job
+
+    # A few at a time, so a hundred jobs answer well within a client's timeout; a failure
+    # is the first one in the order asked.
+    with ThreadPoolExecutor(max_workers=_RUN_JOB_READS) as pool:
+        jobs = list(pool.map(read, job_ids))
     states: dict[str, int] = {}
     reason = None
     for job in jobs:
@@ -4620,11 +4626,35 @@ def _read_jobs(gi: GalaxyInstance, run: dict[str, Any], job_ids: list[str]) -> N
     tool_id = _text(first.get("tool_id"))
     if tool_id:
         # Only the label: a tool that will not give its name leaves the state as read.
-        with contextlib.suppress(Exception):
-            run["name"] = _text(_record(gi.tools.show_tool(tool_id)).get("name")) or run["name"]
+        run["name"] = (
+            _run_name(gi, "tool", tool_id, lambda: gi.tools.show_tool(tool_id)) or run["name"]
+        )
 
 
 _RUN_MAX_SUBINVOCATIONS = 20
+_RUN_JOB_READS = 6
+
+# The names runs are labelled with, read once: a card checks a run every few seconds, and a
+# tool's or a workflow's name does not change under it. Kept per server and caller, since a
+# workflow is the caller's own.
+_RUN_NAMES: dict[tuple[str, str, str, str], str] = {}
+_RUN_NAMES_MAX = 512
+
+
+def _run_name(gi: GalaxyInstance, kind: str, item_id: str, read: Callable[[], Any]) -> str | None:
+    """A run's label, or None when Galaxy will not give it: the name only labels the run."""
+    key = (str(getattr(gi, "base_url", "")), str(getattr(gi, "key", "")), kind, item_id)
+    if key not in _RUN_NAMES:
+        try:
+            name = _text(_record(read()).get("name"))
+        except Exception:
+            return None
+        if not name:
+            return None
+        if len(_RUN_NAMES) >= _RUN_NAMES_MAX:
+            _RUN_NAMES.clear()
+        _RUN_NAMES[key] = name
+    return _RUN_NAMES[key]
 
 
 def _summary_states(summary: dict[str, Any]) -> dict[str, int]:
@@ -4696,9 +4726,15 @@ def _read_invocation(gi: GalaxyInstance, run: dict[str, Any], invocation_id: str
     workflow_id = _text(invocation.get("workflow_id"))
     if workflow_id:
         # An invocation's workflow_id names the Workflow version, not the StoredWorkflow.
-        with contextlib.suppress(Exception):
-            workflow = _record(gi.workflows.show_workflow(workflow_id, instance=True))
-            run["name"] = _text(workflow.get("name")) or run["name"]
+        run["name"] = (
+            _run_name(
+                gi,
+                "workflow",
+                workflow_id,
+                lambda: gi.workflows.show_workflow(workflow_id, instance=True),
+            )
+            or run["name"]
+        )
     if state in ("cancelled", "failed"):
         run["state"] = state
         messages = [_record(m) for m in _list(invocation.get("messages"))]

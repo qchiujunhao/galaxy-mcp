@@ -84,6 +84,27 @@ class TestToolRunByJobs:
         assert result.message.startswith("The run is in progress.")
 
     @responses.activate
+    def test_reads_the_tool_name_once(self):
+        add(f"jobs/{JOB_A}", job(JOB_A, "running"))
+        add("tools/cat1", {"name": "Concatenate datasets"})
+
+        for _ in range(3):
+            assert get_run_status_fn(job_ids=[JOB_A]).data["name"] == "Concatenate datasets"
+
+        assert sum("/api/tools/" in call.request.url for call in responses.calls) == 1
+
+    @responses.activate
+    def test_a_failure_among_many_jobs_is_the_first_asked(self):
+        ids = [f"{n:016x}" for n in range(1, 13)]
+        for job_id in ids:
+            add(f"jobs/{job_id}", job(job_id, "ok"))
+        responses.replace(responses.GET, f"{BASE}/api/jobs/{ids[3]}", json={}, status=404)
+        responses.replace(responses.GET, f"{BASE}/api/jobs/{ids[9]}", json={}, status=500)
+
+        with pytest.raises(ValueError, match=ids[3]):
+            get_run_status_fn(job_ids=ids)
+
+    @responses.activate
     def test_a_failed_job_says_why_from_its_record(self):
         add(f"jobs/{JOB_A}", job(JOB_A, "error", exit_code=1))
         add("tools/cat1", status=500)

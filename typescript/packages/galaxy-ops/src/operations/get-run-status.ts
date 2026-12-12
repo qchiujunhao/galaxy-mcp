@@ -189,8 +189,8 @@ function newRun(kind: "tool" | "workflow", id: string | null): RunStatus {
  */
 async function readJobs(ctx: GalaxyContext, run: RunStatus, asked: string[]): Promise<void> {
   const jobIds = [...new Set(asked.map((id) => id.toLowerCase()))];
-  const jobs: Json[] = [];
-  for (const jobId of jobIds) {
+  // A few at a time, so a hundred jobs answer well within a client's timeout.
+  const jobs = await readInOrder(jobIds, async (jobId) => {
     const job = await runRead(
       ctx,
       "/api/jobs/{job_id}",
@@ -198,8 +198,8 @@ async function readJobs(ctx: GalaxyContext, run: RunStatus, asked: string[]): Pr
       `Galaxy has no job with id '${jobId}'. Pass the ids of the jobs run_tool answered with (its data.jobs).`,
     );
     if (!isThisRecord(job, jobId)) throw new GalaxyConnectionError(`${notThatRecord("job", jobId)} ${RUN_UNCONFIRMED}`);
-    jobs.push(job as Json);
-  }
+    return job as Json;
+  });
   const states: Record<string, number> = {};
   let reason: string | null = null;
   for (const job of jobs) {
@@ -218,17 +218,58 @@ async function readJobs(ctx: GalaxyContext, run: RunStatus, asked: string[]): Pr
   run.history_id = text(first.history_id);
   const toolId = text(first.tool_id);
   if (toolId) {
-    // Only the label: a tool that will not give its name leaves the state as read.
-    try {
-      const tool = await legacyGet(ctx, "/api/tools/{tool_id}", { params: { path: { tool_id: toolId } } });
-      run.name = text(record(tool).name) ?? run.name;
-    } catch {
-      // The name only labels the run.
-    }
+    const read = () => legacyGet(ctx, "/api/tools/{tool_id}", { params: { path: { tool_id: toolId } } });
+    run.name = (await runName(ctx, "tool", toolId, read)) ?? run.name;
   }
 }
 
 const MAX_SUBINVOCATIONS = 20;
+const JOB_READS = 6;
+
+// The names runs are labelled with, read once: a card checks a run every few seconds, and a
+// tool's or a workflow's name does not change under it. Kept per connection, since a workflow
+// is the caller's own. server.py's _RUN_NAMES.
+const names = new WeakMap<object, Map<string, string>>();
+const MAX_NAMES = 512;
+
+/** A run's label, or null when Galaxy will not give it: the name only labels the run. */
+async function runName(ctx: GalaxyContext, kind: string, id: string, read: () => Promise<unknown>) {
+  let known = names.get(ctx.client);
+  if (!known) names.set(ctx.client, (known = new Map()));
+  const key = `${kind}:${id}`;
+  if (!known.has(key)) {
+    let name: string | null;
+    try {
+      name = text(record(await read()).name);
+    } catch {
+      return null;
+    }
+    if (!name) return null;
+    if (known.size >= MAX_NAMES) known.clear();
+    known.set(key, name);
+  }
+  return known.get(key)!;
+}
+
+/** Each item read, a few at a time, answered in order; a failure is the first in that order. */
+async function readInOrder<T>(ids: string[], read: (id: string) => Promise<T>): Promise<T[]> {
+  const settled: PromiseSettledResult<T>[] = new Array(ids.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < ids.length) {
+      const at = next++;
+      settled[at] = await read(ids[at]!).then(
+        (value) => ({ status: "fulfilled", value }) as const,
+        (reason: unknown) => ({ status: "rejected", reason }) as const,
+      );
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(JOB_READS, ids.length) }, worker));
+  return settled.map((result) => {
+    if (result.status === "rejected") throw result.reason;
+    return result.value;
+  });
+}
 
 const summaryStates = (summary: Json): Record<string, number> =>
   Object.fromEntries(Object.entries(record(summary.states)).filter(([, n]) => typeof n === "number")) as Record<
@@ -289,16 +330,11 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
   const workflowId = text(invocation.workflow_id);
   if (workflowId) {
     // An invocation's workflow_id names the Workflow version, not the StoredWorkflow.
-    try {
-      const workflow = record(
-        await legacyGet(ctx, "/api/workflows/{workflow_id}", {
-          params: { path: { workflow_id: workflowId }, query: { instance: true } },
-        }),
-      );
-      run.name = text(workflow.name) ?? run.name;
-    } catch {
-      // The name only labels the run.
-    }
+    const read = () =>
+      legacyGet(ctx, "/api/workflows/{workflow_id}", {
+        params: { path: { workflow_id: workflowId }, query: { instance: true } },
+      });
+    run.name = (await runName(ctx, "workflow", workflowId, read)) ?? run.name;
   }
   if (state === "cancelled" || state === "failed") {
     run.state = state;

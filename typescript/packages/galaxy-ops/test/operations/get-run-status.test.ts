@@ -67,6 +67,39 @@ describe("get_run_status", () => {
     });
   });
 
+  it("reads the tool's name once per connection", async () => {
+    const { ctx, asked } = galaxy({
+      [`/api/jobs/${JOB_A}`]: { data: job(JOB_A, "running") },
+      "/api/tools/cat1": { data: { name: "Concatenate datasets" } },
+    });
+    for (let n = 0; n < 3; n++) {
+      expect((await getRunStatus({ jobIds: [JOB_A] }, ctx)).name).toBe("Concatenate datasets");
+    }
+    expect(asked.filter((path) => path.startsWith("/api/tools/"))).toHaveLength(1);
+  });
+
+  it("reads many jobs a few at a time, and a failure is the first asked", async () => {
+    const ids = Array.from({ length: 20 }, (_, n) => (n + 1).toString(16).padStart(16, "0"));
+    let inFlight = 0;
+    let most = 0;
+    const client = mockClient({
+      GET: async (_template, init) => {
+        const id = init.params.path.job_id ?? "";
+        inFlight++;
+        most = Math.max(most, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        inFlight--;
+        if (id === ids[3]) return { error: "{}", response: { status: 404 } };
+        if (id === ids[9]) return { error: "{}", response: { status: 500 } };
+        return { data: job(id, "ok"), response: { status: 200 } };
+      },
+    });
+    const ctx = { client, poll: DEFAULT_POLL } as GalaxyContext;
+    await expect(getRunStatus({ jobIds: ids }, ctx)).rejects.toThrow(ids[3]!);
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(6);
+  });
+
   it("says why a failed job failed, and keeps the state when the tool's name is out of reach", async () => {
     const { ctx } = galaxy({
       [`/api/jobs/${JOB_A}`]: {
