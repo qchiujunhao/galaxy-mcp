@@ -415,12 +415,15 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
         offset = next;
         retries = 0;
       } catch (error) {
-        // No answer before a single byte arrived: this host does not let the card reach Galaxy.
-        if (offset === 0 && error instanceof TypeError) {
-          throw new Error("This app does not let the card reach Galaxy. Upload the file in Galaxy's web page instead.");
-        }
         if (error.final || ++retries > 3) throw error;
-        const head = await send("HEAD");
+        // Ask Galaxy what it holds. No answer to that either, before a byte is known to have
+        // arrived, means this host does not let the card reach Galaxy.
+        const head = await send("HEAD").catch((failed) => {
+          if (offset === 0 && failed instanceof TypeError) {
+            throw new Error("This app does not let the card reach Galaxy. Upload the file in Galaxy's web page instead.");
+          }
+          throw error;
+        });
         const held = Number(head.headers.get("Upload-Offset") ?? NaN);
         if (!head.ok || !Number.isSafeInteger(held) || held < 0 || held > file.size) throw error;
         offset = held;

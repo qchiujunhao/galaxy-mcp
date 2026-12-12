@@ -418,6 +418,23 @@ describe("the history card's Upload file", () => {
     expect(card.root.text).toContain("Added counts.tsv to this history.");
   });
 
+  it("picks up a first chunk whose answer was lost, rather than call the frame blocked", async () => {
+    const sent: string[] = [];
+    let lost = false;
+    const { card, answerCalls } = await uploading(async (_url, init) => {
+      if (init.method === "HEAD") return new Response(null, { status: 200, headers: { "Upload-Offset": "4" } });
+      sent.push(init.headers["Upload-Offset"]!);
+      if (!lost) {
+        lost = true;
+        throw new TypeError("network");
+      }
+      return new Response(null, { status: 204, headers: { "Upload-Offset": "8" } });
+    });
+    await pick(card, file("a\tb\n1\t2\n"), answerCalls);
+    expect(sent).toEqual(["0", "4"]);
+    expect(card.root.text).toContain("Added counts.tsv to this history.");
+  });
+
   it("says plainly when the host keeps the frame from Galaxy, and adds nothing", async () => {
     const { card, calls, answerCalls } = await uploading(() => Promise.reject(new TypeError("Failed to fetch")));
     await pick(card, file("a\tb\n"), answerCalls);
