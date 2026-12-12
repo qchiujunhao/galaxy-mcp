@@ -683,7 +683,7 @@ describe("the history card's probe of Galaxy's upload route", () => {
     expect(card.button("Upload file")).toBeUndefined();
   });
 
-  it("asks OPTIONS next, for Galaxy's built-in tus server, whose 404 names no version", async () => {
+  it("asks OPTIONS next, for tuspyserver behind a proxy that exposes the tus headers, whose 404 names no version", async () => {
     const asked: string[] = [];
     const card = await probed(async (url, init) => {
       asked.push(`${init.method} ${url}`);

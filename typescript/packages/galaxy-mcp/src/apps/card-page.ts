@@ -383,9 +383,11 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
    * cross-origin requests or keeps the tus headers from them, leaves the button out.
    *
    * It first asks after an upload that does not exist, with the HEAD an upload's resume uses. tusd
-   * answers 404 with tus 1.0.0 readable where the headers are exposed; it exposes them on such
-   * answers but not on OPTIONS. Galaxy's built-in tus server answers that 404 without the version,
-   * so OPTIONS, which it does answer with one, is asked next.
+   * or rustus answers 404 with tus 1.0.0 readable where the headers are exposed; tusd exposes them
+   * on such answers but not on OPTIONS. Galaxy's built-in tus server (tuspyserver) answers that 404
+   * without the version, so OPTIONS, which it answers with one, is asked next: that serves
+   * tuspyserver behind a proxy that exposes the tus headers. Galaxy alone exposes none, so it
+   * never shows the button.
    */
   async function probe() {
     if (probed || !UPLOADS || !canCallTools || !uploadEndpoint) return;
