@@ -15,7 +15,6 @@ import time
 import types
 import typing
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
@@ -4601,10 +4600,8 @@ def _read_jobs(gi: GalaxyInstance, run: dict[str, Any], job_ids: list[str]) -> N
             raise ValueError(f"{_not_that_record('job', job_id)} {_RUN_UNCONFIRMED}")
         return job
 
-    # A few at a time, so a hundred jobs answer well within a client's timeout; a failure
-    # is the first one in the order asked.
-    with ThreadPoolExecutor(max_workers=_RUN_JOB_READS) as pool:
-        jobs = list(pool.map(read, job_ids))
+    # In turn: every request this client makes holds one lock (_gi_lock).
+    jobs = [read(job_id) for job_id in job_ids]
     states: dict[str, int] = {}
     reason = None
     for job in jobs:
@@ -4632,7 +4629,6 @@ def _read_jobs(gi: GalaxyInstance, run: dict[str, Any], job_ids: list[str]) -> N
 
 
 _RUN_MAX_SUBINVOCATIONS = 20
-_RUN_JOB_READS = 6
 
 # The names runs are labelled with, read once: a card checks a run every few seconds, and a
 # tool's or a workflow's name does not change under it. Kept per server and caller, since a
