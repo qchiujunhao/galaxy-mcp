@@ -18,13 +18,13 @@ import { GalaxyAuthError, GalaxyConnectionError, GalaxyError } from "../errors";
 import { tusUploadFile } from "../tus-upload";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, Operation } from "./types";
-import { addUpload, type UploadResult } from "./upload-common";
+import { addUpload, uploadHistory, type UploadResult } from "./upload-common";
 
 export type UploadFileResult = UploadResult;
 
 const input = {
   path: z.string().describe("Local file path to upload"),
-  historyId: z.string().optional().describe("Target history id; omit to use Galaxy's default"),
+  historyId: z.string().optional().describe("Target history id; omit to use the most recently used history"),
 };
 
 type In = { path: string; historyId?: string };
@@ -39,6 +39,7 @@ async function run(i: In, ctx: GalaxyContext): Promise<UploadFileResult> {
   }
 
   const file = basename(i.path);
+  const historyId = await uploadHistory(ctx, i.historyId);
   const baseUrl = ctx.baseUrl;
   const apiKey = ctx.apiKey;
 
@@ -60,7 +61,7 @@ async function run(i: In, ctx: GalaxyContext): Promise<UploadFileResult> {
     throw new GalaxyConnectionError(said, status, err);
   }
 
-  return addUpload(ctx, sessionId, file, i.historyId);
+  return addUpload(ctx, sessionId, file, historyId);
 }
 
 export const uploadFileOp: Operation<typeof input, UploadFileResult> = {

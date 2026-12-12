@@ -62,6 +62,29 @@ class TestDatasetOperations:
                     "/path/to/test.txt", "test_history_1", "sess1"
                 )
 
+    def test_upload_file_without_a_history_picks_the_most_recent_first(self, mock_galaxy_instance):
+        mock_galaxy_instance.histories.get_most_recently_used_history.return_value = {"id": "h7"}
+        with (
+            patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}),
+            patch("os.path.exists", return_value=True),
+            patch("galaxy_mcp.server.upload_via_tus", return_value="sess1"),
+        ):
+            upload_file_fn("/path/to/test.txt")
+        mock_galaxy_instance.tools.post_to_fetch.assert_called_once_with(
+            "/path/to/test.txt", "h7", "sess1"
+        )
+
+    def test_upload_file_without_any_history_sends_nothing(self, mock_galaxy_instance):
+        mock_galaxy_instance.histories.get_most_recently_used_history.return_value = None
+        with (
+            patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}),
+            patch("os.path.exists", return_value=True),
+            patch("galaxy_mcp.server.upload_via_tus") as tus,
+            pytest.raises(ValueError, match="no history to upload into"),
+        ):
+            upload_file_fn("/path/to/test.txt")
+        tus.assert_not_called()
+
     def test_upload_file_not_found(self, mock_galaxy_instance):
         """Test upload with non-existent file"""
         with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):

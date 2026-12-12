@@ -6,7 +6,7 @@
  */
 
 import type { GalaxyContext } from "../context";
-import { classifyHttp, GalaxyConnectionError, GalaxyError, GalaxyValidationError, isRedirectStatus } from "../errors";
+import { classifyHttp, GalaxyConnectionError, GalaxyError, GalaxyValidationError, httpError, isRedirectStatus } from "../errors";
 import type { FailureContract } from "./types";
 import { legacyPost } from "../legacy";
 import { UPLOAD_ROUTE } from "../upload-route";
@@ -80,6 +80,24 @@ export function statusError(status: number, sentence: string): GalaxyError {
   const error = classifyHttp(status, undefined);
   error.message = sentence;
   return error;
+}
+
+/**
+ * The history an upload goes to: the one named, or else the user's most recently used, as the
+ * Python server picks. Asked before any bytes are sent, since Galaxy's fetch API needs one.
+ */
+export async function uploadHistory(ctx: GalaxyContext, historyId?: string): Promise<string> {
+  if (historyId !== undefined) return historyId;
+  const { data, error, response } = await (ctx.client.GET as unknown as Verb)("/api/histories/most_recently_used", {});
+  if (error || response.status < 200 || response.status >= 300) throw httpError(response, error);
+  const id = (data as { id?: unknown } | null | undefined)?.id;
+  if (typeof id !== "string") {
+    throw new GalaxyValidationError(
+      "Failed to upload file: This account has no history to upload into. Create one with create_history, " +
+        "or pass history_id. Nothing was uploaded.",
+    );
+  }
+  return id;
 }
 
 /** Galaxy's answer to the fetch request that adds an upload: the new dataset and its job. */
