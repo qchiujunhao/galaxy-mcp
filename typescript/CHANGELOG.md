@@ -11,12 +11,20 @@ entry covers all three; where something only affects one surface, it says which.
 On both servers, `run_tool` and `create_history` take an optional `purpose`, saved in Galaxy
 as an annotation prefixed `AI assistant: `: on the output datasets, in one batch update, and
 collections a run's reply lists, or on the history straight after it is made. A collection's
-note counts only when Galaxy keeps it (27.0 and newer). A purpose that is empty, has a line
-break, or runs over 300 characters for a run or 1000 for a history is a `validation` failure
-before anything is sent; a note that fails to save is said in the message and never fails the
-run. The new `update_purpose` rewrites the note on a history or up to 100 of its datasets,
-and replaces only an empty note or one these tools wrote; it answers with the ids updated and,
-under `unchanged`, each one left with the reason.
+counts only when Galaxy keeps it (27.0 and newer). A purpose that is empty, has a line break,
+or runs over 300 characters for a run or 1000 for a history is a `validation` failure before
+anything is sent; a purpose that fails to save is said in the message and never fails the run.
+
+The new `update_purpose` rewrites the purpose on a history, or on up to 100 of its datasets
+and collections (300 characters each). It replaces only an empty annotation or one starting
+with `AI assistant: `.
+
+- Some updated: `data.updated` lists them and `data.unchanged` gives each one left with the
+  reason, including Galaxy's HTTP status when Galaxy refused it.
+- None updated: the call fails with every reason in the message, and there is no
+  `data.unchanged`. The kind is `validation`, or Galaxy's own kind (`auth`, `not_found`,
+  `connection`) when Galaxy refused every item.
+- Galaxy refusing the history itself fails with Galaxy's kind, as `update_history` does.
 
 ### galaxy-mcp can serve several Galaxies
 
