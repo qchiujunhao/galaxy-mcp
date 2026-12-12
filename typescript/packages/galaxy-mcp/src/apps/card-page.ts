@@ -183,6 +183,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   let sending = null; // { name, sent, size } while a file goes to Galaxy
   let uploaded = null; // what the last upload came to: { text, failed }
   let picking = null; // the Galaxy and history the card showed when Upload file was clicked
+  let showing = null; // the history the last result was about
   let views = 0; // counts results shown, so a refresh asked for before the latest one is dropped
   const picker = el("input", { type: "file", hidden: true, onchange: () => {
     const file = picker.files?.[0];
@@ -341,14 +342,15 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       }
       // Held as the history it was said of; the button checks it against the one the card would
       // upload into, whichever of the two arrives last.
-      const takes = answer?.data?.history_uploadable === true && typeof answer?.data?.history_id === "string";
-      uploadable = takes ? answer.data.history_id : null;
+      showing = typeof answer?.data?.history_id === "string" ? answer.data.history_id : null;
+      uploadable = answer?.data?.history_uploadable === true ? showing : null;
       view = read(answer, kept);
       failure = null;
       shown = Math.min(STEP, view.items.length);
       probe();
     } catch (error) {
       view = null;
+      showing = null;
       uploadable = null;
       failure = error.message;
     }
@@ -433,9 +435,13 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     render();
   }
 
-  /** The Galaxy and history the card is on. */
+  /**
+   * Where the card is: the Galaxy the host last named, the Galaxy that answered, the history it
+   * asks for and the history its last result showed. An input or a result for anywhere else
+   * changes it, whichever of the two arrives first.
+   */
   function place() {
-    return JSON.stringify([kept.server ?? null, kept.history_id ?? null]);
+    return JSON.stringify([opening.server ?? null, kept.server ?? null, kept.history_id ?? null, showing]);
   }
 
   /** Whether Upload file is on offer: the route answers, and the history the card is on takes uploads. */
@@ -482,15 +488,17 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       // Named by its number, since in the default order a long history lists it out of sight.
       const hid = added?.outputs?.[0]?.hid;
       const dataset = typeof hid === "number" ? " as dataset " + hid : "";
-      // The list is refreshed only if it still shows that history; otherwise the note names it.
-      const here = place() === picking;
-      const into = here ? dataset || " to this history" : " to " + (historyName || "the history it was picked for") + dataset;
-      uploaded = { text: "Added " + file.name + into + "." };
-      if (here) {
+      // The list is refreshed only if it still shows that history.
+      let unrefreshed = "";
+      if (place() === picking) {
         await refresh().catch((error) => {
-          uploaded.text += " The list could not be refreshed: " + error.message;
+          unrefreshed = " The list could not be refreshed: " + error.message;
         });
       }
+      // Worded once the refresh is in, so a card moved meanwhile names the history.
+      const here = place() === picking;
+      const into = here ? dataset || " to this history" : " to " + (historyName || "the history it was picked for") + dataset;
+      uploaded = { text: "Added " + file.name + into + "." + (here ? unrefreshed : "") };
     } catch (error) {
       uploaded = { text: String(error.message).replace(/^Error calling tool '\\w+': /, ""), failed: true };
     } finally {
@@ -573,9 +581,11 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   /** The history again from its first row, so the new dataset shows; the card keeps its title. */
   async function refresh() {
     const run = views;
-    const page = read(envelope(await request("tools/call", { name: PAGE_TOOL, arguments: { ...kept, limit: FETCH, offset: 0 } })), kept);
-    // A result shown meanwhile replaced the list this was asked for, or left none.
-    if (run !== views || !view) return;
+    const asked = place();
+    const result = await request("tools/call", { name: PAGE_TOOL, arguments: { ...kept, limit: FETCH, offset: 0 } });
+    // A result shown meanwhile, or a move, replaced the list this was asked for or left none.
+    if (run !== views || asked !== place() || !view) return;
+    const page = read(envelope(result), kept);
     view = { ...view, items: page.items, total: page.total, nextOffset: page.nextOffset };
     shown = Math.min(Math.max(shown, STEP), view.items.length);
     opened = null;

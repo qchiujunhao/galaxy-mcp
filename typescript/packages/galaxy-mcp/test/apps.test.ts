@@ -632,13 +632,16 @@ describe("the history card's Upload file", () => {
     expect(card.root.text).toContain("Added counts.tsv to RNA-seq run as dataset 9.");
   });
 
-  it("refreshes nothing when a result from another Galaxy arrives mid-upload, ahead of its input", async () => {
+  it.each([
+    ["another Galaxy", { server: "eu" }],
+    ["the same Galaxy", {}],
+  ])("refreshes nothing when a result for another history on %s arrives mid-upload, ahead of its input", async (_where, server) => {
     let moved = false;
     let card: ReturnType<typeof runCard> | undefined;
     const started = await uploading(async (_url, init) => {
       if (!moved) {
         moved = true;
-        const answer = { success: true, data: { history_id: "h2", contents: [], history_name: "Elsewhere" }, pagination: page([]), server: "eu" };
+        const answer = { success: true, data: { history_id: "h2", contents: [], history_name: "Elsewhere" }, pagination: page([]), ...server };
         await card!.deliver({ method: "ui/notifications/tool-result", params: { content: [{ type: "text", text: JSON.stringify(answer) }] } });
       }
       const next = Number(init.headers["Upload-Offset"]) + String(init.body).length;
@@ -653,6 +656,18 @@ describe("the history card's Upload file", () => {
     expect(started.calls.map((m) => m.params.name)).toEqual(["start_file_upload", "finish_file_upload"]);
     expect(card.rows()).toEqual([]);
     expect(card.root.text).toContain("Added counts.tsv to RNA-seq run as dataset 9.");
+  });
+
+  it("sends nothing when the host named another Galaxy while the picker was open", async () => {
+    const { card, calls, answerCalls } = await uploading(() => Promise.reject(new Error("not reached")));
+    await card.click("Upload file");
+    await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { history_id: "h1", server: "eu" } } });
+    const picker = card.root.all((n) => n.tag === "input")[0]!;
+    picker.files = [file("a\tb\n")];
+    await picker.listeners.change!();
+    await answerCalls();
+    expect(card.root.text).toContain("The card moved to another history while the file was picked, so nothing was sent.");
+    expect(calls).toEqual([]);
   });
 
   it("sends nothing when the host moved the card to another history that takes uploads while the picker was open", async () => {
@@ -709,13 +724,16 @@ describe("the history card's Upload file", () => {
     expect(card.rows()).toEqual([]);
   });
 
-  it("does not put a late refresh's rows under the history the card moved to", async () => {
+  it.each([
+    ["rows", undefined],
+    ["failure", { isError: true, content: [{ type: "text", text: "Galaxy is busy." }] }],
+  ])("does not put a late refresh's %s under the history the card moved to", async (_what, refreshed) => {
     let card: ReturnType<typeof runCard> | undefined;
     const started = await uploading(async (_url, init) => {
       const next = Number(init.headers["Upload-Offset"]) + String(init.body).length;
       return new Response(null, { status: 204, headers: { "Upload-Offset": String(next) } });
     }, {
-      get_history_contents: undefined,
+      get_history_contents: refreshed,
     });
     card = started.card;
     await card.click("Upload file");
@@ -734,6 +752,9 @@ describe("the history card's Upload file", () => {
     }
     await done;
     expect(card.rows()).toEqual(["other data"]);
+    // Worded after the move: it names the history the file went into, and nothing of the refresh.
+    expect(card.root.text).toContain("Added counts.tsv to RNA-seq run as dataset 9.");
+    expect(card.root.text).not.toContain("could not be refreshed");
   });
 
   it("passes on Galaxy's refusal without the tool-call wrapping", async () => {
