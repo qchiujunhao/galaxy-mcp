@@ -4,7 +4,8 @@
     "ready": 0,
     "processing": 0,
     "failed": 0,
-    "other": 0,
+    "empty": 0,
+    "deferred": 0,
     "missing": [],
     "waited_seconds": 0,
     "items": []

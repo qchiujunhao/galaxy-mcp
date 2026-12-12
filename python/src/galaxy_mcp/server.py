@@ -5046,20 +5046,19 @@ def _wait_summary(datasets: list[dict[str, Any]], wanted: list[str], waited: int
     chosen = [by_id[dataset_id] for dataset_id in wanted if dataset_id in by_id]
     processing = [d for d in chosen if _wait_pending(d["state"])]
     failed = [d for d in chosen if d["state"] in _WAIT_FAILED]
-    others = [
-        d
-        for d in chosen
-        if d["state"] != "ok" and not _wait_pending(d["state"]) and d["state"] not in _WAIT_FAILED
-    ]
+    # Galaxy counts an empty dataset as finished; a deferred one has no data yet.
+    empty = [d for d in chosen if d["state"] == "empty"]
+    deferred = [d for d in chosen if d["state"] == "deferred"]
     return {
         "done": not processing,
         "ready": sum(1 for d in chosen if d["state"] == "ok"),
         "processing": len(processing),
         "failed": len(failed),
-        "other": len(others),
+        "empty": len(empty),
+        "deferred": len(deferred),
         "missing": [dataset_id for dataset_id in wanted if dataset_id not in by_id],
         "waited_seconds": waited,
-        "items": (failed + processing + others)[:_WAIT_LISTED],
+        "items": (failed + processing + deferred + empty)[:_WAIT_LISTED],
     }
 
 
@@ -5074,23 +5073,21 @@ def _wait_message(summary: dict[str, Any], everything: bool) -> str:
             "waiting, and continue the user's request when they are ready; do not ask the user "
             "to watch them."
         )
-    others = ""
-    if summary["other"]:
-        others = (
-            f" {summary['other']} more are not ready (empty or deferred); their states are in "
-            "items."
-        )
+    notes = ""
+    if summary["empty"]:
+        notes += f" {summary['empty']} dataset(s) finished but are empty."
+    if summary["deferred"]:
+        notes += f" {summary['deferred']} dataset(s) are deferred and not ready."
+    if notes:
+        notes += " Their states are in items."
     if summary["failed"]:
         return (
             f"Nothing is still processing, but {summary['failed']} dataset(s) failed, are paused "
-            f"or were discarded.{others}{missing} Inspect them with get_job_details before "
+            f"or were discarded.{notes}{missing} Inspect them with get_job_details before "
             "continuing."
         )
-    if summary["other"]:
-        return (
-            f"Nothing is still processing, but {summary['other']} dataset(s) are not ready "
-            f"(empty or deferred); their states are in items.{missing}"
-        )
+    if notes:
+        return f"Nothing is still processing.{notes}{missing}"
     if everything:
         return f"Nothing that was processing when this call began is still processing.{missing}"
     if missing:
@@ -5123,9 +5120,10 @@ def wait_for_datasets(
 
     Returns:
         GalaxyResult with data.done (nothing is still processing), ready, processing, failed
-        (datasets in error, failed_metadata, paused or discarded), missing (requested ids not
-        among the history's non-deleted datasets), waited_seconds and items (the datasets that
-        are not ready, at most 50, as id, hid, name and state)
+        (datasets in error, failed_metadata, paused or discarded), empty (finished with no
+        data), deferred (not ready: no data fetched yet), missing (requested ids not among the
+        history's non-deleted datasets), waited_seconds and items (the datasets that are not
+        ready, at most 50, as id, hid, name and state)
     """
     if isinstance(timeout_seconds, bool) or not 1 <= timeout_seconds <= 45:
         raise ValueError(

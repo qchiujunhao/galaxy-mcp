@@ -34,8 +34,10 @@ export interface WaitSummary {
   ready: number;
   processing: number;
   failed: number;
-  /** Neither ready, processing nor failed: empty or deferred. */
-  other: number;
+  /** Finished with no data: Galaxy counts these as done. */
+  empty: number;
+  /** Not ready: Galaxy has not fetched their data. */
+  deferred: number;
   missing: string[];
   waited_seconds: number;
   items: WaitItem[];
@@ -146,16 +148,19 @@ function summarize(datasets: WaitItem[], wanted: string[], waited: number): Wait
   const chosen = wanted.flatMap((id) => byId.get(id) ?? []);
   const processing = chosen.filter((d) => pending(d.state));
   const failed = chosen.filter((d) => FAILED.has(d.state));
-  const others = chosen.filter((d) => d.state !== "ok" && !pending(d.state) && !FAILED.has(d.state));
+  // Galaxy counts an empty dataset as finished; a deferred one has no data yet.
+  const empty = chosen.filter((d) => d.state === "empty");
+  const deferred = chosen.filter((d) => d.state === "deferred");
   return {
     done: processing.length === 0,
     ready: chosen.filter((d) => d.state === "ok").length,
     processing: processing.length,
     failed: failed.length,
-    other: others.length,
+    empty: empty.length,
+    deferred: deferred.length,
     missing: wanted.filter((id) => !byId.has(id)),
     waited_seconds: waited,
-    items: [...failed, ...processing, ...others].slice(0, LISTED),
+    items: [...failed, ...processing, ...deferred, ...empty].slice(0, LISTED),
   };
 }
 
@@ -169,21 +174,17 @@ function message(summary: WaitSummary, everything: boolean): string {
       "are ready; do not ask the user to watch them."
     );
   }
-  const others = summary.other
-    ? ` ${summary.other} more are not ready (empty or deferred); their states are in items.`
-    : "";
+  let notes = "";
+  if (summary.empty) notes += ` ${summary.empty} dataset(s) finished but are empty.`;
+  if (summary.deferred) notes += ` ${summary.deferred} dataset(s) are deferred and not ready.`;
+  if (notes) notes += " Their states are in items.";
   if (summary.failed) {
     return (
-      `Nothing is still processing, but ${summary.failed} dataset(s) failed, are paused or were discarded.${others}${missing} ` +
+      `Nothing is still processing, but ${summary.failed} dataset(s) failed, are paused or were discarded.${notes}${missing} ` +
       "Inspect them with get_job_details before continuing."
     );
   }
-  if (summary.other) {
-    return (
-      `Nothing is still processing, but ${summary.other} dataset(s) are not ready (empty or ` +
-      `deferred); their states are in items.${missing}`
-    );
-  }
+  if (notes) return `Nothing is still processing.${notes}${missing}`;
   if (everything) return `Nothing that was processing when this call began is still processing.${missing}`;
   return missing ? `${summary.ready} dataset(s) are ready.${missing}` : `All ${summary.ready} dataset(s) are ready.`;
 }

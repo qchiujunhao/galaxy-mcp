@@ -63,7 +63,8 @@ def test_waits_until_what_was_processing_is_done(clock):
         "ready": 1,
         "processing": 0,
         "failed": 0,
-        "other": 0,
+        "empty": 0,
+        "deferred": 0,
         "missing": [],
         "waited_seconds": 6,
         "items": [],
@@ -192,16 +193,29 @@ def test_a_discarded_dataset_is_not_ready(clock):
     assert result.data["ready"] == 0
 
 
-@pytest.mark.parametrize("state", ["deferred", "empty"])
 @responses.activate
-def test_a_dataset_with_no_data_is_not_called_ready(state, clock):
-    contents(dataset("d1", 1, state))
+def test_an_empty_dataset_is_finished_but_empty(clock):
+    contents(dataset("d1", 1, "empty"), dataset("d2", 2, "ok"))
+
+    result = wait_for_datasets_fn(HISTORY, dataset_ids=["d1", "d2"])
+
+    assert result.data["done"] is True
+    assert (result.data["ready"], result.data["empty"], result.data["deferred"]) == (1, 1, 0)
+    assert result.message == (
+        "Nothing is still processing. 1 dataset(s) finished but are empty. Their states are in "
+        "items."
+    )
+
+
+@responses.activate
+def test_a_deferred_dataset_is_not_ready(clock):
+    contents(dataset("d1", 1, "deferred"))
 
     result = wait_for_datasets_fn(HISTORY, dataset_ids=["d1"])
 
     assert result.data["done"] is True
-    assert result.data["other"] == 1
-    assert result.message.startswith("Nothing is still processing, but 1 dataset(s) are not ready")
+    assert (result.data["ready"], result.data["deferred"]) == (0, 1)
+    assert "1 dataset(s) are deferred and not ready" in result.message
 
 
 @responses.activate

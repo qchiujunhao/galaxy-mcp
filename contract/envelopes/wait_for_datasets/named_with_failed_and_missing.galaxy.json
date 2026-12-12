@@ -10,6 +10,13 @@
       "headers": {},
       "body": [
         {
+          "id": "d0000004",
+          "hid": 4,
+          "name": "reads_4.fastq",
+          "state": "empty",
+          "deleted": false
+        },
+        {
           "id": "d0000003",
           "hid": 3,
           "name": "reads_3.fastq",
