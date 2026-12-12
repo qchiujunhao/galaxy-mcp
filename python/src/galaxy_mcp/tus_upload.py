@@ -108,21 +108,22 @@ _DEFAULT_PORTS = {"http": 80, "https": 443}
 def upload_route(galaxy_url: str) -> tuple[str, str]:
     """A Galaxy's origin and the path its uploads live under, with a trailing slash.
 
-    The host is the one requests sends every other Galaxy call to, so the key goes nowhere
-    else; the origin is otherwise spelled as a browser's `new URL(url).origin` spells it, as
-    the TypeScript server does: scheme lowercased, the default port dropped, no user or
-    password. contract/upload-route.json lists the cases.
+    Both come from the URL requests sends every other Galaxy call to, so the key goes nowhere
+    else. That is otherwise spelled as a browser's `new URL(url)` spells it, as the TypeScript
+    server does: scheme lowercased, the default port dropped, no user or password, the path's
+    dot segments resolved and anything else non-ASCII percent-encoded.
+    contract/upload-route.json lists the cases.
     """
     prepared = requests.PreparedRequest()
     prepared.prepare_url(galaxy_url, None)
-    sent = urlsplit(prepared.url)
+    sent = urlsplit(str(prepared.url))
     scheme = sent.scheme.lower()
     host = sent.hostname or ""
     if ":" in host:
         host = f"[{host}]"
     port = sent.port
     netloc = host if port is None or port == _DEFAULT_PORTS.get(scheme) else f"{host}:{port}"
-    return f"{scheme}://{netloc}", f"{urlsplit(galaxy_url).path.rstrip('/')}{UPLOAD_ROUTE}/"
+    return f"{scheme}://{netloc}", f"{sent.path.rstrip('/')}{UPLOAD_ROUTE}/"
 
 
 class GalaxyTusUploader(Uploader):
