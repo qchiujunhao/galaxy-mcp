@@ -357,7 +357,7 @@ describe("the history card's Upload file", () => {
   const page = (items: unknown[]) => ({ total_items: items.length, has_next: false, next_offset: null });
 
   /** The card, opened on history h1, with the upload tools answered as `answer` says. */
-  async function uploading(fetch: Parameters<typeof runCard>[1], answer: Record<string, unknown> = {}, opening: Record<string, unknown> = { history_id: "h1" }) {
+  async function uploading(fetch: FrameFetch, answer: Record<string, unknown> = {}, opening: Record<string, unknown> = { history_id: "h1" }) {
     const card = uploadCard(fetch);
     await card.initialize();
     const before = ordered(existing, opening.order);
@@ -488,7 +488,7 @@ describe("the history card's upload, when Galaxy's offsets do not add up", () =>
   const UPLOAD_URL = `http://galaxy.invalid/api/upload/resumable_upload/${SESSION}`;
   const file = (text: string) => ({ name: "counts.tsv", size: text.length, slice: (from: number, to: number) => text.slice(from, to) });
 
-  async function upload(fetch: Parameters<typeof runCard>[1]) {
+  async function upload(fetch: FrameFetch) {
     const card = uploadCard(fetch);
     await card.initialize();
     await card.open({ history_id: "h1" }, { history_id: "h1", upload_endpoint: TUS_ENDPOINT, contents }, null);
@@ -543,7 +543,7 @@ describe("the history card while it uploads", () => {
   const SESSION = "0f9e8d7c6b5a4321";
   const UPLOAD_URL = `http://galaxy.invalid/api/upload/resumable_upload/${SESSION}`;
 
-  async function opened(fetch: Parameters<typeof runCard>[1]) {
+  async function opened(fetch: FrameFetch) {
     const card = uploadCard(fetch);
     await card.initialize();
     const many = Array.from({ length: 8 }, (_, i) => ({ ...contents[0]!, id: `d${i}`, hid: i + 1, name: `item ${i + 1}` }));
