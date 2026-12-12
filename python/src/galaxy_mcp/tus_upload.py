@@ -14,6 +14,7 @@ import re
 from typing import Any
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
+import idna
 import requests
 from tusclient.client import TusClient
 from tusclient.exceptions import TusCommunicationError, TusUploadFailed
@@ -102,12 +103,27 @@ class _NoRedirectTusRequest(TusRequest):
             raise TusUploadFailed(error) from error
 
 
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
 def upload_route(galaxy_url: str) -> tuple[str, str]:
-    """A Galaxy's origin and the path its uploads live under, with a trailing slash."""
+    """A Galaxy's origin and the path its uploads live under, with a trailing slash.
+
+    The origin is spelled as a browser's `new URL(url).origin` spells it, as the TypeScript
+    server does: scheme and host lowercased, the default port dropped, an internationalised
+    host in its ASCII form (UTS #46, as requests sends it), and no user or password.
+    contract/upload-route.json lists the cases.
+    """
     base = urlsplit(galaxy_url)
-    return urlunsplit(
-        (base.scheme, base.netloc, "", "", "")
-    ), f"{base.path.rstrip('/')}{UPLOAD_ROUTE}/"
+    scheme = base.scheme.lower()
+    host = base.hostname or ""
+    if not host.isascii():
+        host = idna.encode(host, uts46=True).decode("ascii")
+    if ":" in host:
+        host = f"[{host}]"
+    port = base.port
+    netloc = host if port is None or port == _DEFAULT_PORTS.get(scheme) else f"{host}:{port}"
+    return f"{scheme}://{netloc}", f"{base.path.rstrip('/')}{UPLOAD_ROUTE}/"
 
 
 class GalaxyTusUploader(Uploader):

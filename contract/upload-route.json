@@ -1,0 +1,14 @@
+{
+  "description": "Where a Galaxy's uploads go, from its configured URL: the origin, spelled as a browser's new URL(url).origin spells it (scheme and host lowercased, the default port dropped, an internationalised host in its ASCII form, no user or password), and the path uploads live under, with a trailing slash. Both servers build an upload's address from these, and the history card checks an address against the origin it probed.",
+  "cases": [
+    { "galaxy_url": "https://usegalaxy.org", "origin": "https://usegalaxy.org", "prefix": "/api/upload/resumable_upload/" },
+    { "galaxy_url": "https://UseGalaxy.ORG:443/galaxy/", "origin": "https://usegalaxy.org", "prefix": "/galaxy/api/upload/resumable_upload/" },
+    { "galaxy_url": "HTTP://example.org:80", "origin": "http://example.org", "prefix": "/api/upload/resumable_upload/" },
+    { "galaxy_url": "http://example.org:8080/", "origin": "http://example.org:8080", "prefix": "/api/upload/resumable_upload/" },
+    { "galaxy_url": "https://user:pw@galaxy.example/sub", "origin": "https://galaxy.example", "prefix": "/sub/api/upload/resumable_upload/" },
+    { "galaxy_url": "https://bücher.example/", "origin": "https://xn--bcher-kva.example", "prefix": "/api/upload/resumable_upload/" },
+    { "galaxy_url": "https://BÜCHER.example/", "origin": "https://xn--bcher-kva.example", "prefix": "/api/upload/resumable_upload/" },
+    { "galaxy_url": "https://faß.example/", "origin": "https://xn--fa-hia.example", "prefix": "/api/upload/resumable_upload/" },
+    { "galaxy_url": "http://[::1]:8080/", "origin": "http://[::1]:8080", "prefix": "/api/upload/resumable_upload/" }
+  ]
+}
