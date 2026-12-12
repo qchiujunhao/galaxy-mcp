@@ -27,7 +27,7 @@ uses the same rule.
 
 ### `wait_for_datasets`: a bounded wait on a history's datasets
 
-A new read operation on both servers. It waits up to 45 seconds (`timeoutSeconds`, default 30) for
+A new read operation on both servers. It waits up to about 45 seconds (`timeoutSeconds`, default 30) for
 a history's datasets to finish -- those named in `datasetIds`, or those still processing when the
 call began -- reading them every 3 seconds, by id once they are known, and reports which are ready, still processing,
 failed (`error`, `failed_metadata`, `paused` or `discarded`), not ready (`empty` or `deferred`) or missing. While anything is still processing it

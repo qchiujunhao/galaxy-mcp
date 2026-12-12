@@ -70,7 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   jobs is `empty`, never `completed`. An id Galaxy does not know is refused with where
   the right id comes from; any other failed read says the state could not be confirmed and
   that the run must not be submitted again.
-- `wait_for_datasets` waits up to 45 seconds (`timeout_seconds`, default 30) for a
+- `wait_for_datasets` waits up to about 45 seconds (`timeout_seconds`, default 30) for a
   history's datasets to finish and reports which are ready, still processing, failed
   (`error`, `failed_metadata`, `paused` or `discarded`), not ready (`empty` or `deferred`)
   or missing. Without `dataset_ids` it waits for

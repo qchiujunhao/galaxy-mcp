@@ -206,7 +206,7 @@ const input = {
         "collection, call get_run_status with the run's job_ids or invocation_id. Omit to wait " +
         "for every dataset in the history that is still processing.",
     ),
-  timeoutSeconds: z.number().int().default(30).describe("How long to wait in this call, 1-45 seconds; default 30"),
+  timeoutSeconds: z.number().int().default(30).describe("About how long to wait in this call, 1-45 seconds; default 30"),
 };
 type In = { historyId: string; datasetIds?: string[] | null; timeoutSeconds?: number };
 
@@ -267,8 +267,8 @@ export const waitForDatasetsOp: Operation<typeof input, WaitSummary> = {
   name: "wait_for_datasets",
   domain: "datasets",
   summary:
-    "Wait up to 45 seconds for a history's uploads or job outputs to finish. It then reports " +
-    "their states. Use it after starting uploads or jobs: call it again while done is false, " +
+    "Wait up to about timeoutSeconds (at most 45) for a history's uploads or job outputs to " +
+    "finish. It then reports their states. Use it after starting uploads or jobs: call it again while done is false, " +
     "and continue with the next step as soon as the inputs are ready, instead of asking the " +
     "user to watch. Reads only; never changes Galaxy. Without datasetIds it waits for the " +
     "datasets that were still processing when the call began, so datasets added meanwhile do " +

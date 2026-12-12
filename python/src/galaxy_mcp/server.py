@@ -5105,10 +5105,10 @@ def wait_for_datasets(
     timeout_seconds: int = 30,
 ) -> GalaxyResult:
     """
-    Wait up to 45 seconds for a history's uploads or job outputs to finish. It then reports
-    their states. Use it after starting uploads or jobs: call it again while data.done is
-    false, and continue with the next step as soon as the inputs are ready, instead of
-    asking the user to watch. Reads only; never changes Galaxy.
+    Wait up to about timeout_seconds (at most 45) for a history's uploads or job outputs to
+    finish. It then reports their states. Use it after starting uploads or jobs: call it
+    again while data.done is false, and continue with the next step as soon as the inputs
+    are ready, instead of asking the user to watch. Reads only; never changes Galaxy.
 
     Without dataset_ids it waits for the datasets that were still processing when the call
     began, so datasets added meanwhile do not extend the wait.
@@ -5119,7 +5119,7 @@ def wait_for_datasets(
             ids -- for a collection, call get_run_status with the run's job_ids or
             invocation_id. Omit to wait for every dataset in the history that is still
             processing.
-        timeout_seconds: How long to wait in this call, 1-45 seconds; default 30
+        timeout_seconds: About how long to wait in this call, 1-45 seconds; default 30
 
     Returns:
         GalaxyResult with data.done (nothing is still processing), ready, processing, failed

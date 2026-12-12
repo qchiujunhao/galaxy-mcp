@@ -2153,7 +2153,7 @@
           "timeout_seconds": {
             "default": 30,
             "type": "integer",
-            "description": "How long to wait in this call, 1-45 seconds; default 30"
+            "description": "About how long to wait in this call, 1-45 seconds; default 30"
           }
         },
         "required": [

@@ -145,8 +145,8 @@ Check again yourself, with a pause that grows (start near 5 s, cap near 30 s) an
 
 - A run: §get_run_status --job-ids <id>...§, or §--invocation-id <id>§ for a workflow. It adds
   the jobs up to one state; for §failing§, §failed§ or §paused§ read §get_job_logs <jobId>§.
-- Outputs: §wait_for_datasets <historyId> --dataset-ids <id>...§ waits up to 45 s for datasets
-  (not collections); call it again while §done§ is false.
+- Outputs: §wait_for_datasets <historyId> --dataset-ids <id>...§ waits up to about 45 s for
+  datasets (not collections); call it again while §done§ is false.
 - §--timeout <ms>§ is read by no operation today.
 
 ## Safety
