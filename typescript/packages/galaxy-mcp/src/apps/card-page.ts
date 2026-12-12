@@ -385,7 +385,9 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
         arguments: { ...target, history_id: kept.history_id, session_id: started.session_id, file_name: file.name },
       }));
       uploaded = { text: "Added " + file.name + " to this history." };
-      await refresh();
+      await refresh().catch((error) => {
+        uploaded.text += " The list could not be refreshed: " + error.message;
+      });
     } catch (error) {
       uploaded = { text: String(error.message).replace(/^Error calling tool '\\w+': /, ""), failed: true };
     } finally {
@@ -435,14 +437,11 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
 
   /** The history again from its first row, so the new dataset shows; the card keeps its title. */
   async function refresh() {
-    try {
-      const page = read(envelope(await request("tools/call", { name: PAGE_TOOL, arguments: { ...kept, limit: FETCH, offset: 0 } })), kept);
-      view = { ...view, items: page.items, total: page.total, nextOffset: page.nextOffset };
-      shown = Math.min(Math.max(shown, STEP), view.items.length);
-      opened = null;
-    } catch (error) {
-      failure = error.message;
-    }
+    const page = read(envelope(await request("tools/call", { name: PAGE_TOOL, arguments: { ...kept, limit: FETCH, offset: 0 } })), kept);
+    view = { ...view, items: page.items, total: page.total, nextOffset: page.nextOffset };
+    shown = Math.min(Math.max(shown, STEP), view.items.length);
+    opened = null;
+    failure = null;
   }
 
   function uploadNote() {
@@ -474,7 +473,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       ),
       el("div", { className: "header-actions" },
         UPLOADS && canCallTools && view && kept.history_id
-          ? el("button", { type: "button", className: "link", disabled: Boolean(sending), onclick: () => picker.click() }, "Upload file")
+          ? el("button", { type: "button", className: "link", disabled: Boolean(sending) || loading, onclick: () => picker.click() }, "Upload file")
           : null,
         UPLOADS ? picker : null,
         displayModes.includes("fullscreen")
@@ -518,7 +517,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     const more = shown < view.items.length || (PAGE_TOOL && view.nextOffset !== null && canCallTools);
     const actions = [
       shown > STEP ? el("button", { type: "button", className: "link", onclick: () => { shown = Math.max(STEP, shown - STEP); render(); } }, "Show less") : null,
-      more || failure ? el("button", { type: "button", className: "link", disabled: loading, onclick: showMore }, loading ? "Loading\\u2026" : failure ? "Retry" : "Show more") : null,
+      // Paging waits for an upload, whose refresh replaces the rows a page would add to.
+      more || failure ? el("button", { type: "button", className: "link", disabled: loading || Boolean(sending), onclick: showMore }, loading ? "Loading\\u2026" : failure ? "Retry" : "Show more") : null,
     ].filter(Boolean);
     return [
       view.caption ? el("p", { className: "note" }, el("b", {}, "Assistant note"), view.caption) : null,

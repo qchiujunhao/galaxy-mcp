@@ -507,3 +507,37 @@ describe("the history card's upload, when Galaxy's offsets do not add up", () =>
     expect(finished).toBe(false);
   });
 });
+
+describe("the history card while it uploads", () => {
+  const SESSION = "0f9e8d7c6b5a4321";
+  const UPLOAD_URL = `http://galaxy.invalid/api/upload/resumable_upload/${SESSION}`;
+
+  async function opened(fetch: Parameters<typeof runCard>[1]) {
+    const card = runCard(cardPage(historyCard, "galaxy.invalid", true), fetch);
+    await card.initialize();
+    const many = Array.from({ length: 8 }, (_, i) => ({ ...contents[0]!, id: `d${i}`, hid: i + 1, name: `item ${i + 1}` }));
+    await card.open({ history_id: "h1" }, { history_id: "h1", contents: many }, { total_items: 30, has_next: true, next_offset: 8 });
+    await card.click("Upload file");
+    const picker = card.root.all((n) => n.tag === "input")[0]!;
+    picker.files = [{ name: "counts.tsv", size: 4, slice: () => "a\tb\n" }];
+    const done = picker.listeners.change!();
+    return { card, done };
+  }
+
+  it("keeps Show more and Upload file off until the upload is done", async () => {
+    const { card, done } = await opened(async () => new Response(null, { status: 204, headers: { "Upload-Offset": "4" } }));
+    expect(card.button("Show more")!.disabled).toBe(true);
+    expect(card.button("Upload file")!.disabled).toBe(true);
+    const start = card.sent.find((m) => m.params?.name === "start_file_upload")!;
+    await card.deliver({ id: start.id, result: toolResult({ upload_url: UPLOAD_URL, session_id: SESSION, chunk_bytes: 4 }) });
+    const finish = card.sent.find((m) => m.params?.name === "finish_file_upload")!;
+    await card.deliver({ id: finish.id, result: toolResult({ outputs: [], jobs: [] }) });
+    const page = card.sent.find((m) => m.params?.name === "get_history_contents")!;
+    await card.deliver({ id: page.id, result: { isError: true, content: [{ type: "text", text: "Galaxy is busy." }] } });
+    await done;
+    expect(card.button("Show more")!.disabled).toBe(false);
+    // The file is in; the list says it could not catch up, and the paging stays as it was.
+    expect(card.root.text).toContain("Added counts.tsv to this history. The list could not be refreshed: Galaxy is busy.");
+    expect(card.button("Retry")).toBeUndefined();
+  });
+});
