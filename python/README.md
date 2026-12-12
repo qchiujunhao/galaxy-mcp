@@ -273,7 +273,7 @@ editable markdown, which is what it is for.
 - `get_history_contents`: The datasets and collections inside a history
 - `create_history`: Create a history; an optional `purpose` is saved as its annotation
 - `update_history`: Rename, annotate, tag, delete, or publish a history
-- `update_purpose`: Rewrite the purpose note on a history or its datasets; a note a person wrote is left alone
+- `update_purpose`: Rewrite the purpose on a history, its datasets or its collections; only an empty annotation or one starting with `AI assistant: ` is replaced
 
 ### Datasets, collections, and jobs
 
