@@ -1,6 +1,12 @@
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
-import { GalaxyValidationError } from "../errors";
+import {
+  GalaxyAuthError,
+  GalaxyConnectionError,
+  GalaxyError,
+  GalaxyNotFoundError,
+  GalaxyValidationError,
+} from "../errors";
 import { legacyGet, legacyPut } from "../legacy";
 import { pyStrip } from "../python-str";
 import { register, runOperation } from "./registry";
@@ -20,7 +26,10 @@ export const HISTORY_PURPOSE_MAX_CHARS = 1000;
 const CONTROL_CHARACTER = /[\x00-\x1f\x7f-\x9f]/;
 
 /** The annotation a purpose is saved as, or null without one. Refused before sending. */
-export function purposeNote(purpose: string | null | undefined, maxChars: number): string | null {
+export function purposeNote(
+  purpose: string | null | undefined,
+  maxChars: number,
+): string | null {
   if (purpose == null) return null;
   const text = pyStrip(purpose);
   // Code points, as Python's len counts them.
@@ -38,14 +47,19 @@ export function purposeNote(purpose: string | null | undefined, maxChars: number
 function itemIds(items: unknown): string[] {
   const ids: string[] = [];
   for (const item of Array.isArray(items) ? items : []) {
-    const id = item !== null && typeof item === "object" ? (item as { id?: unknown }).id : undefined;
+    const id =
+      item !== null && typeof item === "object"
+        ? (item as { id?: unknown }).id
+        : undefined;
     if (typeof id === "string" && id && !ids.includes(id)) ids.push(id);
   }
   return ids;
 }
 
 const contentsPath = (historyId: string, ...rest: string[]) =>
-  ["/api/histories", historyId, "contents", ...rest].map((part, n) => (n ? encodeURIComponent(part) : part)).join("/");
+  ["/api/histories", historyId, "contents", ...rest]
+    .map((part, n) => (n ? encodeURIComponent(part) : part))
+    .join("/");
 
 /**
  * Annotate the outputs a run reply lists with its purpose; how many kept it.
@@ -65,17 +79,30 @@ export async function saveRunPurpose(
   reply: unknown,
   note: string,
 ): Promise<number> {
-  const r = (reply !== null && typeof reply === "object" ? reply : {}) as Record<string, unknown>;
+  const r = (
+    reply !== null && typeof reply === "object" ? reply : {}
+  ) as Record<string, unknown>;
   let saved = 0;
   const datasets = itemIds(r["outputs"]);
   if (datasets.length) {
     try {
       const kept = await legacyPut<unknown>(ctx, contentsPath(historyId), {
         params: { query: { keys: "id,annotation" } },
-        body: { items: datasets.map((id) => ({ history_content_type: "dataset", id })), annotation: note },
+        body: {
+          items: datasets.map((id) => ({
+            history_content_type: "dataset",
+            id,
+          })),
+          annotation: note,
+        },
       });
       for (const item of Array.isArray(kept) ? kept : []) {
-        if (item !== null && typeof item === "object" && (item as { annotation?: unknown }).annotation === note) saved += 1;
+        if (
+          item !== null &&
+          typeof item === "object" &&
+          (item as { annotation?: unknown }).annotation === note
+        )
+          saved += 1;
       }
     } catch {
       // The run stands; the sentence says how many outputs kept the purpose.
@@ -83,7 +110,9 @@ export async function saveRunPurpose(
   }
   const collections = itemIds([
     ...(Array.isArray(r["output_collections"]) ? r["output_collections"] : []),
-    ...(Array.isArray(r["implicit_collections"]) ? r["implicit_collections"] : []),
+    ...(Array.isArray(r["implicit_collections"])
+      ? r["implicit_collections"]
+      : []),
   ]);
   for (const collectionId of collections) {
     try {
@@ -102,12 +131,16 @@ export async function saveRunPurpose(
 
 /** The clause run_tool's sentence ends with when a purpose was given. */
 export const purposeClause = (saved: number): string =>
-  saved ? `. Purpose saved on ${saved} output(s).` : ". The purpose could not be saved on the outputs.";
+  saved
+    ? `. Purpose saved on ${saved} output(s).`
+    : ". The purpose could not be saved on the outputs.";
 
 const input = {
   historyId: z
     .string()
-    .describe("Encoded id of the history. Without dataset_ids, the history's own note is rewritten."),
+    .describe(
+      "Encoded id of the history. Without dataset_ids, the history's own note is rewritten.",
+    ),
   purpose: z
     .string()
     .describe(
@@ -118,7 +151,9 @@ const input = {
   datasetIds: z
     .array(z.string())
     .nullish()
-    .describe("Encoded ids of datasets in that history whose notes are rewritten instead, at most 100."),
+    .describe(
+      "Encoded ids of datasets in that history whose notes are rewritten instead, at most 100.",
+    ),
 };
 
 type In = { historyId: string; purpose: string; datasetIds?: string[] | null };
@@ -129,7 +164,10 @@ export interface UpdatedPurposes {
 }
 
 const replaceable = (annotation: unknown): boolean =>
-  annotation == null || annotation === "" || (typeof annotation === "string" && annotation.startsWith(PURPOSE_NOTE_PREFIX));
+  annotation == null ||
+  annotation === "" ||
+  (typeof annotation === "string" &&
+    annotation.startsWith(PURPOSE_NOTE_PREFIX));
 
 async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
   const note = purposeNote(i.purpose, HISTORY_PURPOSE_MAX_CHARS)!;
@@ -143,47 +181,101 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
       );
     }
   }
-  const historyPath = `/api/histories/${encodeURIComponent(i.historyId)}`;
   const updated: string[] = [];
   const unchanged: { id: string; reason: string }[] = [];
-  for (const id of targets ?? [i.historyId]) {
-    const path = targets === null ? historyPath : contentsPath(i.historyId, id);
-    const what = targets === null ? "history" : "dataset in this history";
+  if (targets === null) {
+    // The history's own note fails the way update_history does when Galaxy refuses.
+    const current = await legacyGet(
+      ctx,
+      `/api/histories/${encodeURIComponent(i.historyId)}`,
+    );
+    if (!replaceable(annotationOf(current))) {
+      unchanged.push({
+        id: i.historyId,
+        reason: "Its note was not written by these tools.",
+      });
+    } else {
+      await updateHistory({ historyId: i.historyId, annotation: note }, ctx);
+      updated.push(i.historyId);
+    }
+  }
+  // Each dataset's Galaxy failure, to keep its kind when every one of them failed that way.
+  const refusals: GalaxyError[] = [];
+  const refused = (err: unknown, what: string): string => {
+    if (!(err instanceof GalaxyError)) throw err;
+    refusals.push(err);
+    const status = err.http?.status;
+    return typeof status === "number"
+      ? `${what} (HTTP ${status}).`
+      : `${what}.`;
+  };
+  for (const id of targets ?? []) {
+    const path = contentsPath(i.historyId, id);
     let current: unknown;
     try {
       current = await legacyGet(ctx, path);
-    } catch {
-      unchanged.push({ id, reason: `Galaxy did not return the ${what}.` });
+    } catch (err) {
+      unchanged.push({
+        id,
+        reason: refused(
+          err,
+          "Galaxy did not return the dataset in this history",
+        ),
+      });
       continue;
     }
-    const annotation =
-      current !== null && typeof current === "object" ? (current as { annotation?: unknown }).annotation : undefined;
-    if (!replaceable(annotation)) {
-      unchanged.push({ id, reason: "Its note was not written by these tools." });
+    if (!replaceable(annotationOf(current))) {
+      unchanged.push({
+        id,
+        reason: "Its note was not written by these tools.",
+      });
       continue;
     }
     let saved: unknown;
     try {
-      saved =
-        targets === null
-          ? await updateHistory({ historyId: i.historyId, annotation: note }, ctx)
-          : await legacyPut(ctx, path, { body: { annotation: note } });
-    } catch {
-      unchanged.push({ id, reason: "Galaxy did not save the note." });
+      saved = await legacyPut(ctx, path, { body: { annotation: note } });
+    } catch (err) {
+      unchanged.push({
+        id,
+        reason: refused(err, "Galaxy did not save the note"),
+      });
       continue;
     }
     // Galaxy answers {} and changes nothing for a dataset that is not in this history.
-    if (saved === null || typeof saved !== "object" || Object.keys(saved).length === 0) {
+    if (
+      saved === null ||
+      typeof saved !== "object" ||
+      Object.keys(saved).length === 0
+    ) {
       unchanged.push({ id, reason: "It is not in this history." });
       continue;
     }
     updated.push(id);
   }
   if (updated.length === 0) {
-    const reasons = unchanged.map((u) => `${u.id}: ${u.reason}`).join("; ");
-    throw new GalaxyValidationError(`No note was updated. ${reasons}`);
+    const reasons = unchanged.map((u) => `${u.id}: ${u.reason}`).join(" ");
+    const message = `No note was updated. ${reasons}`;
+    // Every dataset failed in Galaxy: the kind is Galaxy's, so a refused key still reads as auth.
+    if (refusals.length > 0 && refusals.length === unchanged.length)
+      throw sameKind(refusals[0]!, message);
+    throw new GalaxyValidationError(message);
   }
   return { updated, unchanged };
+}
+
+const annotationOf = (item: unknown): unknown =>
+  item !== null && typeof item === "object"
+    ? (item as { annotation?: unknown }).annotation
+    : undefined;
+
+/** A sentence of ours that keeps the kind of the Galaxy failure behind it. */
+function sameKind(err: GalaxyError, message: string): GalaxyError {
+  if (err instanceof GalaxyAuthError) return new GalaxyAuthError(message);
+  if (err instanceof GalaxyNotFoundError)
+    return new GalaxyNotFoundError(message);
+  if (err instanceof GalaxyConnectionError)
+    return new GalaxyConnectionError(message, err.status);
+  return new GalaxyValidationError(message);
 }
 
 export const updatePurposeOp: Operation<typeof input, UpdatedPurposes> = {
@@ -199,11 +291,17 @@ export const updatePurposeOp: Operation<typeof input, UpdatedPurposes> = {
   project: (d) => ({
     message:
       `Updated ${d.updated.length} note(s).` +
-      (d.unchanged.length ? ` Left ${d.unchanged.length} unchanged; see data.unchanged.` : ""),
+      (d.unchanged.length
+        ? ` Left ${d.unchanged.length} unchanged; see data.unchanged.`
+        : ""),
   }),
-  // server.py, update_purpose: every Galaxy failure is caught per item and reported in
-  // data.unchanged, so the only failures are its own sentences.
-  failure: { shape: "bioblend-write" },
+  // server.py, update_purpose: a Galaxy failure on the history is format_error("Update
+  // purpose", e), a bioblend GET or PUT; one on a dataset is caught and named in its reason.
+  failure: {
+    action: "Update purpose",
+    shape: (facts) =>
+      facts.method === "GET" ? "bioblend-get" : "bioblend-write",
+  },
 };
 
 register(updatePurposeOp as AnyOperation);

@@ -1,8 +1,8 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 314,
-  "failureCaseCount": 111,
+  "caseCount": 316,
+  "failureCaseCount": 113,
   "cases": [
     {
       "tool": "search_tools_by_name",
@@ -2824,6 +2824,34 @@
       },
       "envelope": "update_purpose/a_person_wrote_the_note.json",
       "replies": "update_purpose/a_person_wrote_the_note.galaxy.json"
+    },
+    {
+      "tool": "update_purpose",
+      "case": "history_refused",
+      "note": "Galaxy refuses the history: format_error's sentence, as update_history gives it",
+      "outcome": "failure",
+      "input": {
+        "history_id": "h0001",
+        "purpose": "Found 12 heat-responsive genes"
+      },
+      "envelope": "update_purpose/history_refused.json",
+      "replies": "update_purpose/history_refused.galaxy.json"
+    },
+    {
+      "tool": "update_purpose",
+      "case": "datasets_all_missing",
+      "note": "every dataset named is missing: each reason carries Galaxy's status",
+      "outcome": "failure",
+      "input": {
+        "history_id": "h0001",
+        "purpose": "Trimmed reads",
+        "dataset_ids": [
+          "d0000404",
+          "d0000405"
+        ]
+      },
+      "envelope": "update_purpose/datasets_all_missing.json",
+      "replies": "update_purpose/datasets_all_missing.galaxy.json"
     },
     {
       "tool": "search_tools_by_keywords",

@@ -3,6 +3,7 @@
 from unittest.mock import patch
 
 import pytest
+from bioblend import ConnectionError as BioblendConnectionError
 
 from .test_helpers import (
     create_history_fn,
@@ -162,10 +163,22 @@ class TestUpdatePurpose:
             "No note was updated. h1: Its note was not written by these tools."
         )
 
+    def test_a_refused_history_fails_as_update_history_does(self, mock_galaxy_instance):
+        mock_galaxy_instance.histories.show_history.side_effect = BioblendConnectionError(
+            "Unexpected HTTP status code: 403", body="{}", status_code=403
+        )
+        with _connected(mock_galaxy_instance), pytest.raises(ValueError) as err:
+            update_purpose_fn("h1", "Found 3 variants")
+        mock_galaxy_instance.histories.update_history.assert_not_called()
+        assert str(err.value) == (
+            "Update purpose failed: Unexpected HTTP status code: 403: {} "
+            "(Permission denied - check your account permissions)"
+        )
+
     def test_rewrites_dataset_notes_and_reports_the_rest(self, mock_galaxy_instance):
         def show(history_id, dataset_id):
             if dataset_id == "d3":
-                raise RuntimeError("404")
+                raise BioblendConnectionError("gone", body="{}", status_code=404)
             return {"annotation": {"d1": None, "d2": "Mine"}[dataset_id]}
 
         mock_galaxy_instance.histories.show_dataset.side_effect = show
@@ -178,7 +191,10 @@ class TestUpdatePurpose:
             "updated": ["d1"],
             "unchanged": [
                 {"id": "d2", "reason": "Its note was not written by these tools."},
-                {"id": "d3", "reason": "Galaxy did not return the dataset in this history."},
+                {
+                    "id": "d3",
+                    "reason": "Galaxy did not return the dataset in this history (HTTP 404).",
+                },
             ],
         }
         assert result.message == "Updated 1 note(s). Left 2 unchanged; see data.unchanged."

@@ -9,12 +9,19 @@ import {
   updatePurpose,
   updatePurposeOp,
 } from "../../src/operations/purpose";
-import { GalaxyValidationError } from "../../src/errors";
+import {
+  GalaxyAuthError,
+  GalaxyNotFoundError,
+  GalaxyValidationError,
+} from "../../src/errors";
 import { mockClient } from "../util/mock-client";
 import { DEFAULT_POLL } from "../../src/context";
 import type { GalaxyContext } from "../../src/context";
 
-const ctxWith = (client: any): GalaxyContext => ({ client, poll: DEFAULT_POLL });
+const ctxWith = (client: any): GalaxyContext => ({
+  client,
+  poll: DEFAULT_POLL,
+});
 const NOTE = "AI assistant: Check read quality";
 
 describe("purposeNote", () => {
@@ -25,17 +32,22 @@ describe("purposeNote", () => {
   });
 
   it("counts code points, as Python's len does", () => {
-    expect(purposeNote("🧬".repeat(300), 300)).toBe(`AI assistant: ${"🧬".repeat(300)}`);
-  });
-
-  it.each(["", "   ", "two\nlines", "tab\there", "x".repeat(301)])("refuses %j", (purpose) => {
-    expect(() => purposeNote(purpose, 300)).toThrow(
-      new GalaxyValidationError(
-        "purpose must be one paragraph of 1 to 300 characters, without line breaks. " +
-          "Nothing was sent to Galaxy.",
-      ),
+    expect(purposeNote("🧬".repeat(300), 300)).toBe(
+      `AI assistant: ${"🧬".repeat(300)}`,
     );
   });
+
+  it.each(["", "   ", "two\nlines", "tab\there", "x".repeat(301)])(
+    "refuses %j",
+    (purpose) => {
+      expect(() => purposeNote(purpose, 300)).toThrow(
+        new GalaxyValidationError(
+          "purpose must be one paragraph of 1 to 300 characters, without line breaks. " +
+            "Nothing was sent to Galaxy.",
+        ),
+      );
+    },
+  );
 });
 
 describe("saveRunPurpose", () => {
@@ -49,21 +61,35 @@ describe("saveRunPurpose", () => {
   const kept = (ids: string[]) => ids.map((id) => ({ id, annotation: NOTE }));
 
   /** Galaxy's replies: the batch echoes each dataset; a collection echoes from 27.0 and says {} before. */
-  const galaxy = (collectionsKeep: boolean, puts: [string, unknown, unknown][] = []) =>
+  const galaxy = (
+    collectionsKeep: boolean,
+    puts: [string, unknown, unknown][] = [],
+  ) =>
     mockClient({
       PUT: (path, init) => {
         puts.push([path, init?.params?.query, init?.body]);
         if (path === "/api/histories/h1/contents") {
           const items = (init?.body as { items: { id: string }[] }).items;
-          return { data: kept(items.map((item) => item.id)), response: { status: 200 } };
+          return {
+            data: kept(items.map((item) => item.id)),
+            response: { status: 200 },
+          };
         }
-        return { data: collectionsKeep ? { annotation: NOTE } : {}, response: { status: 200 } };
+        return {
+          data: collectionsKeep ? { annotation: NOTE } : {},
+          response: { status: 200 },
+        };
       },
     });
 
   it("before 27.0, only the datasets keep the purpose", async () => {
     const puts: [string, unknown, unknown][] = [];
-    const saved = await saveRunPurpose(ctxWith(galaxy(false, puts)), "h1", MAPPED_FASTQC, NOTE);
+    const saved = await saveRunPurpose(
+      ctxWith(galaxy(false, puts)),
+      "h1",
+      MAPPED_FASTQC,
+      NOTE,
+    );
     expect(puts).toEqual([
       [
         "/api/histories/h1/contents",
@@ -76,23 +102,44 @@ describe("saveRunPurpose", () => {
           annotation: NOTE,
         },
       ],
-      ["/api/histories/h1/contents/dataset_collections/c1", undefined, { annotation: NOTE }],
-      ["/api/histories/h1/contents/dataset_collections/c2", undefined, { annotation: NOTE }],
+      [
+        "/api/histories/h1/contents/dataset_collections/c1",
+        undefined,
+        { annotation: NOTE },
+      ],
+      [
+        "/api/histories/h1/contents/dataset_collections/c2",
+        undefined,
+        { annotation: NOTE },
+      ],
     ]);
     expect(saved).toBe(2);
   });
 
   it("from 27.0, the collections keep it too", async () => {
-    expect(await saveRunPurpose(ctxWith(galaxy(true)), "h1", MAPPED_FASTQC, NOTE)).toBe(4);
+    expect(
+      await saveRunPurpose(ctxWith(galaxy(true)), "h1", MAPPED_FASTQC, NOTE),
+    ).toBe(4);
   });
 
   it("reaches every dataset in one request, and a failed purpose is not a failed run", async () => {
     const outputs = Array.from({ length: 150 }, (_, n) => ({ id: `d${n}` }));
     const puts: [string, unknown, unknown][] = [];
-    expect(await saveRunPurpose(ctxWith(galaxy(true, puts)), "h1", { outputs }, NOTE)).toBe(150);
+    expect(
+      await saveRunPurpose(
+        ctxWith(galaxy(true, puts)),
+        "h1",
+        { outputs },
+        NOTE,
+      ),
+    ).toBe(150);
     expect(puts).toHaveLength(1);
-    const refused = mockClient({ PUT: () => ({ error: "no", response: { status: 403 } }) });
-    expect(await saveRunPurpose(ctxWith(refused), "h1", { outputs }, NOTE)).toBe(0);
+    const refused = mockClient({
+      PUT: () => ({ error: "no", response: { status: 403 } }),
+    });
+    expect(
+      await saveRunPurpose(ctxWith(refused), "h1", { outputs }, NOTE),
+    ).toBe(0);
   });
 });
 
@@ -105,14 +152,25 @@ describe("update_purpose", () => {
   it("rewrites the history's own note when these tools wrote it", async () => {
     const puts: [string, unknown][] = [];
     const client = mockClient({
-      GET: () => ({ data: { id: "h1", annotation: "AI assistant: old plan" }, response: { status: 200 } }),
+      GET: () => ({
+        data: { id: "h1", annotation: "AI assistant: old plan" },
+        response: { status: 200 },
+      }),
       PUT: (path, init) => {
-        puts.push([path.replace("{history_id}", init?.params?.path?.history_id), init?.body]);
+        puts.push([
+          path.replace("{history_id}", init?.params?.path?.history_id),
+          init?.body,
+        ]);
         return { data: { id: "h1" }, response: { status: 200 } };
       },
     });
-    const out = await updatePurpose({ historyId: "h1", purpose: "Found 3 variants" }, ctxWith(client));
-    expect(puts).toEqual([["/api/histories/h1", { annotation: "AI assistant: Found 3 variants" }]]);
+    const out = await updatePurpose(
+      { historyId: "h1", purpose: "Found 3 variants" },
+      ctxWith(client),
+    );
+    expect(puts).toEqual([
+      ["/api/histories/h1", { annotation: "AI assistant: Found 3 variants" }],
+    ]);
     expect(out).toEqual({ updated: ["h1"], unchanged: [] });
   });
 
@@ -120,17 +178,27 @@ describe("update_purpose", () => {
     const puts: string[] = [];
     const client = mockClient({
       GET: (path) => {
-        if (path.endsWith("/d3")) return { error: { err_msg: "gone" }, response: { status: 404 } };
-        const annotation = path.endsWith("/d1") ? null : "From the sequencing core";
+        if (path.endsWith("/d3"))
+          return { error: { err_msg: "gone" }, response: { status: 404 } };
+        const annotation = path.endsWith("/d1")
+          ? null
+          : "From the sequencing core";
         return { data: { annotation }, response: { status: 200 } };
       },
       PUT: (path) => {
         puts.push(path);
-        return { data: { id: "d1", annotation: "AI assistant: Trimmed reads" }, response: { status: 200 } };
+        return {
+          data: { id: "d1", annotation: "AI assistant: Trimmed reads" },
+          response: { status: 200 },
+        };
       },
     });
     const out = await updatePurpose(
-      { historyId: "h1", purpose: "Trimmed reads", datasetIds: ["d1", "d2", "d3", "d1"] },
+      {
+        historyId: "h1",
+        purpose: "Trimmed reads",
+        datasetIds: ["d1", "d2", "d3", "d1"],
+      },
       ctxWith(client),
     );
     expect(puts).toEqual(["/api/histories/h1/contents/d1"]);
@@ -138,7 +206,11 @@ describe("update_purpose", () => {
       updated: ["d1"],
       unchanged: [
         { id: "d2", reason: "Its note was not written by these tools." },
-        { id: "d3", reason: "Galaxy did not return the dataset in this history." },
+        {
+          id: "d3",
+          reason:
+            "Galaxy did not return the dataset in this history (HTTP 404).",
+        },
       ],
     });
   });
@@ -148,7 +220,9 @@ describe("update_purpose", () => {
     const client = mockClient({
       GET: () => ({ data: { annotation: null }, response: { status: 200 } }),
       PUT: (path) => ({
-        data: path.endsWith("/d1") ? { id: "d1", annotation: "AI assistant: Trimmed reads" } : {},
+        data: path.endsWith("/d1")
+          ? { id: "d1", annotation: "AI assistant: Trimmed reads" }
+          : {},
         response: { status: 200 },
       }),
     });
@@ -156,16 +230,62 @@ describe("update_purpose", () => {
       { historyId: "h1", purpose: "Trimmed reads", datasetIds: ["d1", "d9"] },
       ctxWith(client),
     );
-    expect(out).toEqual({ updated: ["d1"], unchanged: [{ id: "d9", reason: "It is not in this history." }] });
+    expect(out).toEqual({
+      updated: ["d1"],
+      unchanged: [{ id: "d9", reason: "It is not in this history." }],
+    });
   });
 
   it("refuses when nothing was updated, with each reason", async () => {
     const client = mockClient({
       GET: () => ({ data: { annotation: "Mine" }, response: { status: 200 } }),
     });
-    await expect(updatePurpose({ historyId: "h1", purpose: "x" }, ctxWith(client))).rejects.toThrow(
+    await expect(
+      updatePurpose({ historyId: "h1", purpose: "x" }, ctxWith(client)),
+    ).rejects.toThrow(
       "No note was updated. h1: Its note was not written by these tools.",
     );
+  });
+
+  it("lets Galaxy's refusal of the history through, as update_history does", async () => {
+    const client = mockClient({
+      GET: () => ({
+        error: { err_msg: "History is not accessible by user" },
+        response: { status: 403 },
+      }),
+    });
+    await expect(
+      updatePurpose({ historyId: "h1", purpose: "x" }, ctxWith(client)),
+    ).rejects.toBeInstanceOf(GalaxyAuthError);
+  });
+
+  it("keeps Galaxy's kind when every dataset failed in Galaxy, and is a validation failure otherwise", async () => {
+    const missing = {
+      error: { err_msg: "HistoryDatasetAssociation not found" },
+      response: { status: 404 },
+    };
+    const allMissing = mockClient({ GET: () => missing });
+    const both = updatePurpose(
+      { historyId: "h1", purpose: "x", datasetIds: ["d1", "d2"] },
+      ctxWith(allMissing),
+    );
+    await expect(both).rejects.toBeInstanceOf(GalaxyNotFoundError);
+    await expect(both).rejects.toThrow(
+      "No note was updated. d1: Galaxy did not return the dataset in this history (HTTP 404). " +
+        "d2: Galaxy did not return the dataset in this history (HTTP 404).",
+    );
+    const mixed = mockClient({
+      GET: (path) =>
+        path.endsWith("/d1")
+          ? missing
+          : { data: { annotation: "Mine" }, response: { status: 200 } },
+    });
+    await expect(
+      updatePurpose(
+        { historyId: "h1", purpose: "x", datasetIds: ["d1", "d2"] },
+        ctxWith(mixed),
+      ),
+    ).rejects.toBeInstanceOf(GalaxyValidationError);
   });
 
   it.each([[[]], [Array.from({ length: 101 }, (_, n) => `d${n}`)]])(
@@ -173,7 +293,10 @@ describe("update_purpose", () => {
     async (datasetIds) => {
       const client = mockClient({});
       await expect(
-        updatePurpose({ historyId: "h1", purpose: "x", datasetIds }, ctxWith(client)),
+        updatePurpose(
+          { historyId: "h1", purpose: "x", datasetIds },
+          ctxWith(client),
+        ),
       ).rejects.toThrow(
         "dataset_ids must name 1 to 100 datasets, or be left out to rewrite the history's note. " +
           "Nothing was sent to Galaxy.",
