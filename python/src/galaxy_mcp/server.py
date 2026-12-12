@@ -4885,7 +4885,7 @@ def _wait_message(summary: dict[str, Any], everything: bool) -> str:
             f"or were discarded.{missing} Inspect them with get_job_details before continuing."
         )
     if everything:
-        return f"Nothing in this history is still processing.{missing}"
+        return f"Nothing that was processing when this call began is still processing.{missing}"
     return f"All {summary['ready']} dataset(s) are ready.{missing}"
 
 

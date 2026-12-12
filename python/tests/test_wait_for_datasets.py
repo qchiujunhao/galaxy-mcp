@@ -65,7 +65,7 @@ def test_waits_until_what_was_processing_is_done(clock):
         "waited_seconds": 6,
         "items": [],
     }
-    assert result.message == "Nothing in this history is still processing."
+    assert result.message == "Nothing that was processing when this call began is still processing."
     assert clock == [3, 3]
     query = responses.calls[0].request.url
     for part in ("v=dev", "q=deleted&q=history_content_type", "qv=false&qv=dataset"):

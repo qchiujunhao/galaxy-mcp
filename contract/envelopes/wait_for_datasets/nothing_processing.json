@@ -9,7 +9,7 @@
     "items": []
   },
   "success": true,
-  "message": "Nothing in this history is still processing.",
+  "message": "Nothing that was processing when this call began is still processing.",
   "count": null,
   "pagination": null
 }

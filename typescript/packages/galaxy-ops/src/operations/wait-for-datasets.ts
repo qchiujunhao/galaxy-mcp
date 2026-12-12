@@ -129,7 +129,7 @@ function message(summary: WaitSummary, everything: boolean): string {
       "Inspect them with get_job_details before continuing."
     );
   }
-  if (everything) return `Nothing in this history is still processing.${missing}`;
+  if (everything) return `Nothing that was processing when this call began is still processing.${missing}`;
   return `All ${summary.ready} dataset(s) are ready.${missing}`;
 }
 
