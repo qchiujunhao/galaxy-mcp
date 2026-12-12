@@ -3094,8 +3094,12 @@ def update_purpose(
             reason = refused(e, f"Galaxy did not return the {kind} in this history")
             unchanged.append({"id": item_id, "reason": reason})
             continue
-        annotation = current.get("annotation") if isinstance(current, dict) else None
-        if not replaceable(annotation):
+        current = current if isinstance(current, dict) else {}
+        if current.get("history_id") not in (None, history_id):
+            # Galaxy finds an item by its id alone, in whichever history holds it.
+            unchanged.append({"id": item_id, "reason": "It is not in this history."})
+            continue
+        if not replaceable(current.get("annotation")):
             unchanged.append({"id": item_id, "reason": not_ours})
             continue
         try:

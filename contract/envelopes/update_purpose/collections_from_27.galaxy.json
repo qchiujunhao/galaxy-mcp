@@ -10,6 +10,7 @@
       "headers": {},
       "body": {
         "id": "d0000001",
+        "history_id": "h0000new",
         "annotation": null
       }
     },
@@ -35,6 +36,7 @@
       "headers": {},
       "body": {
         "id": "c0000001",
+        "history_id": "h0000new",
         "annotation": null
       }
     },
@@ -48,7 +50,6 @@
       "status": 200,
       "headers": {},
       "body": {
-        "id": "c0000001",
         "annotation": "AI assistant: Reads grouped by sample"
       }
     }

@@ -285,6 +285,27 @@ describe("update_purpose", () => {
     });
   });
 
+  it("leaves an item another history holds, since Galaxy finds it by id alone", async () => {
+    let wrote = false;
+    const client = mockClient({
+      GET: () => ({
+        data: { history_id: "h2", annotation: null },
+        response: { status: 200 },
+      }),
+      PUT: () => {
+        wrote = true;
+        return { data: {}, response: { status: 200 } };
+      },
+    });
+    await expect(
+      updatePurpose(
+        { historyId: "h1", purpose: "Trimmed reads", collectionIds: ["c1"] },
+        ctxWith(client),
+      ),
+    ).rejects.toThrow("No purpose was updated. c1: It is not in this history.");
+    expect(wrote).toBe(false);
+  });
+
   it("takes 1000 characters for the history and 300 for a dataset or collection", async () => {
     const client = mockClient({});
     await expect(
