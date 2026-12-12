@@ -129,8 +129,9 @@ open into their details within the card, and Full screen appears where the host 
 self-contained page with no external resources. It reads only through tool calls the host relays,
 so it never holds a Galaxy credential, and the server declares that it may call only the reads it
 pages through or reopens, plus the two upload tools where the history card has its Upload file button; hosts
-that honour `_meta.ui.visibility` enforce this. That button is the one time a card reaches Galaxy
-itself, sending the file to the upload address `start_file_upload` returned. Hosts
+that honour `_meta.ui.visibility` enforce this. The history card's Upload file is the one place a
+card reaches Galaxy itself: it probes the upload route when the card opens, and sends the file to
+the upload address `start_file_upload` returned. Hosts
 without MCP Apps just see the `show_*` tools' results.
 
 Where the server offers `start_file_upload` and `finish_file_upload` (HTTP without
@@ -139,8 +140,9 @@ file, the card opens the upload with `start_file_upload`, sends the bytes from t
 Galaxy with tus, adds the dataset with `finish_file_upload` and refreshes. The card may call those two
 tools as well, and its resource declares the Galaxy origins in `_meta.ui.csp.connectDomains` so the
 host lets the frame reach them. The card first probes Galaxy's upload route from the frame and shows
-the button only if that works: the route must answer cross-origin requests and expose the tus headers
-(tusd in front of Galaxy does; otherwise set Galaxy's `allowed_origin_hostnames` or the proxy).
+the button only if that works: the route must answer cross-origin requests from the frame's opaque
+(`null`) origin and expose the tus headers. tusd in front of Galaxy does; Galaxy's own handling does
+not expose them, so without tusd the proxy in front of Galaxy has to add them.
 
 ## Tool arguments
 

@@ -192,7 +192,7 @@ function exitTable(): string {
     [1, "A command-line parse error (stderr starts §error:§: unknown flag or command, missing or extra argument), §auth status§ with an unusable login, or §auth logout§ leaving something behind.", "Parse error: fix the command (§--help§). Otherwise tell the user."],
     [EX_USAGE, "Bad input values, an ambiguous or unknown Galaxy, a bad profile, or no credentials at all (stderr starts §No Galaxy credentials§).", "Read stderr. §No Galaxy credentials§: ask the user to log in (§hosts.yml is not valid§ in it: tell them to fix or delete that file). §Logged in to several Galaxies§: pass §--url§. Else fix the command; do not retry unchanged."],
     [EX_DATAERR, "A tool request Galaxy rejected, or §auth§ found an unusable login store (an operation reports that one as 64).", "Fix the input; for the store, tell the user."],
-    [EX_NOINPUT, "Not found.", "Check the id against a listing; do not retry."],
+    [EX_NOINPUT, "Not found or expired.", "Check the id against a listing; do not retry."],
     [EX_UNAVAILABLE, "Cannot reach Galaxy, or it answered with an error status other than 401, 403 and 404: 5xx, but also a rejected request (a 400, 409 or 422 in the message).", "Read stderr for the status. Retry up to 3 times with growing pauses only for a 5xx or no answer at all. A 4xx (429 apart): fix the request, do not retry."],
     [EX_SOFTWARE, "An unclassified Galaxy error, a job failure, or a bug in the CLI (a stack trace on stderr).", "Do not loop; read the message (§get_job_logs§ for a job); report a bug if there is a stack trace."],
     [EX_PROTOCOL, "Galaxy too old for the operation, or an address login refuses (not a Galaxy, or plain http).", "Tell the user; do not retry."],
