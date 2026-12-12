@@ -4406,9 +4406,9 @@ def _invocation_outcome(state: str | None, job_states: dict[str, int]) -> str | 
     """What an invocation amounts to once its jobs are counted.
 
     Galaxy's `state` describes scheduling: 26.x says `completed` for a run whose jobs
-    failed. `failing` while a job failed and others still move, `failed` once all settled
-    with a failure, `cancelled` for a stop someone asked for, `completed` when jobs came
-    back ok, and Galaxy's own state otherwise.
+    failed. `failing` while a job (or the scheduling itself) failed and other jobs still
+    move, `failed` once all settled with a failure, `cancelled` for a stop someone asked
+    for, `completed` when jobs came back ok, and Galaxy's own state otherwise.
 
     A paused job does not move until someone resumes it. Galaxy pauses the jobs downstream
     of a failed one, so a failure with paused jobs behind it is `failed`; paused jobs
@@ -4416,7 +4416,7 @@ def _invocation_outcome(state: str | None, job_states: dict[str, int]) -> str | 
     """
     failed, paused, active = _job_tally(job_states)
     if (state or "") not in _SCHEDULING_DONE or active:
-        return "failing" if failed else state
+        return "failing" if failed or state == "failed" else state
     if state == "cancelled":
         return "cancelled"
     if failed or state == "failed":
@@ -4456,7 +4456,7 @@ _RUN_STATE_SENTENCES = {
     "queued": "Waiting for jobs to start or for remaining steps to be scheduled.",
     "running": "The run is in progress. Check it again later for its latest state.",
     "failing": (
-        "A job failed while others are still running. Inspect the failed jobs with "
+        "Part of the run failed while other jobs are still running. Inspect what failed with "
         "get_job_details and get_job_logs, and check the run again for the rest."
     ),
     "completed": "Every job completed successfully. Read the outputs to review the results.",
@@ -4662,12 +4662,11 @@ def _read_invocation(gi: GalaxyInstance, run: dict[str, Any], invocation_id: str
     populated = state in ("scheduled", "completed") and summary.get("populated_state") == "ok"
     # A failure is the one get_invocations reports for the same invocation, failing while
     # other jobs still move; anything else is read off the jobs, since that outcome can pass
-    # on Galaxy's own "completed".
-    outcome = _invocation_outcome(state, states)
-    if outcome == "failing":
-        run["state"] = "failing"
-    elif summary.get("populated_state") == "failed" or outcome == "failed":
-        run["state"] = "failed"
+    # on Galaxy's own "completed". A step that failed to expand into jobs fails it the same way.
+    scheduling = "failed" if summary.get("populated_state") == "failed" else state
+    outcome = _invocation_outcome(scheduling, states)
+    if outcome in ("failing", "failed"):
+        run["state"] = outcome
     else:
         run["state"] = _jobs_state(states, run["job_counts"], populated)
     if state == "cancelling":

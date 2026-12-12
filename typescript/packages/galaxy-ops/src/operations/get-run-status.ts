@@ -54,8 +54,8 @@ export const RUN_STATE_SENTENCES: Record<RunState, string> = {
   queued: "Waiting for jobs to start or for remaining steps to be scheduled.",
   running: "The run is in progress. Check it again later for its latest state.",
   failing:
-    "A job failed while others are still running. Inspect the failed jobs with get_job_details " +
-    "and get_job_logs, and check the run again for the rest.",
+    "Part of the run failed while other jobs are still running. Inspect what failed with " +
+    "get_job_details and get_job_logs, and check the run again for the rest.",
   completed: "Every job completed successfully. Read the outputs to review the results.",
   failed:
     "Galaxy reported a failed job or step. Inspect the failed jobs with get_job_details and " +
@@ -266,10 +266,10 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
   const populated = (state === "scheduled" || state === "completed") && summary.populated_state === "ok";
   // A failure is the one get_invocations reports for the same invocation, failing while other
   // jobs still move; anything else is read off the jobs, since that outcome can pass on
-  // Galaxy's own "completed".
-  const outcome = invocationOutcome(state, states);
-  if (outcome === "failing") run.state = "failing";
-  else if (summary.populated_state === "failed" || outcome === "failed") run.state = "failed";
+  // Galaxy's own "completed". A step that failed to expand into jobs fails it the same way.
+  const scheduling = summary.populated_state === "failed" ? "failed" : state;
+  const outcome = invocationOutcome(scheduling, states);
+  if (outcome === "failing" || outcome === "failed") run.state = outcome;
   else run.state = jobsState(states, run.job_counts, populated);
   if (state === "cancelling") {
     run.state = "running";

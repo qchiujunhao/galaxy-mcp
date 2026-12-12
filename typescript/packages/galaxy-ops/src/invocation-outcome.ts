@@ -30,7 +30,8 @@ export function jobTally(jobStates: JobStates): { failed: number; paused: number
 }
 
 /**
- * The outcome `state` amounts to: `failing` while a job has failed and others still move,
+ * The outcome `state` amounts to: `failing` while a job (or the scheduling itself) has failed
+ * and other jobs still move,
  * `failed` once everything settled with a failure, `cancelled` for a stop someone asked for,
  * `completed` when every job came back ok, and Galaxy's own state otherwise.
  *
@@ -41,7 +42,7 @@ export function jobTally(jobStates: JobStates): { failed: number; paused: number
 export function invocationOutcome(state: string | undefined, jobStates: JobStates): string | undefined {
   const { failed, paused, active } = jobTally(jobStates);
   if (!SCHEDULING_DONE.has(state ?? "") || active) {
-    return failed ? "failing" : state;
+    return failed || state === "failed" ? "failing" : state;
   }
   if (state === "cancelled") return "cancelled";
   if (failed || state === "failed") return "failed";
