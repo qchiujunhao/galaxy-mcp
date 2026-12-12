@@ -80,10 +80,10 @@ from galaxy_mcp.tool_inputs import (
 )
 from galaxy_mcp.tus_upload import (
     UPLOAD_CHUNK_SIZE,
-    UPLOAD_ROUTE,
     is_redirect_status,
     redirect_refusal,
     upload_path_in,
+    upload_route,
     upload_via_tus,
 )
 from galaxy_mcp.version import (
@@ -4424,12 +4424,6 @@ def _upload_name_refusal(file_name: str) -> str | None:
     return None
 
 
-def _upload_route(gi: GalaxyInstance) -> tuple[str, str]:
-    """This Galaxy's origin and the path its uploads live under, with a trailing slash."""
-    base = urlsplit(gi.base_url)
-    return f"{base.scheme}://{base.netloc}", f"{base.path.rstrip('/')}{UPLOAD_ROUTE}/"
-
-
 def _credential_headers(gi: GalaxyInstance) -> dict[str, str]:
     """The headers that carry this connection's credential, and nothing else bioblend sends."""
     with _gi_lock:
@@ -4483,7 +4477,7 @@ def start_file_upload(file_name: str, size: int) -> GalaxyResult:
 
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
-    origin, prefix = _upload_route(gi)
+    origin, prefix = upload_route(gi.base_url)
     endpoint = f"{origin}{prefix}"
     name = base64.b64encode(file_name.encode("utf-8")).decode("ascii")
     try:
@@ -4565,7 +4559,7 @@ def finish_file_upload(history_id: str, session_id: str, file_name: str) -> Gala
 
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
-    origin, prefix = _upload_route(gi)
+    origin, prefix = upload_route(gi.base_url)
     upload_url = f"{origin}{prefix}{session_id}"
     try:
         # A partial upload would become a dataset cut short without a word.

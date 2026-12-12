@@ -102,6 +102,14 @@ class _NoRedirectTusRequest(TusRequest):
             raise TusUploadFailed(error) from error
 
 
+def upload_route(galaxy_url: str) -> tuple[str, str]:
+    """A Galaxy's origin and the path its uploads live under, with a trailing slash."""
+    base = urlsplit(galaxy_url)
+    return urlunsplit(
+        (base.scheme, base.netloc, "", "", "")
+    ), f"{base.path.rstrip('/')}{UPLOAD_ROUTE}/"
+
+
 class GalaxyTusUploader(Uploader):
     """tusclient's Uploader with every request kept on the configured Galaxy.
 
@@ -110,9 +118,7 @@ class GalaxyTusUploader(Uploader):
     """
 
     def __init__(self, *args: Any, galaxy_url: str, **kwargs: Any) -> None:
-        base = urlsplit(galaxy_url)
-        self._origin = urlunsplit((base.scheme, base.netloc, "", "", ""))
-        self._prefix = f"{base.path.rstrip('/')}{UPLOAD_ROUTE}/"
+        self._origin, self._prefix = upload_route(galaxy_url)
         super().__init__(*args, **kwargs)
 
     def _refuse(self, where: str) -> TusRefusedError:
