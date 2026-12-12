@@ -347,11 +347,22 @@ describe("the history card's Upload file", () => {
   const UPLOAD_URL = `http://galaxy.invalid/api/upload/resumable_upload/${SESSION}`;
   const file = (text: string) => ({ name: "counts.tsv", size: text.length, slice: (from: number, to: number) => text.slice(from, to) });
 
+  // Eight datasets, so the card shows five of them, and the one an upload adds.
+  const existing = Array.from({ length: 8 }, (_, i) => ({
+    id: `d${i + 1}`, hid: i + 1, name: `item ${i + 1}`, history_content_type: "dataset", extension: "tabular", state: "ok",
+  }));
+  const uploadedItem = { id: "d9", hid: 9, name: "counts.tsv", history_content_type: "dataset", extension: "tabular", state: "queued" };
+  // As get_history_contents lists them: by number, ascending unless told otherwise.
+  const ordered = <T>(items: T[], order: unknown) => (order === "hid-dsc" ? [...items].reverse() : items);
+  const page = (items: unknown[]) => ({ total_items: items.length, has_next: false, next_offset: null });
+
   /** The card, opened on history h1, with the upload tools answered as `answer` says. */
-  async function uploading(fetch: Parameters<typeof runCard>[1], answer: Record<string, unknown> = {}) {
+  async function uploading(fetch: Parameters<typeof runCard>[1], answer: Record<string, unknown> = {}, opening: Record<string, unknown> = { history_id: "h1" }) {
     const card = uploadCard(fetch);
     await card.initialize();
-    await card.open({ history_id: "h1" }, { history_id: "h1", upload_endpoint: TUS_ENDPOINT, contents, history_name: "RNA-seq run" }, null);
+    const before = ordered(existing, opening.order);
+    await card.open(opening, { history_id: "h1", upload_endpoint: TUS_ENDPOINT, contents: before, history_name: "RNA-seq run" }, page(before));
+    const after = ordered([...existing, uploadedItem], opening.order);
     const calls: Record<string, any>[] = [];
     // The host's side: answer each tools/call the frame makes.
     const answerCalls = async () => {
@@ -363,8 +374,8 @@ describe("the history card's Upload file", () => {
           (name === "start_file_upload"
             ? toolResult({ upload_url: UPLOAD_URL, session_id: SESSION, chunk_bytes: 4 })
             : name === "finish_file_upload"
-              ? toolResult({ outputs: [{ id: "d9" }], jobs: [] })
-              : toolResult({ contents: [{ id: "d9", hid: 3, name: "counts.tsv", history_content_type: "dataset", extension: "tabular", state: "queued" }, ...contents] }, null));
+              ? toolResult({ outputs: [{ id: "d9", hid: 9 }], jobs: [] })
+              : toolResult({ history_id: "h1", contents: after }, page(after)));
         await card.deliver({ id: message.id, result });
       }
     };
@@ -381,7 +392,7 @@ describe("the history card's Upload file", () => {
     await done;
   }
 
-  it("sends the file from the frame to Galaxy in chunk_bytes pieces, then adds it and shows it", async () => {
+  it("sends the file from the frame to Galaxy in chunk_bytes pieces, then adds it and shows it newest first", async () => {
     const patches: { offset: string; body: unknown }[] = [];
     const { card, calls, answerCalls } = await uploading(async (url, init) => {
       expect(url).toBe(UPLOAD_URL);
@@ -394,7 +405,7 @@ describe("the history card's Upload file", () => {
       patches.push({ offset: init.headers["Upload-Offset"]!, body: init.body });
       const next = Number(init.headers["Upload-Offset"]) + String(init.body).length;
       return new Response(null, { status: 204, headers: { "Upload-Offset": String(next) } });
-    });
+    }, {}, { history_id: "h1", order: "hid-dsc" });
     await pick(card, file("a\tb\n1\t2\n"), answerCalls);
     expect(patches).toEqual([
       { offset: "0", body: "a\tb\n" },
@@ -403,11 +414,22 @@ describe("the history card's Upload file", () => {
     expect(calls.map((m) => [m.params.name, m.params.arguments])).toEqual([
       ["start_file_upload", { file_name: "counts.tsv", size: 8 }],
       ["finish_file_upload", { history_id: "h1", session_id: SESSION, file_name: "counts.tsv" }],
-      ["get_history_contents", { history_id: "h1", limit: 20, offset: 0 }],
+      ["get_history_contents", { history_id: "h1", order: "hid-dsc", limit: 20, offset: 0 }],
     ]);
-    expect(card.root.text).toContain("Added counts.tsv to this history.");
+    expect(card.root.text).toContain("Added counts.tsv as dataset 9.");
     expect(card.rows()[0]).toBe("counts.tsv");
     expect(card.title()).toBe("RNA-seq run");
+  });
+
+  it("names the new dataset's number in the default order, where it lands past the rows shown", async () => {
+    const { card, answerCalls } = await uploading(async (_url, init) => {
+      const next = Number(init.headers["Upload-Offset"]) + String(init.body).length;
+      return new Response(null, { status: 204, headers: { "Upload-Offset": String(next) } });
+    });
+    await pick(card, file("a\tb\n"), answerCalls);
+    expect(card.root.text).toContain("Added counts.tsv as dataset 9.");
+    expect(card.rows()).toEqual(["item 1", "item 2", "item 3", "item 4", "item 5"]);
+    expect(card.scope()).toBe("Showing 5 of 9");
   });
 
   it("picks up from what Galaxy holds after a dropped connection", async () => {
@@ -424,7 +446,7 @@ describe("the history card's Upload file", () => {
     });
     await pick(card, file("a\tb\n1\t2\n"), answerCalls);
     expect(sent).toEqual(["0", "4"]);
-    expect(card.root.text).toContain("Added counts.tsv to this history.");
+    expect(card.root.text).toContain("Added counts.tsv as dataset 9.");
   });
 
   it("picks up a first chunk whose answer was lost, rather than call the frame blocked", async () => {
@@ -441,7 +463,7 @@ describe("the history card's Upload file", () => {
     });
     await pick(card, file("a\tb\n1\t2\n"), answerCalls);
     expect(sent).toEqual(["0", "4"]);
-    expect(card.root.text).toContain("Added counts.tsv to this history.");
+    expect(card.root.text).toContain("Added counts.tsv as dataset 9.");
   });
 
   it("says plainly when the host keeps the frame from Galaxy, and adds nothing", async () => {

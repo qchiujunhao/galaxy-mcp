@@ -406,11 +406,13 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     try {
       const started = envelope(await request("tools/call", { name: "start_file_upload", arguments: { ...target, file_name: file.name, size: file.size } })).data;
       await sendFile(file, started.upload_url, started.chunk_bytes);
-      envelope(await request("tools/call", {
+      const added = envelope(await request("tools/call", {
         name: "finish_file_upload",
         arguments: { ...target, history_id: kept.history_id, session_id: started.session_id, file_name: file.name },
-      }));
-      uploaded = { text: "Added " + file.name + " to this history." };
+      })).data;
+      // Named by its number, since in the default order a long history lists it out of sight.
+      const hid = added?.outputs?.[0]?.hid;
+      uploaded = { text: "Added " + file.name + (typeof hid === "number" ? " as dataset " + hid + "." : " to this history.") };
       await refresh().catch((error) => {
         uploaded.text += " The list could not be refreshed: " + error.message;
       });

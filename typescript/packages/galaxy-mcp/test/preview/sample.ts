@@ -136,7 +136,7 @@ export function answer(tool: string, args: Record<string, unknown>, origin = "")
     if (!upload || upload.received !== upload.size) return { success: false, message: "Galaxy does not have the whole file yet." };
     const hid = Math.max(...contents.map((item) => Number(item.hid))) + 1;
     contents.push(dataset(hid, String(args.file_name), "auto", "queued", { file_size: upload.size }) as (typeof contents)[number]);
-    return { success: true, data: { outputs: [{ id: `d${hid}` }], jobs: [] }, message: "Added" };
+    return { success: true, data: { outputs: [{ id: `d${hid}`, hid }], jobs: [] }, message: "Added" };
   }
   if (tool === "show_histories" || tool === "get_histories") {
     const named = typeof args.name === "string" ? histories.filter((history) => history.name === args.name) : histories;
