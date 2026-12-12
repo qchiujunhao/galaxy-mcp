@@ -411,12 +411,18 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
    * makes the dataset, and the bytes never pass through it.
    */
   async function uploadFile(file) {
+    if (!file.size) {
+      uploaded = { text: "The file is empty.", failed: true };
+      return render();
+    }
     const target = kept.server ? { server: kept.server } : {};
     sending = { name: file.name, sent: 0, size: file.size };
     uploaded = null;
     render();
     try {
       const started = envelope(await request("tools/call", { name: "start_file_upload", arguments: { ...target, file_name: file.name, size: file.size } })).data;
+      // The file goes only to the route this card probed, whatever the result says.
+      if (!onRoute(started?.upload_url)) throw new Error("Galaxy named an upload address outside its upload route, so nothing was sent.");
       await sendFile(file, started.upload_url, started.chunk_bytes);
       const added = envelope(await request("tools/call", {
         name: "finish_file_upload",
@@ -433,6 +439,17 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     } finally {
       sending = null;
       render();
+    }
+  }
+
+  /** Whether \`url\` is an upload under the probed endpoint, compared as a browser reads both. */
+  function onRoute(url) {
+    try {
+      const upload = new URL(url);
+      const route = new URL(uploadEndpoint);
+      return upload.origin === route.origin && upload.pathname.startsWith(route.pathname) && upload.pathname.length > route.pathname.length;
+    } catch {
+      return false;
     }
   }
 

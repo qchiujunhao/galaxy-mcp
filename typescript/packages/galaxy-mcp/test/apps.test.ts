@@ -529,6 +529,26 @@ describe("the history card's Upload file", () => {
     expect(card.root.text).toContain("Added counts.tsv as dataset 9.");
   });
 
+  it("says an empty file is empty, and asks nothing", async () => {
+    const { card, calls, answerCalls } = await uploading(() => Promise.reject(new Error("not reached")));
+    await pick(card, file(""), answerCalls);
+    expect(card.root.text).toContain("The file is empty.");
+    expect(calls).toEqual([]);
+  });
+
+  it("sends nothing to an upload address outside the route it probed", async () => {
+    let sent = 0;
+    const elsewhere = toolResult({ upload_url: `http://elsewhere.invalid/api/upload/resumable_upload/${SESSION}`, session_id: SESSION, chunk_bytes: 4 });
+    const { card, calls, answerCalls } = await uploading(async () => {
+      sent++;
+      return new Response(null, { status: 204 });
+    }, { start_file_upload: elsewhere });
+    await pick(card, file("a\tb\n"), answerCalls);
+    expect(card.root.text).toContain("Galaxy named an upload address outside its upload route, so nothing was sent.");
+    expect(sent).toBe(0);
+    expect(calls.map((m) => m.params.name)).toEqual(["start_file_upload"]);
+  });
+
   it("passes on Galaxy's refusal without the tool-call wrapping", async () => {
     const refused = { isError: true, content: [{ type: "text", text: "Error calling tool 'start_file_upload': Galaxy refused an upload of 4 bytes." }] };
     const { card, answerCalls } = await uploading(() => Promise.reject(new Error("not reached")), { start_file_upload: refused });

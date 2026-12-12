@@ -80,6 +80,7 @@ export function runCard(
     setTimeout: timer,
     clearTimeout,
     fetch,
+    URL,
     // A failed fetch's TypeError comes from this realm, as it does from the frame's own in a browser.
     TypeError,
   });
