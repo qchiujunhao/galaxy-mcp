@@ -382,6 +382,21 @@ describe("the run status card", () => {
     expect(card.root.text).not.toContain("new_file");
   });
 
+  it("says a check failed in an open output's detail, and offers Retry there", async () => {
+    const { card, clock } = await open({ invocation_id: "1c1c1c1c1c1c1c1c" }, "workflow_failing");
+    await card.root.all((n) => n.tag === "button" && n.className === "row")[0]!.listeners.click!();
+    await clock.advance(15_000);
+    await card.deliver({ id: card.sent.at(-1)!.id, result: { isError: true, content: [{ type: "text", text: "Galaxy is down" }] } });
+    expect(card.button("Back")).toBeDefined();
+    expect(card.error()).toBe("Galaxy is down");
+    const retrying = card.click("Retry");
+    expect(card.calls()).toHaveLength(2);
+    await card.deliver({ id: card.sent.at(-1)!.id, result: runAnswer("workflow_failing") });
+    await retrying;
+    expect(card.error()).toBeUndefined();
+    expect(card.button("Back")).toBeDefined();
+  });
+
   it("opens an output to its id", async () => {
     const { card } = await open({ invocation_id: "1c1c1c1c1c1c1c1c" }, "workflow_completed");
     expect(card.rows()).toEqual(["Counts table", "Trimmed reads"]);

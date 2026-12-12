@@ -518,6 +518,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       el("div", { className: "actions" }, el("button", { type: "button", className: "link", onclick: () => { opened = null; render(); } }, "Back")),
       el("b", { className: "opened" }, numbered(row), row.name),
       el("dl", {}, ...row.detail.filter(([, value]) => value !== "" && value !== undefined && value !== null).flatMap(([label, value]) => [el("dt", {}, label), el("dd", {}, String(value))])),
+      failure ? el("p", { className: "error" }, failure) : null,
+      failure && retry ? el("div", { className: "actions" }, el("button", { type: "button", className: "link", disabled: loading || checking, onclick: retry }, loading || checking ? "Loading\\u2026" : "Retry")) : null,
     ];
   }
 
