@@ -2063,7 +2063,7 @@
     {
       "name": "update_purpose",
       "tags": [
-        "extended",
+        "core",
         "histories",
         "write"
       ],

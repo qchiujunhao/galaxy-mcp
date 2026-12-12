@@ -3012,7 +3012,7 @@ def update_history(
         raise ValueError(format_error("Update history", e)) from e
 
 
-@mcp.tool(tags={"histories", "write", "extended"})
+@mcp.tool(tags={"histories", "write", "core"})
 def update_purpose(
     history_id: str,
     purpose: str,
