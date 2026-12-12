@@ -35,10 +35,11 @@ export interface CardSpec {
   refreshSeconds?: number;
   /**
    * Page-side JavaScript:
-   * `(envelope, kept) => ({ items, total, nextOffset, scope, caption, title, notice, pending })`.
+   * `(envelope, kept) => ({ items, total, nextOffset, scope, caption, title, notice, pending, empty })`.
    * `total` and `nextOffset` are null when unknown or when there is nothing more to fetch. `title`
    * heads the card in place of its own when the result names what is shown. `notice` is a line
-   * from the result shown above the rows, and `pending` says the result may still change.
+   * from the result shown above the rows, `pending` says the result may still change, and `empty`
+   * replaces the card's own `empty` line for this result.
    */
   read: string;
   /**
@@ -516,7 +517,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     return [
       view.notice ? el("p", { className: "message" }, view.notice) : null,
       view.caption ? el("p", { className: "note" }, el("b", {}, "Assistant note"), view.caption) : null,
-      rows.length ? el("ul", {}, ...rows) : el("p", { className: "message" }, EMPTY),
+      rows.length ? el("ul", {}, ...rows) : el("p", { className: "message" }, view.empty || EMPTY),
       failure ? el("p", { className: "error" }, failure) : null,
       actions.length ? el("div", { className: "actions paging" }, ...actions) : null,
     ];

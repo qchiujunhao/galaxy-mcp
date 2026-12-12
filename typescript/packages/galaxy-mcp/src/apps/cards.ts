@@ -130,6 +130,10 @@ export const runStatusCard: CardSpec = {
     const run = answer.data || {};
     const jobs = run.job_counts;
     const items = run.outputs || [];
+    // An unknown that only means some sub-workflow jobs went uncounted can still move
+    // (get_run_status's reason for it, word for word).
+    const uncounted = run.state === "unknown" && String(run.reason || "").startsWith("Galaxy did not report the jobs of every sub-workflow");
+    const pending = ["accepted", "queued", "running", "failing"].includes(run.state) || uncounted;
     return {
       items,
       total: items.length,
@@ -141,7 +145,8 @@ export const runStatusCard: CardSpec = {
         jobs && jobs.failed ? jobs.failed + " failed" : "",
       ].filter(Boolean).join(" \\u00b7 "),
       notice: [answer.message, run.reason ? "Reason: " + run.reason : ""].filter(Boolean).join(" "),
-      pending: ["accepted", "queued", "running", "failing"].includes(run.state),
+      pending,
+      empty: pending ? "No outputs listed yet." : "No outputs listed.",
     };
   }`,
   row: `(output) => ({
@@ -150,5 +155,5 @@ export const runStatusCard: CardSpec = {
     meta: [output.src === "hdca" ? "Collection" : "Dataset"],
     detail: [["Output", output.name], ["Type", output.src === "hdca" ? "collection" : "dataset"], ["ID", output.id]],
   })`,
-  empty: "No outputs listed yet.",
+  empty: "No outputs listed.",
 };

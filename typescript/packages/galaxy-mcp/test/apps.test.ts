@@ -363,9 +363,32 @@ describe("the run status card", () => {
     expect(card.title()).toBe("RNA-seq QC");
     expect(card.scope()).toBe("Failed \u00b7 1 of 1 job completed \u00b7 Showing 0 of 0");
     expect(card.notice()).toContain("Reason: when not boolean: Type is: str");
-    expect(card.root.text).toContain("No outputs listed yet.");
+    expect(card.root.text).toContain("No outputs listed.");
+    expect(card.root.text).not.toContain("yet");
     await clock.advance(60_000);
     expect(card.calls()).toEqual([]);
+  });
+
+  it("keeps checking a run whose sub-workflow jobs went uncounted, at the idle pace", async () => {
+    const answer = JSON.parse(runAnswer("workflow_completed").content[0]!.text);
+    answer.data.state = "unknown";
+    answer.data.reason =
+      "Galaxy did not report the jobs of every sub-workflow in this run; check them with get_invocations before relying on it.";
+    const result = { content: [{ type: "text", text: JSON.stringify(answer) }] };
+    const clock = manualClock();
+    const card = runCard(cardPage(runStatusCard), clock);
+    await card.initialize();
+    await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { invocation_id: "1c1c1c1c1c1c1c1c" } } });
+    await card.deliver({ method: "ui/notifications/tool-result", params: result });
+    for (let n = 1; n <= 3; n++) {
+      await clock.advance(15_000);
+      await card.deliver({ id: card.sent.at(-1)!.id, result });
+    }
+    expect(card.calls()).toHaveLength(3);
+    await clock.advance(59_999);
+    expect(card.calls()).toHaveLength(3);
+    await clock.advance(1);
+    expect(card.calls()).toHaveLength(4);
   });
 
   it("keeps an open output open when a check lists it elsewhere, beside a dataset with its id", async () => {
