@@ -14,7 +14,18 @@
       "total": 1
     },
     "job_ids": null,
-    "outputs": null,
+    "outputs": [
+      {
+        "name": "2",
+        "id": "d0000006",
+        "src": "hda"
+      },
+      {
+        "name": "Counts table",
+        "id": "d0000005",
+        "src": "hda"
+      }
+    ],
     "reason": "when not boolean: Type is: str"
   },
   "success": true,

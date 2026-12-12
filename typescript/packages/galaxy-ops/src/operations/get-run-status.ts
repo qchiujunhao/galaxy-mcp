@@ -5,6 +5,7 @@ import { invocationOutcome, jobTally } from "../invocation-outcome";
 import { legacyGet } from "../legacy";
 import { pyFormatError } from "../python-failure";
 import { JOB_FAILED_STATES } from "../terminal-states";
+import { stepsInOrder } from "../workflow-steps";
 import { isEncodedId, isThisRecord, notThatRecord } from "./encoded-id";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, Operation } from "./types";
@@ -68,6 +69,8 @@ export const RUN_STATE_SENTENCES: Record<RunState, string> = {
 };
 
 const MAX_OUTPUTS = 50;
+/** Galaxy's WarningReason values (schema/invocation.py): messages that are not why a run stopped. */
+const WARNING_REASONS = new Set(["workflow_output_not_found"]);
 const MAX_JOB_IDS = 20;
 const MAX_JOBS_ASKED = 100;
 const LOOKS_LIKE_HID = /^#?\d{1,6}$/;
@@ -110,7 +113,8 @@ function runOutputs(...groups: [unknown, "hda" | "hdca"][]): RunOutput[] | null 
   const listed: RunOutput[] = [];
   const seen = new Set<string>();
   for (const [value, src] of groups) {
-    for (const [name, ref] of Object.entries(record(value))) {
+    // In the step order both servers agree on, so both keep the same first outputs.
+    for (const [name, ref] of stepsInOrder(record(value))) {
       const id = text(record(ref).id);
       if (id && !seen.has(`${src}:${id}`)) {
         seen.add(`${src}:${id}`);
@@ -242,8 +246,11 @@ async function readInvocation(ctx: GalaxyContext, run: RunStatus, invocationId: 
   if (state === "cancelled" || state === "failed") {
     run.state = state;
     const reasons: string[] = [];
-    for (const raw of list(invocation.messages).slice(0, 3)) {
-      const message = record(raw);
+    // Galaxy files warnings among the messages; only a failure or a cancellation says why.
+    const messages = list(invocation.messages)
+      .map(record)
+      .filter((message) => !WARNING_REASONS.has(message.reason as string));
+    for (const message of messages.slice(0, 3)) {
       const reason = text(message.reason);
       const parts = [reason ? reason.replaceAll("_", " ") : null, text(message.details)].filter(
         (part): part is string => part !== null,

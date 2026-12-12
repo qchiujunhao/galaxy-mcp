@@ -23,7 +23,17 @@
             "workflow_step_id": 2,
             "details": "Type is: str"
           }
-        ]
+        ],
+        "outputs": {
+          "Counts table": {
+            "id": "d0000005",
+            "src": "hda"
+          },
+          "2": {
+            "id": "d0000006",
+            "src": "hda"
+          }
+        }
       }
     },
     {

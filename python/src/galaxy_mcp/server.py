@@ -4472,6 +4472,8 @@ _RUN_STATE_SENTENCES = {
     ),
 }
 _RUN_MAX_OUTPUTS = 50
+# Galaxy's WarningReason values (schema/invocation.py): messages that are not why a run stopped.
+_RUN_WARNING_REASONS = frozenset({"workflow_output_not_found"})
 _RUN_MAX_JOB_IDS = 20
 _RUN_MAX_JOBS_ASKED = 100
 _LOOKS_LIKE_HID = re.compile(r"#?\d{1,6}")
@@ -4502,13 +4504,18 @@ def _record(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def _list(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
+
+
 def _run_outputs(*groups: tuple[Any, str]) -> list[dict[str, str]] | None:
     """Output name to {id, src} maps, as a job and an invocation give them: each once, the
     first _RUN_MAX_OUTPUTS."""
     listed: list[dict[str, str]] = []
     seen: set[str] = set()
     for value, src in groups:
-        for name, ref in _record(value).items():
+        # In the step order both servers agree on, so both keep the same first outputs.
+        for name, ref in steps_in_order(_record(value)):
             output_id = _text(_record(ref).get("id"))
             if output_id and f"{src}:{output_id}" not in seen:
                 seen.add(f"{src}:{output_id}")
@@ -4634,10 +4641,11 @@ def _read_invocation(gi: GalaxyInstance, run: dict[str, Any], invocation_id: str
             run["name"] = _text(workflow.get("name")) or run["name"]
     if state in ("cancelled", "failed"):
         run["state"] = state
-        messages = invocation.get("messages")
+        messages = [_record(m) for m in _list(invocation.get("messages"))]
+        # Galaxy files warnings among the messages; only a failure or a cancellation says why.
+        messages = [m for m in messages if m.get("reason") not in _RUN_WARNING_REASONS]
         reasons = []
-        for message in (messages if isinstance(messages, list) else [])[:3]:
-            message = _record(message)
+        for message in messages[:3]:
             reason = _text(message.get("reason"))
             parts = [reason.replace("_", " ") if reason else None, _text(message.get("details"))]
             if any(parts):

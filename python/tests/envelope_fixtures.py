@@ -4609,7 +4609,7 @@ def run_status_cases(add: AddCase) -> None:
     add(
         "get_run_status",
         "workflow_failed",
-        "a failed invocation carries Galaxy's reason and counts its jobs",
+        "a failed invocation carries Galaxy's reason, not its warnings, and counts its jobs",
         {"invocation_id": RUN_INVOCATION},
         lambda: get_run_status_fn(invocation_id=RUN_INVOCATION),
         [
@@ -4620,11 +4620,16 @@ def run_status_cases(add: AddCase) -> None:
                     # modules.py, evaluate_value_from_expressions: a "when" that is not a bool.
                     messages=[
                         {
+                            "reason": "workflow_output_not_found",
+                            "workflow_step_id": 1,
+                            "output_name": "report",
+                        },
+                        {
                             "reason": "when_not_boolean",
                             "workflow_step_index_path": None,
                             "workflow_step_id": 2,
                             "details": "Type is: str",
-                        }
+                        },
                     ],
                 ),
             ),
@@ -4638,7 +4643,8 @@ def run_status_cases(add: AddCase) -> None:
     add(
         "get_run_status",
         "workflow_failing",
-        "a step failed to schedule while another step's job still runs: failing, not failed",
+        "a step failed to schedule while another step's job still runs: failing, not failed; "
+        "outputs in the step order both servers agree on, a numeric label first",
         {"invocation_id": RUN_INVOCATION},
         lambda: get_run_status_fn(invocation_id=RUN_INVOCATION),
         [
@@ -4646,6 +4652,10 @@ def run_status_cases(add: AddCase) -> None:
                 f"/api/invocations/{RUN_INVOCATION}",
                 run_invocation(
                     "failed",
+                    outputs={
+                        "Counts table": {"id": "d0000005", "src": "hda"},
+                        "2": {"id": "d0000006", "src": "hda"},
+                    },
                     messages=[
                         {
                             "reason": "when_not_boolean",
