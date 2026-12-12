@@ -84,6 +84,14 @@ class TestToolRunByJobs:
         assert result.message.startswith("The run is in progress.")
 
     @responses.activate
+    def test_a_library_output_keeps_its_src(self):
+        add(f"jobs/{JOB_A}", job(JOB_A, "ok", outputs={"out": {"id": "l1", "src": "ldda"}}))
+
+        outputs = get_run_status_fn(job_ids=[JOB_A]).data["outputs"]
+
+        assert outputs == [{"name": "out", "id": "l1", "src": "ldda"}]
+
+    @responses.activate
     def test_reads_the_tool_name_once(self):
         add(f"jobs/{JOB_A}", job(JOB_A, "running"))
         add("tools/cat1", {"name": "Concatenate datasets"})

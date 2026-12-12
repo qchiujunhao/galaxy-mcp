@@ -67,6 +67,11 @@ describe("get_run_status", () => {
     });
   });
 
+  it("keeps a library output's src", async () => {
+    const { ctx } = galaxy({ [`/api/jobs/${JOB_A}`]: { data: job(JOB_A, "ok", { outputs: { out: { id: "l1", src: "ldda" } } }) } });
+    expect((await getRunStatus({ jobIds: [JOB_A] }, ctx)).outputs).toEqual([{ name: "out", id: "l1", src: "ldda" }]);
+  });
+
   it("reads the tool's name once per connection", async () => {
     const { ctx, asked } = galaxy({
       [`/api/jobs/${JOB_A}`]: { data: job(JOB_A, "running") },

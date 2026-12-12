@@ -4513,13 +4513,15 @@ def _list(value: Any) -> list[Any]:
 
 def _run_outputs(*groups: tuple[Any, str]) -> list[dict[str, str]] | None:
     """Output name to {id, src} maps, as a job and an invocation give them: each once, the
-    first _RUN_MAX_OUTPUTS."""
+    first _RUN_MAX_OUTPUTS. Each keeps the src Galaxy gives it (an ldda for a library), else
+    its group's."""
     listed: list[dict[str, str]] = []
     seen: set[str] = set()
-    for value, src in groups:
+    for value, group_src in groups:
         # In the step order both servers agree on, so both keep the same first outputs.
         for name, ref in steps_in_order(_record(value)):
             output_id = _text(_record(ref).get("id"))
+            src = _text(_record(ref).get("src")) or group_src
             if output_id and f"{src}:{output_id}" not in seen:
                 seen.add(f"{src}:{output_id}")
                 listed.append({"name": name, "id": output_id, "src": src})

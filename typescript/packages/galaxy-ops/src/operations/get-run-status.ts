@@ -35,7 +35,8 @@ export interface RunJobCounts {
 export interface RunOutput {
   name: string;
   id: string;
-  src: "hda" | "hdca";
+  /** hda or hdca, or what else Galaxy names (an ldda for a library). */
+  src: string;
 }
 
 export interface RunStatus {
@@ -128,10 +129,11 @@ const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 function runOutputs(...groups: [unknown, "hda" | "hdca"][]): RunOutput[] | null {
   const listed: RunOutput[] = [];
   const seen = new Set<string>();
-  for (const [value, src] of groups) {
+  for (const [value, groupSrc] of groups) {
     // In the step order both servers agree on, so both keep the same first outputs.
     for (const [name, ref] of stepsInOrder(record(value))) {
       const id = text(record(ref).id);
+      const src = text(record(ref).src) ?? groupSrc;
       if (id && !seen.has(`${src}:${id}`)) {
         seen.add(`${src}:${id}`);
         listed.push({ name, id, src });
