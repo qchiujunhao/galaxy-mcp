@@ -1,6 +1,6 @@
 """Purpose notes: run_tool's and create_history's purpose, and update_purpose."""
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from bioblend import ConnectionError as BioblendConnectionError
@@ -13,6 +13,13 @@ from .test_helpers import (
 )
 
 NOTE = "AI assistant: Check read quality before trimming"
+
+
+def _reply(body):
+    """A requests.Response for a GET made with make_get_request."""
+    response = MagicMock()
+    response.json.return_value = body
+    return response
 
 
 def _connected(gi):
@@ -253,7 +260,7 @@ class TestUpdatePurpose:
         # Datasets and collections are numbered apart, so both can be encoded as "x1".
         mock_galaxy_instance.histories.show_dataset.return_value = {"annotation": None}
         mock_galaxy_instance.histories.update_dataset.return_value = {"id": "x1"}
-        mock_galaxy_instance.histories.show_dataset_collection.return_value = {"annotation": "Mine"}
+        mock_galaxy_instance.make_get_request.return_value = _reply({"annotation": "Mine"})
         with _connected(mock_galaxy_instance):
             result = update_purpose_fn("h1", "QC", dataset_ids=["x1"], collection_ids=["x1"])
         assert result.data == {
@@ -268,17 +275,19 @@ class TestUpdatePurpose:
         }
 
     def test_leaves_an_item_from_another_history(self, mock_galaxy_instance):
-        mock_galaxy_instance.histories.show_dataset_collection.return_value = {
-            "history_id": "h2",
-            "annotation": None,
-        }
+        mock_galaxy_instance.make_get_request.return_value = _reply(
+            {
+                "history_id": "h2",
+                "annotation": None,
+            }
+        )
         with _connected(mock_galaxy_instance), pytest.raises(ValueError) as err:
             update_purpose_fn("h1", "Trimmed reads", collection_ids=["c1"])
         mock_galaxy_instance.histories.update_dataset_collection.assert_not_called()
         assert str(err.value) == "No purpose was updated. hdca c1: It is not in this history."
 
     def test_a_collection_counts_only_when_galaxy_keeps_it(self, mock_galaxy_instance):
-        mock_galaxy_instance.histories.show_dataset_collection.return_value = {"annotation": None}
+        mock_galaxy_instance.make_get_request.return_value = _reply({"annotation": None})
         # From 27.0 Galaxy answers with the annotation; before, it drops it and answers {}.
         mock_galaxy_instance.histories.update_dataset_collection.side_effect = (
             lambda history_id, collection_id, **_: (
@@ -287,6 +296,10 @@ class TestUpdatePurpose:
         )
         with _connected(mock_galaxy_instance):
             result = update_purpose_fn("h1", "Trimmed reads", collection_ids=["c1", "c2"])
+        mock_galaxy_instance.make_get_request.assert_called_with(
+            f"{mock_galaxy_instance.url}/histories/h1/contents/dataset_collections/c2",
+            params={"view": "collection"},
+        )
         assert result.data == {
             "updated": [{"src": "hdca", "id": "c1"}],
             "unchanged": [

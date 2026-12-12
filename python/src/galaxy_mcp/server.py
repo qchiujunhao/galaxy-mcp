@@ -3093,7 +3093,14 @@ def update_purpose(
             if kind == "dataset":
                 current = gi.histories.show_dataset(history_id, item_id)
             else:
-                current = gi.histories.show_dataset_collection(history_id, item_id)
+                # view=collection: the history_id and, from 27.0, the annotation, without
+                # the elements the default view lists.
+                response = gi.make_get_request(
+                    f"{gi.url}/histories/{history_id}/contents/dataset_collections/{item_id}",
+                    params={"view": "collection"},
+                )
+                response.raise_for_status()
+                current = response.json()
         except Exception as e:
             reason = refused(e, f"Galaxy did not return the {kind} in this history")
             unchanged.append({"src": src, "id": item_id, "reason": reason})
