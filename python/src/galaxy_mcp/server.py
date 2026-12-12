@@ -4851,9 +4851,9 @@ def get_run_status(
     completed, failed, cancelled, empty (no jobs ran, which is not a success) or unknown. It counts
     the jobs by state and lists the outputs by name: a tool run's datasets (hda) and
     collections (hdca), or a workflow's labelled outputs. Pass dataset (hda) ids to
-    wait_for_datasets; for a collection, call get_run_status again with the same job_ids or
-    invocation_id until the run settles. A failed run
-    carries Galaxy's reason when its records give one; get_job_logs has the logs.
+    wait_for_datasets; for a collection, call get_run_status again for the same run until
+    it settles. A failed run carries Galaxy's reason when its records give one;
+    get_job_logs has the logs.
 
     Args:
         invocation_id: The workflow invocation id invoke_workflow answered with
@@ -5124,8 +5124,8 @@ def wait_for_datasets(
     Args:
         history_id: Encoded id of the history that holds the datasets
         dataset_ids: Encoded dataset (hda) ids to wait for, at most 200; not collection
-            ids -- for a collection, call get_run_status with the run's job_ids or
-            invocation_id. Omit to wait for every dataset in the history that is still
+            ids -- for a collection, call get_run_status for the run that writes it. Omit
+            to wait for every dataset in the history that is still
             processing.
         timeout_seconds: About how long to wait in this call, 1-45 seconds; default 30
 

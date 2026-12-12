@@ -204,7 +204,7 @@ const input = {
     .nullish()
     .describe(
       "Encoded dataset (hda) ids to wait for, at most 200; not collection ids -- for a " +
-        "collection, call get_run_status with the run's job_ids or invocation_id. Omit to wait " +
+        "collection, call get_run_status for the run that writes it. Omit to wait " +
         "for every dataset in the history that is still processing.",
     ),
   timeoutSeconds: z.number().int().default(30).describe("About how long to wait in this call, 1-45 seconds; default 30"),
