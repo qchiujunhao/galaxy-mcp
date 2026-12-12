@@ -123,6 +123,14 @@ describe("wait_for_datasets", () => {
     expect(out.items).toEqual([dataset("d1", 1, "running")]);
   });
 
+  it("says when items hold only the first states", async () => {
+    const rows = [...Array.from({ length: 50 }, (_, k) => dataset(`d${k + 1}`, k + 1, "deferred")), dataset("e1", 51, "empty")];
+    const { ctx } = history(rows);
+    const ids = rows.map((row) => row.id);
+    const result = await settle(waitForDatasets({ historyId: HISTORY, datasetIds: ids }, ctx));
+    expect(result.items).toHaveLength(50);
+  });
+
   it("reports named ids that failed or are missing, failed ones first", async () => {
     const { ctx } = history([dataset("d1", 1, "ok"), dataset("d2", 2, "error"), dataset("d3", 3, "deferred")]);
     const out = await settle(waitForDatasets({ historyId: HISTORY, datasetIds: ["d1", "d2", "d3", "d9"] }, ctx));

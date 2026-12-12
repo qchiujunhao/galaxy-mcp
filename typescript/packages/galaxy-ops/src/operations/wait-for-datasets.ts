@@ -177,7 +177,11 @@ function message(summary: WaitSummary, everything: boolean): string {
   let notes = "";
   if (summary.empty) notes += ` ${summary.empty} dataset(s) finished but are empty.`;
   if (summary.deferred) notes += ` ${summary.deferred} dataset(s) are deferred and not ready.`;
-  if (notes) notes += " Their states are in items.";
+  if (notes) {
+    const listed = summary.items.length;
+    const shown = summary.failed + summary.processing + summary.deferred + summary.empty;
+    notes += listed === shown ? " Their states are in items." : ` Their states are in items, the first ${listed} of ${shown}.`;
+  }
   if (summary.failed) {
     return (
       `Nothing is still processing, but ${summary.failed} dataset(s) failed, are paused or were discarded.${notes}${missing} ` +

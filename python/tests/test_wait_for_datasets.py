@@ -208,6 +208,16 @@ def test_an_empty_dataset_is_finished_but_empty(clock):
 
 
 @responses.activate
+def test_says_when_items_hold_only_the_first_states(clock):
+    contents(*(dataset(f"d{k}", k, "deferred") for k in range(1, 51)), dataset("e1", 51, "empty"))
+
+    result = wait_for_datasets_fn(HISTORY, dataset_ids=[*(f"d{k}" for k in range(1, 51)), "e1"])
+
+    assert len(result.data["items"]) == 50
+    assert "Their states are in items, the first 50 of 51." in result.message
+
+
+@responses.activate
 def test_a_deferred_dataset_is_not_ready(clock):
     contents(dataset("d1", 1, "deferred"))
 

@@ -5090,7 +5090,13 @@ def _wait_message(summary: dict[str, Any], everything: bool) -> str:
     if summary["deferred"]:
         notes += f" {summary['deferred']} dataset(s) are deferred and not ready."
     if notes:
-        notes += " Their states are in items."
+        listed = len(summary["items"])
+        shown = summary["failed"] + summary["processing"] + summary["deferred"] + summary["empty"]
+        notes += (
+            " Their states are in items."
+            if listed == shown
+            else f" Their states are in items, the first {listed} of {shown}."
+        )
     if summary["failed"]:
         return (
             f"Nothing is still processing, but {summary['failed']} dataset(s) failed, are paused "
