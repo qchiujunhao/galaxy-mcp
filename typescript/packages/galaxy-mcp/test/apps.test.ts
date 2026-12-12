@@ -803,6 +803,22 @@ describe("the history card's probe of Galaxy's upload route", () => {
     expect(await shown("u1", { deleted: true })).toBe(false);
   });
 
+  it("probes again when a reused frame is handed another Galaxy's route, and forgets the last history's answer", async () => {
+    const B = "http://other.invalid/api/upload/resumable_upload/";
+    const asked: string[] = [];
+    const card = await probed(async (url) => {
+      asked.push(url);
+      return url.startsWith(B) ? Promise.reject(new TypeError("Failed to fetch")) : notThere();
+    });
+    expect(card.button("Upload file")).toBeDefined();
+    await card.deliver({ method: "ui/notifications/tool-result", params: toolResult({ history_id: "h2", contents, upload_endpoint: B, history_uploadable: true }) });
+    expect(asked).toEqual([TUS_PROBE, `${B}probe`]);
+    expect(card.button("Upload file")).toBeUndefined();
+    // Back on the first route, a result that does not say the history takes uploads shows no button.
+    await card.deliver({ method: "ui/notifications/tool-result", params: toolResult({ history_id: "h1", contents, upload_endpoint: TUS_ENDPOINT }) });
+    expect(card.button("Upload file")).toBeUndefined();
+  });
+
   it("leaves the button out of a history that takes no uploads, though Galaxy is reachable", async () => {
     const card = await probed(async () => notThere(), { upload_endpoint: TUS_ENDPOINT, history_uploadable: false });
     expect(card.button("Upload file")).toBeUndefined();

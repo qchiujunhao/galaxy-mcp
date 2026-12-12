@@ -324,8 +324,15 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   function show(result) {
     try {
       const answer = follow(envelope(result));
-      if (typeof answer?.data?.upload_endpoint === "string") uploadEndpoint = answer.data.upload_endpoint;
-      if (typeof answer?.data?.history_uploadable === "boolean") uploadable = answer.data.history_uploadable;
+      // Each opening result says where uploads go and whether this history takes them; a route
+      // other than the one probed is probed afresh.
+      const endpoint = typeof answer?.data?.upload_endpoint === "string" ? answer.data.upload_endpoint : null;
+      if (endpoint !== uploadEndpoint) {
+        uploadEndpoint = endpoint;
+        probed = false;
+        reachable = false;
+      }
+      uploadable = answer?.data?.history_uploadable === true;
       view = read(answer, kept);
       failure = null;
       shown = Math.min(STEP, view.items.length);
@@ -392,18 +399,21 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   async function probe() {
     if (probed || !UPLOADS || !canCallTools || !uploadEndpoint) return;
     probed = true;
+    const asked = uploadEndpoint;
     const ask = (method, url) =>
       fetch(url, { method, headers: { "Tus-Resumable": "1.0.0" }, credentials: "omit", redirect: "error" });
     const speaks = (response, header) => (response.headers.get(header) || "").split(",").map((v) => v.trim()).includes("1.0.0");
     try {
-      const head = await ask("HEAD", uploadEndpoint + "probe");
-      reachable = (head.status === 404 || head.status === 410) && speaks(head, "Tus-Resumable");
-      if (!reachable) {
-        const options = await ask("OPTIONS", uploadEndpoint);
-        reachable = options.ok && speaks(options, "Tus-Version");
+      const head = await ask("HEAD", asked + "probe");
+      let found = (head.status === 404 || head.status === 410) && speaks(head, "Tus-Resumable");
+      if (!found) {
+        const options = await ask("OPTIONS", asked);
+        found = options.ok && speaks(options, "Tus-Version");
       }
+      // An answer about a route the card has since left says nothing about the one it is on.
+      if (asked === uploadEndpoint) reachable = found;
     } catch {
-      reachable = false;
+      if (asked === uploadEndpoint) reachable = false;
     }
     render();
   }
