@@ -94,6 +94,14 @@ class TestToolRunByJobs:
         assert sum("/api/tools/" in call.request.url for call in responses.calls) == 1
 
     @responses.activate
+    def test_answers_with_every_job_so_a_second_check_reads_them_all(self):
+        ids = [f"{n:016x}" for n in range(1, 22)]
+        for job_id in ids:
+            add(f"jobs/{job_id}", job(job_id, "ok"))
+
+        assert get_run_status_fn(job_ids=ids).data["job_ids"] == ids
+
+    @responses.activate
     def test_a_failure_among_many_jobs_is_the_first_asked(self):
         ids = [f"{n:016x}" for n in range(1, 13)]
         for job_id in ids:

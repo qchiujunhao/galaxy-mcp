@@ -4478,7 +4478,6 @@ _RUN_STATE_SENTENCES = {
 _RUN_MAX_OUTPUTS = 50
 # Galaxy's WarningReason values (schema/invocation.py): messages that are not why a run stopped.
 _RUN_WARNING_REASONS = frozenset({"workflow_output_not_found"})
-_RUN_MAX_JOB_IDS = 20
 _RUN_MAX_JOBS_ASKED = 100
 _LOOKS_LIKE_HID = re.compile(r"#?\d{1,6}")
 # Said after a failed read that is not "no such run": the state is unconfirmed, and a second
@@ -4611,7 +4610,8 @@ def _read_jobs(gi: GalaxyInstance, run: dict[str, Any], job_ids: list[str]) -> N
             reason = _job_failure(job)
     run["job_counts"] = _count_jobs(states)
     run["state"] = _jobs_state(states, run["job_counts"], populated=True)
-    run["job_ids"] = job_ids[:_RUN_MAX_JOB_IDS] or None
+    # Every one, so checking again with them checks the whole run.
+    run["job_ids"] = job_ids or None
     groups: list[tuple[Any, str]] = []
     for job in jobs:
         groups += [(job.get("outputs"), "hda"), (job.get("output_collections"), "hdca")]
@@ -4838,7 +4838,7 @@ def get_run_status(
 
     Returns:
         GalaxyResult with data.kind, id, name, state, history_id, job_counts,
-        job_ids (the first 20), outputs (the first 50) and reason (why it failed, or null)
+        job_ids (each once), outputs (the first 50) and reason (why it failed, or null)
     """
     if invocation_id is not None and job_ids is not None:
         raise ValueError(

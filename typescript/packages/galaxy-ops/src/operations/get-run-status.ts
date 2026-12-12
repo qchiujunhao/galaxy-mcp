@@ -76,7 +76,6 @@ export const RUN_STATE_SENTENCES: Record<RunState, string> = {
 const MAX_OUTPUTS = 50;
 /** Galaxy's WarningReason values (schema/invocation.py): messages that are not why a run stopped. */
 const WARNING_REASONS = new Set(["workflow_output_not_found"]);
-const MAX_JOB_IDS = 20;
 const MAX_JOBS_ASKED = 100;
 export const LOOKS_LIKE_HID = /^#?\d{1,6}$/;
 /**
@@ -209,7 +208,8 @@ async function readJobs(ctx: GalaxyContext, run: RunStatus, asked: string[]): Pr
   }
   run.job_counts = countJobs(states);
   run.state = jobsState(states, run.job_counts, true);
-  run.job_ids = jobIds.length ? jobIds.slice(0, MAX_JOB_IDS) : null;
+  // Every one, so checking again with them checks the whole run.
+  run.job_ids = jobIds.length ? jobIds : null;
   const groups: [unknown, "hda" | "hdca"][] = [];
   for (const job of jobs) groups.push([job.outputs, "hda"], [job.output_collections, "hdca"]);
   run.outputs = runOutputs(...groups);

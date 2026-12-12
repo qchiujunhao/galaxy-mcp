@@ -78,6 +78,12 @@ describe("get_run_status", () => {
     expect(asked.filter((path) => path.startsWith("/api/tools/"))).toHaveLength(1);
   });
 
+  it("answers with every job, so a second check reads them all", async () => {
+    const ids = Array.from({ length: 21 }, (_, n) => (n + 1).toString(16).padStart(16, "0"));
+    const { ctx } = galaxy(Object.fromEntries(ids.map((id) => [`/api/jobs/${id}`, { data: job(id, "ok") }])));
+    expect((await getRunStatus({ jobIds: ids }, ctx)).job_ids).toEqual(ids);
+  });
+
   it("reads many jobs a few at a time, and a failure is the first asked", async () => {
     const ids = Array.from({ length: 20 }, (_, n) => (n + 1).toString(16).padStart(16, "0"));
     let inFlight = 0;
