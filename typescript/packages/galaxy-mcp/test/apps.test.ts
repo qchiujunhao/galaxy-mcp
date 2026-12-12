@@ -327,7 +327,7 @@ describe("the history card's Upload file", () => {
     // The card can call the two upload tools; upload_file is not listed at all.
     expect(tool("start_file_upload")._meta).toBeUndefined();
     expect(tool("finish_file_upload")._meta).toBeUndefined();
-    expect(tool("start_file_upload").description).toContain("press Upload file on a show_history card");
+    expect(tool("start_file_upload").description).toContain("If a show_history card shows an Upload file button, the user can instead press it");
     expect(await meta(client, HISTORY_CARD_URI)).toEqual({ ui: { prefersBorder: false, csp: { connectDomains: ["http://galaxy.invalid"] } } });
     expect(await meta(client, HISTORIES_CARD_URI)).toEqual({ ui: { prefersBorder: false } });
     const page = (await client.readResource({ uri: HISTORY_CARD_URI })).contents[0] as { text: string };

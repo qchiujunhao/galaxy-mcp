@@ -324,7 +324,8 @@ export function buildServer(
   };
   const other = otherUpload(allowLocalFiles);
   const uploadNote =
-    "Or have the user press Upload file on a show_history card, which sends a file from their device to that history.";
+    "If a show_history card shows an Upload file button, the user can instead press it to send a file from " +
+    "their device to that history.";
   for (const op of allOperations) {
     if (!other.has(op.name)) register(op.name, op, cardUploads && op.name === "start_file_upload" ? { note: uploadNote } : {});
   }
