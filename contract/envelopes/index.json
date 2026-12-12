@@ -2474,7 +2474,7 @@
       "note": "a whole upload, checked and handed to the fetch API",
       "outcome": "success",
       "input": {
-        "history_id": "a3f1c0de9b7e5d21",
+        "history_id": "f597429621d6eb2b",
         "session_id": "0f9e8d7c6b5a4321",
         "file_name": "counts.tsv"
       },
@@ -3548,7 +3548,7 @@
       "note": "a session id with a path in it is refused before Galaxy is asked",
       "outcome": "failure",
       "input": {
-        "history_id": "a3f1c0de9b7e5d21",
+        "history_id": "f597429621d6eb2b",
         "session_id": "../../histories",
         "file_name": "counts.tsv"
       },
@@ -3561,7 +3561,7 @@
       "note": "Galaxy has only part of the file, so nothing is created",
       "outcome": "failure",
       "input": {
-        "history_id": "a3f1c0de9b7e5d21",
+        "history_id": "f597429621d6eb2b",
         "session_id": "0f9e8d7c6b5a4321",
         "file_name": "counts.tsv"
       },
@@ -3574,7 +3574,7 @@
       "note": "Galaxy no longer has the upload",
       "outcome": "failure",
       "input": {
-        "history_id": "a3f1c0de9b7e5d21",
+        "history_id": "f597429621d6eb2b",
         "session_id": "0f9e8d7c6b5a4321",
         "file_name": "counts.tsv"
       },
@@ -3587,7 +3587,7 @@
       "note": "Galaxy's tus server answers 410 once an upload has expired",
       "outcome": "failure",
       "input": {
-        "history_id": "a3f1c0de9b7e5d21",
+        "history_id": "f597429621d6eb2b",
         "session_id": "0f9e8d7c6b5a4321",
         "file_name": "counts.tsv"
       },
@@ -3600,7 +3600,7 @@
       "note": "Galaxy fails to say how much of the upload it has, which is not a missing upload",
       "outcome": "failure",
       "input": {
-        "history_id": "a3f1c0de9b7e5d21",
+        "history_id": "f597429621d6eb2b",
         "session_id": "0f9e8d7c6b5a4321",
         "file_name": "counts.tsv"
       },
@@ -3613,7 +3613,7 @@
       "note": "Galaxy will not add the file to a history the user does not own, and says why",
       "outcome": "failure",
       "input": {
-        "history_id": "a3f1c0de9b7e5d21",
+        "history_id": "f597429621d6eb2b",
         "session_id": "0f9e8d7c6b5a4321",
         "file_name": "counts.tsv"
       },

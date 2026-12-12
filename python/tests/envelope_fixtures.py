@@ -4364,8 +4364,9 @@ def revision_cases(add: AddCase) -> None:
 
 UPLOAD_ROUTE_PATH = "/api/upload/resumable_upload/"
 UPLOAD_SESSION_ID = "0f9e8d7c6b5a4321"
-# An encoded id Galaxy would accept; a malformed one is refused (400008) before anything else.
-UPLOAD_HISTORY_ID = "a3f1c0de9b7e5d21"
+# Database id 2 as Galaxy encodes it with its default id_secret, so it decodes; a malformed
+# id is refused (400008) before ownership is checked.
+UPLOAD_HISTORY_ID = "f597429621d6eb2b"
 UPLOAD_HEAD = route(
     f"{UPLOAD_ROUTE_PATH}{UPLOAD_SESSION_ID}",
     None,
