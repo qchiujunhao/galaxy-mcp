@@ -5,7 +5,9 @@
  *
  * Chrome keeps a sandboxed frame (origin `null`) from fetching loopback, so the framed history card
  * never shows Upload file here. To see it, open /card/history at top level and play the host from
- * the console: answer its postMessage requests by posting them to /call.
+ * the console: answer ui/initialize with tool capabilities, send the opening show_history input and
+ * its result from /call, and relay the card's tools/call requests to /call. Load the page from
+ * localhost to keep the no-CORS route cross-origin.
  */
 import { createServer } from "node:http";
 import { cardPage } from "../../src/apps/card-page";
