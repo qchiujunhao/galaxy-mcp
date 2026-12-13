@@ -246,6 +246,45 @@ class TestUpdatePurpose:
             "out to rewrite the history's purpose. Nothing was sent to Galaxy."
         )
 
+    def test_writes_nothing_where_galaxy_did_not_return_the_annotation(self, mock_galaxy_instance):
+        mock_galaxy_instance.histories.show_history.return_value = {"id": "h1"}
+        with _connected(mock_galaxy_instance), pytest.raises(ValueError) as err:
+            update_purpose_fn("h1", "Found 3 variants")
+        mock_galaxy_instance.histories.update_history.assert_not_called()
+        assert str(err.value) == (
+            "No purpose was updated. history h1: Galaxy did not return its current annotation."
+        )
+
+        mock_galaxy_instance.histories.show_dataset.side_effect = lambda history_id, dataset_id: (
+            {"id": "d1", "annotation": None} if dataset_id == "d1" else {"id": dataset_id}
+        )
+        mock_galaxy_instance.histories.update_dataset.return_value = {"id": "d1"}
+        mock_galaxy_instance.make_get_request.return_value = _reply({"id": "c1"})
+        with _connected(mock_galaxy_instance):
+            result = update_purpose_fn("h1", "QC", dataset_ids=["d1", "d2"], collection_ids=["c1"])
+        mock_galaxy_instance.histories.update_dataset.assert_called_once_with(
+            "h1", "d1", annotation="AI assistant: QC"
+        )
+        mock_galaxy_instance.histories.update_dataset_collection.assert_not_called()
+        assert result.data == {
+            "updated": [{"src": "hda", "id": "d1"}],
+            "unchanged": [
+                {
+                    "src": "hda",
+                    "id": "d2",
+                    "reason": "Galaxy did not return its current annotation.",
+                },
+                {
+                    "src": "hdca",
+                    "id": "c1",
+                    "reason": (
+                        "Galaxy did not return its current annotation; a collection has one "
+                        "from Galaxy 27.0."
+                    ),
+                },
+            ],
+        }
+
     @pytest.mark.parametrize(
         ("history_id", "ids", "sentence"),
         [

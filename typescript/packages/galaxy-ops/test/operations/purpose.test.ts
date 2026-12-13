@@ -340,6 +340,38 @@ describe("update_purpose", () => {
     ).rejects.toBeInstanceOf(GalaxyValidationError);
   });
 
+  it("writes nothing where Galaxy did not return the annotation", async () => {
+    const puts: string[] = [];
+    const put = (path: string) => (puts.push(path), { data: { id: "d1" }, response: { status: 200 } });
+    const history = mockClient({ GET: () => ({ data: { id: "h1" }, response: { status: 200 } }), PUT: put });
+    await expect(updatePurpose({ historyId: "h1", purpose: "Found 3 variants" }, ctxWith(history))).rejects.toThrow(
+      new GalaxyValidationError("No purpose was updated. history h1: Galaxy did not return its current annotation."),
+    );
+    const items = mockClient({
+      GET: (path) => ({
+        data: path.endsWith("/d1") ? { id: "d1", annotation: null } : { id: path.split("/").pop() },
+        response: { status: 200 },
+      }),
+      PUT: put,
+    });
+    const out = await updatePurpose(
+      { historyId: "h1", purpose: "QC", datasetIds: ["d1", "d2"], collectionIds: ["c1"] },
+      ctxWith(items),
+    );
+    expect(puts).toEqual(["/api/histories/h1/contents/d1"]);
+    expect(out).toEqual({
+      updated: [{ src: "hda", id: "d1" }],
+      unchanged: [
+        { src: "hda", id: "d2", reason: "Galaxy did not return its current annotation." },
+        {
+          src: "hdca",
+          id: "c1",
+          reason: "Galaxy did not return its current annotation; a collection has one from Galaxy 27.0.",
+        },
+      ],
+    });
+  });
+
   it.each([
     ["", {}, "history_id must not be empty."],
     [" ", { datasetIds: ["d1"] }, "history_id must not be empty."],

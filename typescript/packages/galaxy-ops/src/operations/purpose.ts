@@ -175,6 +175,9 @@ const replaceable = (annotation: unknown): boolean =>
   (typeof annotation === "string" && annotation.startsWith(PURPOSE_NOTE_PREFIX));
 
 const NOT_OURS = "Its annotation was not written by these tools.";
+// A reply without the annotation key says nothing of what is there, so nothing is written.
+const NOT_READ = "Galaxy did not return its current annotation.";
+const COLLECTION_NOT_READ = "Galaxy did not return its current annotation; a collection has one from Galaxy 27.0.";
 
 async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
   // As the other server refuses them: there, an empty id changes the path bioblend builds.
@@ -211,7 +214,9 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
   if (targets === null) {
     // The history's own purpose fails the way update_history does when Galaxy refuses.
     const current = await legacyGet(ctx, `/api/histories/${encodeURIComponent(i.historyId)}`);
-    if (!replaceable(annotationOf(current))) {
+    if (!hasAnnotation(current)) {
+      unchanged.push({ src: "history", id: i.historyId, reason: NOT_READ });
+    } else if (!replaceable(annotationOf(current))) {
       unchanged.push({ src: "history", id: i.historyId, reason: NOT_OURS });
     } else {
       await updateHistory({ historyId: i.historyId, annotation: note }, ctx);
@@ -246,6 +251,10 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
     if (holder != null && holder !== i.historyId) {
       // Galaxy finds an item by its id alone, in whichever history holds it.
       unchanged.push({ src, id, reason: "It is not in this history." });
+      continue;
+    }
+    if (!hasAnnotation(current)) {
+      unchanged.push({ src, id, reason: kind === "dataset" ? NOT_READ : COLLECTION_NOT_READ });
       continue;
     }
     if (!replaceable(annotationOf(current))) {
@@ -288,6 +297,9 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedPurposes> {
   }
   return { updated, unchanged };
 }
+
+const hasAnnotation = (item: unknown): boolean =>
+  item !== null && typeof item === "object" && Object.hasOwn(item, "annotation");
 
 const annotationOf = (item: unknown): unknown =>
   item !== null && typeof item === "object" ? (item as { annotation?: unknown }).annotation : undefined;

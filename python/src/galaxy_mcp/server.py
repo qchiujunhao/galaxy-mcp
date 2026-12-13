@@ -3078,6 +3078,11 @@ def update_purpose(
         return f"{what} (HTTP {status})." if isinstance(status, int) else f"{what}."
 
     not_ours = "Its annotation was not written by these tools."
+    # A reply without the annotation key says nothing of what is there, so nothing is written.
+    not_read = "Galaxy did not return its current annotation."
+    collection_not_read = (
+        "Galaxy did not return its current annotation; a collection has one from Galaxy 27.0."
+    )
     updated: list[dict[str, str]] = []
     unchanged: list[dict[str, str]] = []
     if targets is None:
@@ -3086,8 +3091,9 @@ def update_purpose(
             current = gi.histories.show_history(history_id)
         except Exception as e:
             raise ValueError(format_error("Update purpose", e)) from e
-        annotation = current.get("annotation") if isinstance(current, dict) else None
-        if not replaceable(annotation):
+        if not isinstance(current, dict) or "annotation" not in current:
+            unchanged.append({"src": "history", "id": history_id, "reason": not_read})
+        elif not replaceable(current["annotation"]):
             unchanged.append({"src": "history", "id": history_id, "reason": not_ours})
         else:
             try:
@@ -3119,7 +3125,11 @@ def update_purpose(
             # Galaxy finds an item by its id alone, in whichever history holds it.
             unchanged.append({"src": src, "id": item_id, "reason": "It is not in this history."})
             continue
-        if not replaceable(current.get("annotation")):
+        if "annotation" not in current:
+            reason = not_read if kind == "dataset" else collection_not_read
+            unchanged.append({"src": src, "id": item_id, "reason": reason})
+            continue
+        if not replaceable(current["annotation"]):
             unchanged.append({"src": src, "id": item_id, "reason": not_ours})
             continue
         try:
