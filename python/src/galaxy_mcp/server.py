@@ -3041,6 +3041,10 @@ def update_purpose(
         GalaxyResult whose data lists each item updated as {src, id}, src being history,
         hda or hdca, and, under unchanged, each one left as it was with the reason.
     """
+    # An empty id would change the path bioblend builds: with no history id, a dataset's
+    # id lands where the history's goes.
+    if not history_id.strip():
+        raise ValueError("history_id must not be empty. Nothing was sent to Galaxy.")
     targets: list[tuple[str, str]] | None = None
     if dataset_ids is not None or collection_ids is not None:
         targets = [("dataset", item_id) for item_id in dict.fromkeys(dataset_ids or [])] + [
@@ -3050,6 +3054,11 @@ def update_purpose(
             raise ValueError(
                 f"dataset_ids and collection_ids must name 1 to {MAX_PURPOSE_ITEMS} items "
                 "together, or be left out to rewrite the history's purpose. Nothing was sent "
+                "to Galaxy."
+            )
+        if any(not item_id.strip() for _, item_id in targets):
+            raise ValueError(
+                "dataset_ids and collection_ids must not hold an empty id. Nothing was sent "
                 "to Galaxy."
             )
     note = _purpose_note(

@@ -246,6 +246,33 @@ class TestUpdatePurpose:
             "out to rewrite the history's purpose. Nothing was sent to Galaxy."
         )
 
+    @pytest.mark.parametrize(
+        ("history_id", "ids", "sentence"),
+        [
+            ("", {}, "history_id must not be empty."),
+            (" ", {"dataset_ids": ["d1"]}, "history_id must not be empty."),
+            (
+                "h1",
+                {"dataset_ids": ["d1", ""]},
+                "dataset_ids and collection_ids must not hold an empty id.",
+            ),
+            (
+                "h1",
+                {"collection_ids": [" "]},
+                "dataset_ids and collection_ids must not hold an empty id.",
+            ),
+        ],
+    )
+    def test_refuses_an_empty_id_before_asking_galaxy(
+        self, mock_galaxy_instance, history_id, ids, sentence
+    ):
+        with _connected(mock_galaxy_instance), pytest.raises(ValueError) as err:
+            update_purpose_fn(history_id, "x", **ids)
+        assert str(err.value) == f"{sentence} Nothing was sent to Galaxy."
+        mock_galaxy_instance.histories.show_history.assert_not_called()
+        mock_galaxy_instance.histories.show_dataset.assert_not_called()
+        mock_galaxy_instance.make_get_request.assert_not_called()
+
     def test_one_limit_per_target(self, mock_galaxy_instance):
         with _connected(mock_galaxy_instance), pytest.raises(ValueError) as err:
             update_purpose_fn("h1", "x" * 1001)
