@@ -106,7 +106,9 @@ class TestRunToolPurpose:
         mock_galaxy_instance.make_put_request.assert_not_called()
         assert "urpose" not in result.message
 
-    @pytest.mark.parametrize("purpose", ["two\nlines", "x" * 301])
+    @pytest.mark.parametrize(
+        "purpose", ["two\nlines", "two\u2028lines", "two\u2029paragraphs", "x" * 301]
+    )
     def test_refuses_a_purpose_that_is_not_one_short_paragraph(self, mock_galaxy_instance, purpose):
         with _connected(mock_galaxy_instance), pytest.raises(ValueError) as err:
             run_tool_fn("h1", "fastqc", {}, purpose=purpose)

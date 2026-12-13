@@ -23,8 +23,9 @@ export const PURPOSE_NOTE_PREFIX = "AI assistant: ";
 export const ITEM_PURPOSE_MAX_CHARS = 300;
 export const HISTORY_PURPOSE_MAX_CHARS = 1000;
 export const MAX_PURPOSE_ITEMS = 100;
+// Control characters, and the line and paragraph separators, which also break a line.
 // eslint-disable-next-line no-control-regex
-const CONTROL_CHARACTER = /[\x00-\x1f\x7f-\x9f]/;
+const CONTROL_CHARACTER = /[\x00-\x1f\x7f-\x9f\u2028\u2029]/;
 
 /** The annotation a purpose is saved as, or null without one. Refused before sending. */
 export function purposeNote(

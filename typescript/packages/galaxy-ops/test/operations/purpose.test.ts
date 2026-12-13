@@ -38,7 +38,8 @@ describe("purposeNote", () => {
     expect(purposeNote("🧬".repeat(300), 300)).toBe(`AI assistant: ${"🧬".repeat(300)}`);
   });
 
-  it.each(["", "   ", "two\nlines", "tab\there", "x".repeat(301)])("refuses %j", (purpose) => {
+  const notOneParagraph = ["", "   ", "two\nlines", "tab\there", "two\u2028lines", "two\u2029paragraphs", "x".repeat(301)];
+  it.each(notOneParagraph)("refuses %j", (purpose) => {
     expect(() => purposeNote(purpose, 300)).toThrow(
       new GalaxyValidationError(
         "purpose must be one paragraph of 1 to 300 characters, without line breaks. " + "Nothing was sent to Galaxy.",

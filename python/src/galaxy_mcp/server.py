@@ -2443,7 +2443,8 @@ PURPOSE_NOTE_PREFIX = "AI assistant: "
 ITEM_PURPOSE_MAX_CHARS = 300
 HISTORY_PURPOSE_MAX_CHARS = 1000
 MAX_PURPOSE_ITEMS = 100
-_CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+# Control characters, and the line and paragraph separators, which also break a line.
+_CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 
 
 def _purpose_note(purpose: str | None, max_chars: int, *, optional: bool = False) -> str | None:
