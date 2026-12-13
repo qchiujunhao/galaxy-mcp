@@ -18,7 +18,8 @@ const input = {
     .describe(
       "What the history is for, as briefly as makes it clear when it is opened in Galaxy later: usually the " +
         "question, the input data and the planned steps; one paragraph, at most 1000 characters. Saved as the " +
-        "history's annotation, which is kept in Galaxy: the analysis purpose only, no personal details. " +
+        "history's annotation, and the result message says whether it was. It is kept in Galaxy: the analysis " +
+        "purpose only, no personal details. " +
         "Optional; update_purpose rewrites it as the analysis moves on.",
     ),
 };

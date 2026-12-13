@@ -2590,8 +2590,10 @@ def run_tool(
         purpose: Why this run is submitted, as briefly as makes it clear, e.g. "Check
                  read quality before trimming"; one paragraph, at most 300 characters.
                  Saved as the annotation of the outputs Galaxy reports, so the reason
-                 stays next to the result. It is kept in Galaxy: the analysis purpose
-                 only, no personal details. Optional.
+                 stays next to the result; a collection keeps one only from Galaxy
+                 27.0, and the result message says how many outputs kept it. It is
+                 kept in Galaxy: the analysis purpose only, no personal details.
+                 Optional.
 
     Returns:
         GalaxyResult with:
@@ -2895,8 +2897,8 @@ def create_history(history_name: str, purpose: str | None = None) -> GalaxyResul
         purpose: What the history is for, as briefly as makes it clear when it is opened
                  in Galaxy later: usually the question, the input data and the planned
                  steps; one paragraph, at most 1000 characters. Saved as the history's
-                 annotation, which is kept in Galaxy: the analysis purpose only, no
-                 personal details. Optional;
+                 annotation, and the result message says whether it was. It is kept in
+                 Galaxy: the analysis purpose only, no personal details. Optional;
                  update_purpose rewrites it as the analysis moves on.
 
     Returns:

@@ -101,7 +101,7 @@
               }
             ],
             "default": null,
-            "description": "What the history is for, as briefly as makes it clear when it is opened\n     in Galaxy later: usually the question, the input data and the planned\n     steps; one paragraph, at most 1000 characters. Saved as the history's\n     annotation, which is kept in Galaxy: the analysis purpose only, no\n     personal details. Optional;\n     update_purpose rewrites it as the analysis moves on."
+            "description": "What the history is for, as briefly as makes it clear when it is opened\n     in Galaxy later: usually the question, the input data and the planned\n     steps; one paragraph, at most 1000 characters. Saved as the history's\n     annotation, and the result message says whether it was. It is kept in\n     Galaxy: the analysis purpose only, no personal details. Optional;\n     update_purpose rewrites it as the analysis moves on."
           }
         },
         "required": [
@@ -1699,7 +1699,7 @@
               }
             ],
             "default": null,
-            "description": "Why this run is submitted, as briefly as makes it clear, e.g. \"Check\n     read quality before trimming\"; one paragraph, at most 300 characters.\n     Saved as the annotation of the outputs Galaxy reports, so the reason\n     stays next to the result. It is kept in Galaxy: the analysis purpose\n     only, no personal details. Optional."
+            "description": "Why this run is submitted, as briefly as makes it clear, e.g. \"Check\n     read quality before trimming\"; one paragraph, at most 300 characters.\n     Saved as the annotation of the outputs Galaxy reports, so the reason\n     stays next to the result; a collection keeps one only from Galaxy\n     27.0, and the result message says how many outputs kept it. It is\n     kept in Galaxy: the analysis purpose only, no personal details.\n     Optional."
           }
         },
         "required": [
