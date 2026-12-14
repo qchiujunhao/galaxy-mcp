@@ -2,10 +2,11 @@
  * The page behind each MCP Apps card: a compact list the user can page, collapse and open.
  *
  * The host renders the page in a sandboxed frame when a `show_*` tool returns, and hands it that
- * tool's arguments and result. The card never talks to Galaxy and holds no credential: "Show
- * more" first reveals rows it already has, then asks the host to call the card's read tool for
- * the next page (from the result's `next_offset`, with the arguments the card was opened with).
- * The page has no external scripts, styles or images.
+ * tool's arguments and result. The card holds no credential and reads Galaxy only through the
+ * host: "Show more" first reveals rows it already has, then asks the host to call the card's read
+ * tool for the next page (from the result's `next_offset`, with the arguments the card was opened
+ * with). The page has no external scripts, styles or images. The one time a card reaches Galaxy
+ * itself is a card that takes uploads sending the user's file to its upload address; see `upload`.
  *
  * Protocol: https://github.com/modelcontextprotocol/ext-apps (`ui/initialize`,
  * `ui/notifications/tool-input` and `tool-result`, `tools/call`, `ui/request-display-mode`,
@@ -40,6 +41,13 @@ export interface CardSpec {
    */
   row: string;
   empty: string;
+  /**
+   * Offer an Upload file button that adds a file from the user's device to the history named by
+   * the opening call's `history_id`. Shown only where the server offers start_file_upload and
+   * finish_file_upload, which is when `registerCard` is given the Galaxy origins to reach, and only
+   * once the frame has reached the tus endpoint the opening result names as `upload_endpoint`.
+   */
+  upload?: boolean;
 }
 
 const STEP = 5;
@@ -62,7 +70,7 @@ export function galaxyLabel(baseUrl: string | undefined): string | undefined {
  * The page for one card. `galaxy` names the Galaxy it shows, under its title. With several
  * Galaxies it is a label for each server name, and the card shows the one its result came from.
  */
-export function cardPage(card: CardSpec, galaxy?: string | Record<string, string>): string {
+export function cardPage(card: CardSpec, galaxy?: string | Record<string, string>, uploads = false): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -148,6 +156,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   const GALAXY = ${JSON.stringify(typeof galaxy === "string" ? galaxy : null)};
   const ORIGINS = ${JSON.stringify(typeof galaxy === "object" ? galaxy : {})};
   const EMPTY = ${JSON.stringify(card.empty)};
+  const UPLOADS = ${uploads && card.upload === true};
   const read = ${card.read};
   const rowOf = ${card.row};
   const root = document.getElementById("card");
@@ -166,6 +175,22 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   let loading = false;
   let failure = null;
   let origin = GALAXY;
+  let uploadEndpoint = null; // Galaxy's tus endpoint, from the opening result
+  let probed = false;
+  let probeRun = 0; // counts probes, so only the latest one's answer is kept
+  let reachable = false; // whether this frame can reach that endpoint and read its answers
+  let uploadable = null; // the history the last result said takes uploads (the user's own, and live), or null
+  let sending = null; // { name, sent, size } while a file goes to Galaxy
+  let uploaded = null; // what the last upload came to: { text, failed, place }
+  let picking = null; // the Galaxy and history the card showed when Upload file was clicked
+  let showing = null; // the history the last result was about
+  let named = null; // the Galaxy the host's last input named, if any
+  let views = 0; // counts results shown, so a refresh asked for before the latest one is dropped
+  const picker = el("input", { type: "file", hidden: true, onchange: () => {
+    const file = picker.files?.[0];
+    picker.value = "";
+    if (file) uploadFile(file);
+  } });
 
   function post(message) {
     window.parent.postMessage(message, "*");
@@ -196,7 +221,10 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     } else if (message.method === "ui/notifications/tool-input") {
       const args = message.params?.arguments ?? {};
       opening = args;
+      named = typeof args.server === "string" ? args.server : null;
       for (const key of KEEP) if (args[key] !== undefined) kept[key] = args[key];
+      // A reused frame may now open the history its last result was about.
+      if (view) render();
     } else if (message.method === "ui/notifications/tool-result") {
       show(message.params);
     } else if (message.method === "ui/resource-teardown") {
@@ -303,11 +331,29 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
 
   function show(result) {
     try {
-      view = read(follow(envelope(result)), kept);
+      views++;
+      const answer = follow(envelope(result));
+      // Each opening result says where uploads go and whether this history takes them; a route
+      // other than the one probed is probed afresh.
+      const endpoint = typeof answer?.data?.upload_endpoint === "string" ? answer.data.upload_endpoint : null;
+      if (endpoint !== uploadEndpoint) {
+        uploadEndpoint = endpoint;
+        probed = false;
+        reachable = false;
+        probeRun++;
+      }
+      // Held as the history it was said of; the button checks it against the one the card would
+      // upload into, whichever of the two arrives last.
+      showing = typeof answer?.data?.history_id === "string" ? answer.data.history_id : null;
+      uploadable = answer?.data?.history_uploadable === true ? showing : null;
+      view = read(answer, kept);
       failure = null;
       shown = Math.min(STEP, view.items.length);
+      probe();
     } catch (error) {
       view = null;
+      showing = null;
+      uploadable = null;
       failure = error.message;
     }
     opened = null;
@@ -315,6 +361,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   }
 
   async function reopen() {
+    // A route whose last probe failed is asked again with the retry.
+    if (!reachable) probed = false;
     loading = true;
     render();
     try {
@@ -353,6 +401,220 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     }
   }
 
+  /**
+   * Whether this frame can reach Galaxy's tus endpoint and read its answers, asked once per route
+   * the card is handed (and again on Retry after a failed probe), before Upload file is offered. A
+   * host that keeps the frame in, or a Galaxy that does not answer cross-origin requests or keeps
+   * the tus headers from them, leaves the button out.
+   *
+   * It first asks after an upload that does not exist, with the HEAD an upload's resume uses. tusd
+   * or rustus answers 404 with tus 1.0.0 readable where the headers are exposed; tusd exposes them
+   * on such answers but not on OPTIONS. Galaxy's built-in tus server (tuspyserver) answers that 404
+   * without the version, so OPTIONS, which it answers with one, is asked next: that serves
+   * tuspyserver behind a proxy that exposes the tus headers. Galaxy alone exposes none, so it
+   * never shows the button.
+   */
+  async function probe() {
+    if (probed || !UPLOADS || !canCallTools || !uploadEndpoint) return;
+    probed = true;
+    const run = ++probeRun;
+    const asked = uploadEndpoint;
+    const ask = (method, url) =>
+      fetch(url, { method, headers: { "Tus-Resumable": "1.0.0" }, credentials: "omit", redirect: "error" });
+    const speaks = (response, header) => (response.headers.get(header) || "").split(",").map((v) => v.trim()).includes("1.0.0");
+    try {
+      const head = await ask("HEAD", asked + "probe");
+      let found = (head.status === 404 || head.status === 410) && speaks(head, "Tus-Resumable");
+      if (!found) {
+        const options = await ask("OPTIONS", asked);
+        found = options.ok && speaks(options, "Tus-Version");
+      }
+      // An answer to an earlier probe says nothing about the route the card is on now.
+      if (run === probeRun) reachable = found;
+    } catch {
+      if (run === probeRun) reachable = false;
+    }
+    render();
+  }
+
+  /**
+   * Where the card is: the Galaxy the host's last input named, the Galaxy that answered, the
+   * history it asks for and the history its last result showed. An input or a result for
+   * anywhere else changes it, whichever of the two arrives first.
+   */
+  function place() {
+    return JSON.stringify([named, kept.server ?? null, kept.history_id ?? null, showing]);
+  }
+
+  /** A note about an upload, shown while the card is where it was written. */
+  function note(text, failed = false) {
+    uploaded = { text, failed, place: place() };
+  }
+
+  /** Whether Upload file is on offer: the route answers, and the history the card is on takes uploads. */
+  function canUpload() {
+    return Boolean(UPLOADS && reachable && canCallTools && view && kept.history_id && uploadable === kept.history_id);
+  }
+
+  /**
+   * The user's file, from this frame straight to Galaxy with tus: the server opens the upload and
+   * makes the dataset, and the bytes never pass through it.
+   */
+  async function uploadFile(file) {
+    if (sending) return;
+    // The host may have moved the card on while the picker was open.
+    if (place() !== picking) {
+      note("The card moved to another history while the file was picked, so nothing was sent.", true);
+      return render();
+    }
+    if (!canUpload()) {
+      note("This history no longer takes uploads, so nothing was sent.", true);
+      return render();
+    }
+    if (!file.size) {
+      note("The file is empty.", true);
+      return render();
+    }
+    // Where the file goes is fixed now: a frame reused meanwhile changes none of it.
+    const historyId = kept.history_id;
+    const historyName = view.title;
+    const endpoint = uploadEndpoint;
+    const target = kept.server ? { server: kept.server } : {};
+    sending = { name: file.name, sent: 0, size: file.size };
+    uploaded = null;
+    render();
+    try {
+      const started = envelope(await request("tools/call", { name: "start_file_upload", arguments: { ...target, file_name: file.name, size: file.size } })).data;
+      // The file goes only to the route this card probed, whatever the result says.
+      if (!onRoute(started?.upload_url, endpoint)) throw new Error("Galaxy named an upload address outside its upload route, so nothing was sent.");
+      await sendFile(file, started.upload_url, started.chunk_bytes);
+      const added = envelope(await request("tools/call", {
+        name: "finish_file_upload",
+        arguments: { ...target, history_id: historyId, session_id: started.session_id, file_name: file.name },
+      })).data;
+      // Named by its number, since in the default order a long history lists it out of sight.
+      const hid = added?.outputs?.[0]?.hid;
+      const dataset = typeof hid === "number" ? " as dataset " + hid : "";
+      // The list is refreshed only if it still shows that history.
+      let unrefreshed = "";
+      if (place() === picking) {
+        await refresh().catch((error) => {
+          unrefreshed = " The list could not be refreshed: " + error.message;
+        });
+      }
+      // Worded once the refresh is in, so a card moved meanwhile names the history.
+      const here = place() === picking;
+      const into = here ? dataset || " to this history" : " to " + (historyName || "the history it was picked for") + dataset;
+      note("Added " + file.name + into + "." + (here ? unrefreshed : ""));
+    } catch (error) {
+      note(String(error.message).replace(/^Error calling tool '\\w+': /, ""), true);
+    } finally {
+      sending = null;
+      render();
+    }
+  }
+
+  /** Whether \`url\` is an upload under the probed \`endpoint\`, compared as a browser reads both. */
+  function onRoute(url, endpoint) {
+    try {
+      const upload = new URL(url);
+      const route = new URL(endpoint);
+      return upload.origin === route.origin && upload.pathname.startsWith(route.pathname) && upload.pathname.length > route.pathname.length;
+    } catch {
+      return false;
+    }
+  }
+
+  /** tus PATCH requests of at most \`chunk\` bytes, picking up from what Galaxy holds after a dropped connection. */
+  async function sendFile(file, url, chunk) {
+    // No redirects, as on the servers: a 307 would carry the file to wherever it points.
+    const send = (method, headers = {}, body) =>
+      fetch(url, { method, headers: { "Tus-Resumable": "1.0.0", ...headers }, body, credentials: "omit", redirect: "error" });
+    // Before each resume a pause that doubles: 1, 2, then 4 seconds.
+    const pause = (retry) => new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** (retry - 1)));
+    // What a connection that keeps dropping says once the retries are spent, in the card's words.
+    const dropped = (error) =>
+      error instanceof TypeError ? new Error("The connection to Galaxy kept dropping, so the upload stopped. Try again.") : error;
+    let offset = 0;
+    let furthest = 0; // the most Galaxy has said it holds
+    let retries = 0;
+    while (offset < file.size) {
+      const end = Math.min(file.size, offset + chunk);
+      try {
+        const response = await send("PATCH", { "Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream" }, file.slice(offset, end));
+        if (response.status !== 204) {
+          // Worth a resume: 409, an offset Galaxy disagrees with; 423, tusd still holding the upload
+          // for a request whose connection dropped; a 5xx.
+          const retriable = response.status === 409 || response.status === 423 || response.status >= 500;
+          throw Object.assign(new Error("Galaxy refused the file (HTTP " + response.status + ")."), { final: !retriable });
+        }
+        // A host may hide the header from the frame; Galaxy then holds the whole chunk.
+        const reported = response.headers.get("Upload-Offset");
+        const next = reported === null ? end : Number(reported);
+        if (!(next > offset && next <= end)) throw Object.assign(new Error("Galaxy did not take the file."), { final: true });
+        offset = next;
+      } catch (error) {
+        if (error.final) throw error;
+        if (++retries > 3) throw dropped(error);
+        await pause(retries);
+        // Ask Galaxy what it holds. No answer to that either, before Galaxy is known to have
+        // taken a byte, means this host does not let the card reach Galaxy.
+        const { head, failed } = await send("HEAD").then((head) => ({ head }), (failed) => ({ failed }));
+        if (failed) {
+          if (furthest === 0 && failed instanceof TypeError) {
+            throw new Error("The card could not reach Galaxy from this app. Upload the file in Galaxy's web page instead.");
+          }
+          continue; // the next try, or its failure, says more
+        }
+        // Still locked, or Galaxy in trouble: try again, after the next pause if that fails too.
+        if (head.status === 423 || head.status >= 500) continue;
+        if (head.status === 404 || head.status === 410) {
+          throw new Error("Galaxy no longer has this upload; it may have expired. Upload the file again.");
+        }
+        const held = Number(head.headers.get("Upload-Offset") ?? NaN);
+        if (!head.ok || !Number.isSafeInteger(held) || held < 0 || held > file.size) throw dropped(error);
+        offset = held;
+      }
+      // Retries start over only past the furthest Galaxy has taken, so a rollback cannot loop.
+      if (offset > furthest) {
+        furthest = offset;
+        retries = 0;
+      }
+      sending.sent = offset;
+      render();
+    }
+  }
+
+  /** The history again from its first row, so the new dataset shows; the card keeps its title. */
+  async function refresh() {
+    const run = views;
+    const asked = place();
+    // A result shown meanwhile, or a move, replaced the list this was asked for or left none;
+    // then neither its answer nor its failure is the card's any more.
+    const stale = () => run !== views || asked !== place() || !view;
+    let result;
+    try {
+      result = await request("tools/call", { name: PAGE_TOOL, arguments: { ...kept, limit: FETCH, offset: 0 } });
+    } catch (error) {
+      if (stale()) return;
+      throw error;
+    }
+    if (stale()) return;
+    const page = read(envelope(result), kept);
+    view = { ...view, items: page.items, total: page.total, nextOffset: page.nextOffset };
+    shown = Math.min(Math.max(shown, STEP), view.items.length);
+    opened = null;
+    failure = null;
+  }
+
+  function uploadNote() {
+    if (sending) {
+      const percent = sending.size ? Math.floor((sending.sent / sending.size) * 100) : 100;
+      return el("p", { className: "status upload", aria: { live: "polite" } }, "Uploading " + sending.name + ": " + percent + "%");
+    }
+    return uploaded?.place === place() ? el("p", { className: uploaded.failed ? "error" : "status upload", aria: { live: "polite" } }, uploaded.text) : null;
+  }
+
   async function toggleFullscreen() {
     try {
       const result = await request("ui/request-display-mode", { mode: displayMode === "fullscreen" ? "inline" : "fullscreen" });
@@ -373,6 +635,13 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
         ),
       ),
       el("div", { className: "header-actions" },
+        canUpload()
+          ? el("button", { type: "button", className: "link", disabled: Boolean(sending) || loading, onclick: () => {
+            picking = place();
+            picker.click();
+          } }, "Upload file")
+          : null,
+        UPLOADS ? picker : null,
         displayModes.includes("fullscreen")
           ? el("button", { type: "button", className: "link", onclick: toggleFullscreen }, displayMode === "fullscreen" ? "Exit full screen" : "Full screen")
           : null,
@@ -382,8 +651,9 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     // What is shown, and how much of it: kept when the card is collapsed.
     const status = el("p", { className: "status" },
       view ? [view.scope, counts()].filter(Boolean).join(" \\u00b7 ") : failure ? "Could not load" : "Waiting for Galaxy\\u2026");
-    if (collapsed) return root.replaceChildren(header, status);
-    root.replaceChildren(header, status, ...(opened === null ? list() : detail()).filter(Boolean));
+    const note = uploadNote();
+    if (collapsed) return root.replaceChildren(header, status, ...[note].filter(Boolean));
+    root.replaceChildren(header, status, ...[note, ...(opened === null ? list() : detail())].filter(Boolean));
   }
 
   function list() {
@@ -413,7 +683,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     const more = shown < view.items.length || (PAGE_TOOL && view.nextOffset !== null && canCallTools);
     const actions = [
       shown > STEP ? el("button", { type: "button", className: "link", onclick: () => { shown = Math.max(STEP, shown - STEP); render(); } }, "Show less") : null,
-      more || failure ? el("button", { type: "button", className: "link", disabled: loading, onclick: showMore }, loading ? "Loading\\u2026" : failure ? "Retry" : "Show more") : null,
+      // Paging waits for an upload, whose refresh replaces the rows a page would add to.
+      more || failure ? el("button", { type: "button", className: "link", disabled: loading || Boolean(sending), onclick: showMore }, loading ? "Loading\\u2026" : failure ? "Retry" : "Show more") : null,
     ].filter(Boolean);
     return [
       view.caption ? el("p", { className: "note" }, el("b", {}, "Assistant note"), view.caption) : null,
@@ -453,6 +724,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     canCallTools = Boolean(result?.hostCapabilities?.serverTools);
     applyHost(result?.hostContext);
     render();
+    probe();
     post({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
     // Sizes are reported once the host has the card, starting now; collapsing shrinks it.
     new ResizeObserver(() => {
@@ -468,10 +740,21 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
 `;
 }
 
-/** Serve a card's page. A tool shows it by naming its URI in `_meta.ui.resourceUri`. */
-export function registerCard(server: McpServer, name: string, card: CardSpec, galaxy?: string | Record<string, string>): void {
-  const html = cardPage(card, galaxy);
-  const meta = { ui: { prefersBorder: false } };
+/**
+ * Serve a card's page. A tool shows it by naming its URI in `_meta.ui.resourceUri`. With
+ * `uploadTo`, the Galaxy origins a card that takes uploads may send a file to, the card offers its
+ * Upload file button and its frame is allowed to connect to those origins and nowhere else.
+ */
+export function registerCard(
+  server: McpServer,
+  name: string,
+  card: CardSpec,
+  galaxy?: string | Record<string, string>,
+  uploadTo?: string[],
+): void {
+  const uploads = card.upload === true && uploadTo !== undefined;
+  const html = cardPage(card, galaxy, uploads);
+  const meta = { ui: { prefersBorder: false, ...(uploads && { csp: { connectDomains: uploadTo } }) } };
   server.registerResource(name, card.uri, { title: card.title, mimeType: MIME_TYPE, _meta: meta }, (uri) => ({
     contents: [{ uri: uri.href, mimeType: MIME_TYPE, text: html, _meta: meta }],
   }));

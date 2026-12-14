@@ -4,10 +4,11 @@ import { z, type ZodRawShape } from "zod";
 import {
   allOperations,
   describeOperation,
-  getHistoryName,
+  getHistoryHeading,
   getSelectedDatasets,
   MAX_SELECTED_DATASETS,
   runWithEnvelope,
+  uploadRouteOf,
   type GalaxyContext,
 } from "@galaxyproject/galaxy-ops";
 import { galaxyLabel, registerCard, type CardSpec } from "./apps/card-page.js";
@@ -159,8 +160,11 @@ export interface ServerOptions {
   serverParameter?: "auto" | "always";
 }
 
-/** What a show_* tool adds to its read's `data` for the card, from the operation's own input. */
-type Also = (input: Record<string, unknown>, ctx: GalaxyContext) => Promise<Record<string, unknown>>;
+/**
+ * What a show_* tool adds to its read's `data` for the card, from the operation's own input.
+ * `uploads` says whether this server's card offers Upload file.
+ */
+type Also = (input: Record<string, unknown>, ctx: GalaxyContext, uploads: boolean) => Promise<Record<string, unknown>>;
 
 /**
  * Cards over a read. Each show_* tool runs an existing read and returns what it returns, with at
@@ -189,10 +193,14 @@ const readCards: { name: string; operation: string; card: CardSpec; guidance: st
       "to see something, and show at most one card per reply across all of them. For your own lookups and " +
       "polling use get_history_contents, which shows nothing. To show only some datasets, use show_datasets.",
     // The card is titled with the history's name, which its contents do not carry. A history
-    // that will not give its name is still shown, under the card's own title.
-    also: async (input, ctx) => {
-      const name = await getHistoryName(String(input.historyId), ctx).catch(() => undefined);
-      return name === undefined ? {} : { history_name: name };
+    // that will not give its name is still shown, under the card's own title. Where the card
+    // can upload, the same read says whether this history takes uploads; unknown means no.
+    also: async (input, ctx, uploads) => {
+      const heading = await getHistoryHeading(String(input.historyId), ctx, { uploads }).catch(() => undefined);
+      return {
+        ...(heading?.name !== undefined && { history_name: heading.name }),
+        ...(uploads && { history_uploadable: heading?.uploadable === true }),
+      };
     },
   },
 ];
@@ -200,14 +208,38 @@ const readCards: { name: string; operation: string; card: CardSpec; guidance: st
 /**
  * With the cards on, a card's frame can call this server's tools. A card only pages through and
  * reopens the reads its own definition names, so every other tool is kept to the model: a fault in
- * a card's page can then reach nothing that writes. The list is read off the cards, so a card
- * that pages through another tool is allowed that tool by being defined.
+ * a card's page can then reach nothing that writes but the upload of a file the user picked. The
+ * list is read off the cards, so a card that pages through another tool is allowed that tool by
+ * being defined; CARD_UPLOAD is added where the server offers it.
  */
 const CARD_CALLABLE = new Set(
   [...readCards.map(({ card }) => card), datasetsCard]
     .flatMap((card) => [card.pageTool, card.openTool])
     .filter((tool): tool is string => tool !== undefined),
 );
+const CARD_UPLOAD = ["start_file_upload", "finish_file_upload"];
+
+/**
+ * Galaxy's tus endpoint, which a card that takes uploads probes from its frame before it offers
+ * Upload file: the route start_file_upload's addresses lie under. It carries no user, password,
+ * query or fragment from the configured URL.
+ */
+const uploadEndpoint = (ctx: GalaxyContext) => {
+  if (!ctx.baseUrl) return {};
+  try {
+    const { origin, prefix } = uploadRouteOf(ctx.baseUrl);
+    return { upload_endpoint: `${origin}${prefix}` };
+  } catch {
+    return {};
+  }
+};
+
+/**
+ * What a card that can upload is sent besides the read: the route, and whether the history takes
+ * uploads. That is false until show_history's history read says otherwise, and is reserved here
+ * so the budget counts it.
+ */
+const uploadFields = (ctx: GalaxyContext) => ({ ...uploadEndpoint(ctx), history_uploadable: false });
 
 /**
  * One MCP server over one Galaxy context, or over several by name (see servers.ts). Contexts
@@ -232,15 +264,34 @@ export function buildServer(
   const server = new McpServer({ name: "galaxy", version });
   const annotations = toolAnnotations();
   const shapes = new Map<string, ZodRawShape>();
-  const register = (name: string, op: (typeof allOperations)[number], extra: { guidance?: string; _meta?: Record<string, unknown>; also?: Also } = {}) => {
+  // Where the server offers the client upload, the history card offers it to the user too.
+  const cardUploads = apps && !allowLocalFiles;
+  const cardCallable = cardUploads ? new Set([...CARD_CALLABLE, ...CARD_UPLOAD]) : CARD_CALLABLE;
+  const register = (
+    name: string,
+    op: (typeof allOperations)[number],
+    extra: {
+      guidance?: string;
+      note?: string;
+      _meta?: Record<string, unknown>;
+      also?: Also;
+      /**
+       * Added to `data` like `also`, but known before the read, so counted in its budget. What
+       * `also` returns under the same key replaces it.
+       */
+      fixed?: (ctx: GalaxyContext) => Record<string, unknown>;
+      /** Whether the tool's card offers Upload file. */
+      uploads?: boolean;
+    } = {},
+  ) => {
     // Advertised, validated and decoded under the Python parameter names; the op is handed
     // back its own. See wire-names.ts for why the rename stops at the top level.
     const use = galaxyUse(name, op.readOnly !== false);
     // A tool that never reaches Galaxy has no Galaxy to choose.
     const { shape, object, toInput } = wireShape(op, use === "none" ? {} : serverParam);
     shapes.set(name, shape);
-    const description = inWireNames(describeOperation(op), op.input);
-    const meta = apps && !CARD_CALLABLE.has(name)
+    const description = inWireNames(describeOperation(op), op.input) + (extra.note ? ` ${extra.note}` : "");
+    const meta = apps && !cardCallable.has(name)
       ? { ...extra._meta, ui: { ...(extra._meta?.["ui"] as Record<string, unknown> | undefined), visibility: ["model"] } }
       : extra._meta;
     server.registerTool(
@@ -263,9 +314,12 @@ export function buildServer(
         const galaxy = galaxyFor(name, use === "read", args as Record<string, unknown>);
         if ("error" in galaxy) return toolResult(name, { success: false, message: galaxy.error });
         // Started beside the read rather than after it; `also` settles its own failures.
-        const added = extra.also?.(input as Record<string, unknown>, galaxy.ctx);
-        // The budget is measured on what is sent, so on the result with its server named.
-        const tagged = <T extends object>(result: T) => from(result, galaxy.server);
+        const added = extra.also?.(input as Record<string, unknown>, galaxy.ctx, extra.uploads === true);
+        // The budget is measured on what is sent, so on the result with its server named and
+        // what is fixed added.
+        const fixed = extra.fixed?.(galaxy.ctx);
+        const tagged = <T extends { success: boolean; data?: unknown }>(result: T) =>
+          from(fixed && result.success ? { ...result, data: { ...fixed, ...(result.data as object) } } : result, galaxy.server);
         const result = await runWithEnvelope(op as never, input as never, galaxy.ctx, (r) => JSON.stringify(tagged(r)));
         if (result.success && added) Object.assign(result.data as object, await added);
         return toolResult(name, tagged(result));
@@ -273,8 +327,11 @@ export function buildServer(
     );
   };
   const other = otherUpload(allowLocalFiles);
+  const uploadNote =
+    "If a show_history card shows an Upload file button, the user can instead press it to send a file from " +
+    "their device to that history.";
   for (const op of allOperations) {
-    if (!other.has(op.name)) register(op.name, op);
+    if (!other.has(op.name)) register(op.name, op, cardUploads && op.name === "start_file_upload" ? { note: uploadNote } : {});
   }
   // Every connection here was made when the server was built, so each is connected.
   const connections = galaxies.names.map((name) => ({
@@ -316,10 +373,19 @@ export function buildServer(
     const origin = galaxies.named
       ? Object.fromEntries([...labels].map(([name, label]) => [name, shared(label) ? `${name} \u00b7 ${label}` : label]))
       : labelOf(galaxies.names[0]!);
+    const uploadTo = cardUploads
+      ? [...new Set(galaxies.names.flatMap((name) => galaxies.contexts.get(name)!.baseUrl ?? []).map((url) => new URL(url).origin))]
+      : undefined;
     for (const { name, operation, card, guidance, also } of readCards) {
-      registerCard(server, name, card, origin);
+      registerCard(server, name, card, origin, uploadTo);
       const op = allOperations.find((candidate) => candidate.name === operation)!;
-      register(name, op, { guidance, _meta: { ui: { resourceUri: card.uri } }, ...(also && { also }) });
+      // A card that can upload is told where Galaxy's tus endpoint is, for the frame to probe.
+      register(name, op, {
+        guidance,
+        _meta: { ui: { resourceUri: card.uri } },
+        ...(also && { also }),
+        ...(cardUploads && card.upload && { fixed: uploadFields, uploads: true }),
+      });
     }
     registerCard(server, "show_datasets", datasetsCard, origin);
     const shownShape = { ...showDatasetsShape, ...serverParam };
