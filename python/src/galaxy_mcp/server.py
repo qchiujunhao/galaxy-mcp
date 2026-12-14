@@ -1240,7 +1240,7 @@ same shape: pick or create a history, upload data, run a Galaxy tool on the
 data, then read results back from the history.
 
 Two kinds of "tool" exist here and are easy to confuse:
-- MCP tools (registered by this server) are operations like `upload_file`,
+- MCP tools (registered by this server) are operations like `create_history`,
   `run_tool`, `get_histories`, `invoke_workflow`. They appear in tools/list.
 - Galaxy tools (FastQC, Trimmomatic, Bowtie2, ...) are bioinformatics programs
   inside a Galaxy instance. They are NOT in the MCP tools/list. Find them with
@@ -2507,7 +2507,8 @@ def run_tool(
 
     RECOMMENDED WORKFLOW:
     1. Create or select a history: create_history() or get_histories()
-    2. Upload data: upload_file() or upload_file_from_url()
+    2. Upload data: upload_file() (start_file_upload where it is not listed) or
+       upload_file_from_url()
     3. Get tool parameters: get_tool_details(tool_id, io_details=True)
     4. Call this function with properly formatted inputs
     5. Monitor job: get_job_details() or check history contents
@@ -2820,7 +2821,8 @@ def create_history(history_name: str) -> GalaxyResult:
 
     RECOMMENDED WORKFLOW:
     1. Create a history with a descriptive name
-    2. Upload your input data: upload_file() or upload_file_from_url()
+    2. Upload your input data: upload_file() (start_file_upload where it is not
+       listed) or upload_file_from_url()
     3. Run tools on the data: run_tool()
     4. View results: get_history_contents()
 
@@ -2845,7 +2847,8 @@ def create_history(history_name: str) -> GalaxyResult:
         )
 
     NEXT STEPS:
-    - Upload data: upload_file(file_path, history_id)
+    - Upload data: upload_file(file_path, history_id), or start_file_upload where
+      upload_file is not listed
     - Upload from URL: upload_file_from_url(url, history_id)
     - Run a tool: run_tool(history_id, tool_id, inputs)
     """
@@ -3069,7 +3072,8 @@ def get_histories(
     - View history contents: get_history_contents(history_id)
     - Get history details: get_history_details(history_id)
     - Create new history: create_history("Analysis Name")
-    - Upload data: upload_file(file_path, history_id)
+    - Upload data: upload_file(file_path, history_id), or start_file_upload where
+      upload_file is not listed
     """
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
@@ -4277,7 +4281,7 @@ def download_dataset(
         raise ValueError(f"Failed to download dataset '{dataset_id}': {str(e)}") from e
 
 
-@mcp.tool(tags={"datasets", "write", "core"})
+@mcp.tool(tags={"datasets", "write", "core", "local_files"})
 def upload_file(path: str, history_id: str | None = None) -> GalaxyResult:
     """
     Upload a local file to Galaxy for analysis.
@@ -4455,7 +4459,7 @@ def _credential_headers(gi: GalaxyInstance) -> dict[str, str]:
     }
 
 
-@mcp.tool(tags={"datasets", "write", "core"})
+@mcp.tool(tags={"datasets", "write", "core", "client_upload"})
 def start_file_upload(file_name: str, size: int) -> GalaxyResult:
     """
     Open a Galaxy upload for a file you send there yourself. It is for a file on your
@@ -4550,7 +4554,7 @@ def start_file_upload(file_name: str, size: int) -> GalaxyResult:
     )
 
 
-@mcp.tool(tags={"datasets", "write", "core"})
+@mcp.tool(tags={"datasets", "write", "core", "client_upload"})
 def finish_file_upload(history_id: str, session_id: str, file_name: str) -> GalaxyResult:
     """
     Make a dataset of a finished upload. Call it once every byte sent with

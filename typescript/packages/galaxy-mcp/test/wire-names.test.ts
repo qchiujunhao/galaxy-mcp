@@ -44,9 +44,9 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
-async function withClient<T>(use: (client: Client) => Promise<T>): Promise<T> {
+async function withClient<T>(use: (client: Client) => Promise<T>, allowLocalFiles = true): Promise<T> {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const server = buildServer(createGalaxyContext({ baseUrl: "https://g.example", apiKey: "K" }));
+  const server = buildServer(createGalaxyContext({ baseUrl: "https://g.example", apiKey: "K" }), { allowLocalFiles });
   const client = new Client({ name: "wire-names", version: "0" });
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
   try {
@@ -115,19 +115,16 @@ const asked = (route: string): string => {
   return hit!.url;
 };
 
+/** Every tool either kind of server advertises: one offers upload_file, the other the client upload. */
 async function advertised(): Promise<Map<string, { properties: string[]; required: string[] }>> {
-  return withClient(async (client) => {
-    const { tools } = await client.listTools();
-    return new Map(
-      tools.map((t) => {
-        const schema = t.inputSchema as { properties?: object; required?: string[] };
-        return [
-          t.name,
-          { properties: Object.keys(schema.properties ?? {}), required: schema.required ?? [] },
-        ];
-      }),
-    );
-  });
+  const list = (allowLocalFiles: boolean) => withClient(async (client) => (await client.listTools()).tools, allowLocalFiles);
+  const tools = [...(await list(true)), ...(await list(false))];
+  return new Map(
+    tools.map((t) => {
+      const schema = t.inputSchema as { properties?: object; required?: string[] };
+      return [t.name, { properties: Object.keys(schema.properties ?? {}), required: schema.required ?? [] }];
+    }),
+  );
 }
 
 describe("the parameter names this surface advertises", () => {

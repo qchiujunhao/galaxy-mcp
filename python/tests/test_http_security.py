@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
+from fastmcp import Client
 from starlette.applications import Starlette
 from starlette.responses import PlainTextResponse
 from starlette.testclient import TestClient
@@ -208,38 +209,44 @@ class TestLocalFileTools:
         assert result.success
 
 
-def test_upload_blocked_over_a_real_http_request(monkeypatch):
-    """End to end: the guard has to recognise a genuine streamable-http tool call."""
+UPLOADS = {"upload_file", "start_file_upload", "finish_file_upload"}
+
+
+def test_http_offers_the_client_upload_instead_of_upload_file(monkeypatch):
+    """Over HTTP the server cannot read the caller's files, so the client sends the bytes."""
     monkeypatch.delenv("GALAXY_MCP_ALLOW_LOCAL_FILES", raising=False)
     gi = MagicMock()
     headers = {"accept": "application/json, text/event-stream"}
 
+    def post(client, method, params):
+        body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+        return client.post("/mcp", headers=headers, json=body).json()
+
     with (
         patch.object(server, "auth_provider", None),
         patch.dict(server.galaxy_state, {"connected": True, "gi": gi}),
-        patch("os.path.exists", return_value=True),
     ):
         app = server.mcp.http_app(path="/mcp", json_response=True, stateless_http=True)
         with TestClient(app, base_url="http://localhost:8000") as client:
-            response = client.post(
-                "/mcp",
-                headers=headers,
-                json={
-                    "jsonrpc": "2.0",
-                    "id": 1,
-                    "method": "tools/call",
-                    "params": {
-                        "name": "upload_file",
-                        "arguments": {"path": "/etc/passwd", "history_id": "h1"},
-                    },
-                },
+            listed = post(client, "tools/list", {})
+            called = post(
+                client,
+                "tools/call",
+                {"name": "upload_file", "arguments": {"path": "/etc/passwd", "history_id": "h1"}},
             )
 
-    assert response.status_code == 200
-    body = response.json()
-    assert body["result"]["isError"] is True
-    assert "disabled over HTTP" in body["result"]["content"][0]["text"]
+    names = {tool["name"] for tool in listed["result"]["tools"]}
+    assert names & UPLOADS == {"start_file_upload", "finish_file_upload"}
+    assert called["result"]["isError"] is True
     gi.tools.upload_file.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_stdio_offers_upload_file_alone(monkeypatch):
+    monkeypatch.setattr(http_security, "_serving_http", False)
+    async with Client(server.mcp) as client:
+        names = {tool.name for tool in await client.list_tools()}
+    assert names & UPLOADS == {"upload_file"}
 
 
 class TestHeaderEdgeCases:

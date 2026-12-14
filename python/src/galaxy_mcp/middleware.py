@@ -23,6 +23,7 @@ from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import Tool, ToolResult
 
+from galaxy_mcp import http_security
 from galaxy_mcp.servers import (
     DEFAULT_SERVER,
     SERVER_PARAMETER,
@@ -300,6 +301,9 @@ class ToolVisibilityMiddleware(Middleware):
             hidden.add("admin")
         if not self._session_supports_user_tools(state):
             hidden.add("user_tools")
+        # One way to upload a file of the user's: upload_file where this server can read the
+        # caller's files, and the upload the client sends itself everywhere else.
+        hidden.add("client_upload" if http_security.local_files_allowed() else "local_files")
         return hidden
 
     def _session_is_admin(self, state: dict[str, Any]) -> bool:

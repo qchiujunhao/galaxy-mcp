@@ -22,8 +22,10 @@ import { version } from "../package.json";
 /** The one tool that is this server's own rather than an op: it lists the Galaxies it holds. */
 export const CONNECTIONS_TOOL = "get_galaxy_connections";
 
-export function toolNames(): string[] {
-  return [...allOperations.map((op) => op.name), CONNECTIONS_TOOL];
+/** The tools a server built with these options lists, the cards aside. */
+export function toolNames({ allowLocalFiles = true }: Pick<ServerOptions, "allowLocalFiles"> = {}): string[] {
+  const other = otherUpload(allowLocalFiles);
+  return [...allOperations.map((op) => op.name).filter((name) => !other.has(name)), CONNECTIONS_TOOL];
 }
 
 /** MCP annotations for a single op: read-only by default, destructive only when flagged. */
@@ -88,17 +90,21 @@ export function toolResult(
  * sentence (its `require_local_files`), unless the operator turns them back on.
  */
 const localFileTools: Record<string, { uses: (input: Record<string, unknown>) => boolean; action: string; alternative: string }> = {
-  upload_file: {
-    uses: () => true,
-    action: "upload_file",
-    alternative: "Use upload_file_from_url to load data the Galaxy server can fetch itself.",
-  },
   download_dataset: {
     uses: (input) => Boolean(input.filePath),
     action: "download_dataset(file_path=...)",
     alternative: "Omit file_path to receive the content in the response instead.",
   },
 };
+
+/**
+ * One way to upload a file of the user's: upload_file where this server can read the caller's
+ * files, and the upload the client sends itself (start/finish_file_upload) everywhere else. This
+ * is the one a server does not offer.
+ */
+function otherUpload(allowLocalFiles: boolean): Set<string> {
+  return new Set(allowLocalFiles ? ["start_file_upload", "finish_file_upload"] : ["upload_file"]);
+}
 
 export const ALLOW_LOCAL_FILES_ENV = "GALAXY_MCP_ALLOW_LOCAL_FILES";
 export const APPS_ENV = "GALAXY_MCP_APPS";
@@ -266,7 +272,10 @@ export function buildServer(
       },
     );
   };
-  for (const op of allOperations) register(op.name, op);
+  const other = otherUpload(allowLocalFiles);
+  for (const op of allOperations) {
+    if (!other.has(op.name)) register(op.name, op);
+  }
   // Every connection here was made when the server was built, so each is connected.
   const connections = galaxies.names.map((name) => ({
     server: name,

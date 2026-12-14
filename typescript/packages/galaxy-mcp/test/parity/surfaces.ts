@@ -363,10 +363,11 @@ export function pythonSurface(manifest: Manifest): Surface {
  * rather than rebuilt from the op shapes, so a registration bug shows up here too.
  */
 export async function typescriptSurface(): Promise<Surface> {
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const server = buildServer(createGalaxyContext({ baseUrl: "https://galaxy.invalid", apiKey: "not-used" }));
-  const client = new Client({ name: "parity-check", version: "0" });
-  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  // A server offers upload_file or the client upload, by whether it can read the caller's files;
+  // the surface is every tool either kind of deployment offers, as the manifest lists them.
+  const local = await advertisedTools(true);
+  const remote = await advertisedTools(false);
+  const tools = [...local, ...remote.filter((tool) => !local.some((other) => other.name === tool.name))];
   // MCP has no field for what a tool needs from the server, so this side declares it
   // on the op and nowhere else -- over the wire it survives only as a sentence in the
   // description, and `surface.test.ts` is what holds that sentence to the declaration.
@@ -375,31 +376,41 @@ export async function typescriptSurface(): Promise<Surface> {
     ...allOperations.map((op) => [op.name, op.requires] as const),
     [CONNECTIONS_TOOL, undefined],
   ]);
+  return surfaceByName(
+    tools.map((t) => {
+      const advertised = t as unknown as Record<string, unknown>;
+      const where = `${t.name} (advertised)`;
+      if (!declaredRequirements.has(t.name)) {
+        throw new Error(
+          `${t.name} is advertised but is not a registered op, so there is nothing to read ` +
+            "what it needs from the server off",
+        );
+      }
+      return [
+        t.name,
+        {
+          inputSchema: (read(advertised, "inputSchema", "object", where) ?? {}) as JsonSchema,
+          // No tags: an MCP server advertises the read/write split as a hint or not at all.
+          annotations: (read(advertised, "annotations", "object", where) ??
+            {}) as ToolAnnotations,
+          requires: declaredRequirements.get(t.name),
+        },
+      ] as [string, ToolContract];
+    }),
+    "the advertised tools",
+  );
+}
+
+/** The tools one server advertises, with or without local files. */
+async function advertisedTools(allowLocalFiles: boolean) {
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const server = buildServer(createGalaxyContext({ baseUrl: "https://galaxy.invalid", apiKey: "not-used" }), {
+    allowLocalFiles,
+  });
+  const client = new Client({ name: "parity-check", version: "0" });
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
   try {
-    const { tools } = await client.listTools();
-    return surfaceByName(
-      tools.map((t) => {
-        const advertised = t as unknown as Record<string, unknown>;
-        const where = `${t.name} (advertised)`;
-        if (!declaredRequirements.has(t.name)) {
-          throw new Error(
-            `${t.name} is advertised but is not a registered op, so there is nothing to read ` +
-              "what it needs from the server off",
-          );
-        }
-        return [
-          t.name,
-          {
-            inputSchema: (read(advertised, "inputSchema", "object", where) ?? {}) as JsonSchema,
-            // No tags: an MCP server advertises the read/write split as a hint or not at all.
-            annotations: (read(advertised, "annotations", "object", where) ??
-              {}) as ToolAnnotations,
-            requires: declaredRequirements.get(t.name),
-          },
-        ] as [string, ToolContract];
-      }),
-      "the advertised tools",
-    );
+    return (await client.listTools()).tools;
   } finally {
     await client.close();
     await server.close();
