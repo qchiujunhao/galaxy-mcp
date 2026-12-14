@@ -1204,6 +1204,9 @@ describe("the history card's probe of Galaxy's upload route", () => {
       fetchImpl: async (request) => {
         const url = new URL(request instanceof Request ? request.url : String(request));
         if (url.pathname === "/api/histories/h9/contents") return Response.json({ contents: rows, stats: { total_matches: rows.length } });
+        // The history's name and owner come in beside the read, and count in the budget too.
+        if (url.pathname === "/api/histories/h9") return Response.json({ id: "h9", name: "A long-running RNA-seq history ".repeat(4), user_id: "u1" });
+        if (url.pathname === "/api/users/current") return Response.json({ id: "u1" });
         return new Response("not found", { status: 404 });
       },
     });
@@ -1216,7 +1219,7 @@ describe("the history card's probe of Galaxy's upload route", () => {
       rows = Array.from({ length: 100 }, (_, i) => ({ ...contents[0], id: `d${i}`, hid: i + 1, name: "n".repeat(length) }));
       const result = await client.callTool({ name: "show_history", arguments: { history_id: "h9", limit: 100 } });
       const text = (result.content as { text: string }[])[0]!.text;
-      expect(JSON.parse(text).data.upload_endpoint).toBe(TUS_ENDPOINT);
+      expect(JSON.parse(text).data).toMatchObject({ upload_endpoint: TUS_ENDPOINT, history_name: expect.any(String), history_uploadable: true });
       expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(OUTPUT_BUDGET_BYTES);
     }
   });

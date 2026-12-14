@@ -313,15 +313,29 @@ export function buildServer(
         }
         const galaxy = galaxyFor(name, use === "read", args as Record<string, unknown>);
         if ("error" in galaxy) return toolResult(name, { success: false, message: galaxy.error });
-        // Started beside the read rather than after it; `also` settles its own failures.
+        // Started beside the read rather than after it; `also` settles its own failures. The read
+        // waits for it, so what it adds is in hand when the budget is measured.
         const added = extra.also?.(input as Record<string, unknown>, galaxy.ctx, extra.uploads === true);
+        let addedData: Record<string, unknown> | undefined;
+        const run = added
+          ? {
+              ...op,
+              run: async (i: never, c: GalaxyContext) => {
+                const [data, more] = await Promise.all([op.run(i, c), added]);
+                addedData = more;
+                return data;
+              },
+            }
+          : op;
         // The budget is measured on what is sent, so on the result with its server named and
-        // what is fixed added.
+        // what is fixed and added in it.
         const fixed = extra.fixed?.(galaxy.ctx);
         const tagged = <T extends { success: boolean; data?: unknown }>(result: T) =>
-          from(fixed && result.success ? { ...result, data: { ...fixed, ...(result.data as object) } } : result, galaxy.server);
-        const result = await runWithEnvelope(op as never, input as never, galaxy.ctx, (r) => JSON.stringify(tagged(r)));
-        if (result.success && added) Object.assign(result.data as object, await added);
+          from(
+            (fixed || addedData) && result.success ? { ...result, data: { ...fixed, ...(result.data as object), ...addedData } } : result,
+            galaxy.server,
+          );
+        const result = await runWithEnvelope(run as never, input as never, galaxy.ctx, (r) => JSON.stringify(tagged(r)));
         return toolResult(name, tagged(result));
       },
     );
