@@ -4473,7 +4473,8 @@ def start_file_upload(file_name: str, size: int) -> GalaxyResult:
     Sending: tus 1.0.0 PATCH requests to upload_url, in order, each at most chunk_bytes
     long, with the headers Tus-Resumable: 1.0.0, Content-Type:
     application/offset+octet-stream and Upload-Offset: the number of bytes already sent.
-    Galaxy answers each with the new Upload-Offset.
+    Galaxy answers each with the new Upload-Offset. Follow no redirect, on these or on a
+    HEAD to resume: a 307 would resend the bytes elsewhere.
 
     The bytes must be sent by code that can reach upload_url, such as a code environment
     with network access to the Galaxy server. If yours cannot, do not call this: ask the

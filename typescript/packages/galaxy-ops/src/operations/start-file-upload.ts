@@ -110,7 +110,8 @@ export const startFileUploadOp: Operation<typeof input, StartFileUploadResult> =
     "is itself what lets the bytes in, so treat it like one. Sending: tus 1.0.0 PATCH requests to upload_url, in " +
     "order, each at most chunk_bytes long, with the headers Tus-Resumable: 1.0.0, Content-Type: " +
     "application/offset+octet-stream and Upload-Offset: the number of bytes already sent. Galaxy answers each " +
-    "with the new Upload-Offset. The bytes must be sent by code that can reach upload_url, such as a code " +
+    "with the new Upload-Offset. Follow no redirect, on these or on a HEAD to resume: a 307 would resend the " +
+    "bytes elsewhere. The bytes must be sent by code that can reach upload_url, such as a code " +
     "environment with network access to the Galaxy server. If yours cannot, do not call this: ask the user to " +
     "upload the file in Galaxy's web page, or use upload_file_from_url for a file that is already online.",
   input,
