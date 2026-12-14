@@ -1,8 +1,9 @@
 /**
  * Galaxy's resumable-upload route, and the check that a Location names an upload on it.
  *
- * Kept apart from the upload this library performs itself (tus-upload.ts, Node only), so code
- * that runs anywhere can use it: it may not import anything only Node has.
+ * Shared by the upload this library performs itself (tus-upload.ts, Node only) and by the
+ * upload it opens for someone else to send (start-file-upload.ts, anywhere), so it may not
+ * import anything only Node has.
  */
 
 export const UPLOAD_ROUTE = "/api/upload/resumable_upload";
@@ -17,6 +18,9 @@ export function uploadRouteOf(baseUrl: string): { origin: string; prefix: string
   const upload = new URL(`${baseUrl.split(/[?#]/, 1)[0]!.replace(/\/+$/, "")}${UPLOAD_ROUTE}/`);
   return { origin: upload.origin, prefix: upload.pathname };
 }
+
+/** How many bytes one PATCH should carry: bioblend's chunk size for the same upload. */
+export const UPLOAD_CHUNK_BYTES = 10_000_000;
 
 /**
  * The upload's path and query, if `location` names an upload under `prefix`; else undefined.
