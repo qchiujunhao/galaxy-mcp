@@ -690,6 +690,24 @@ describe("the history card's Upload file", () => {
     expect(calls).toEqual([]);
   });
 
+  it("offers no upload while the host names another Galaxy than the one whose result is shown", async () => {
+    const { card, calls, answerCalls } = await uploading(async (_url, init) => {
+      const next = Number(init.headers["Upload-Offset"]) + String(init.body).length;
+      return new Response(null, { status: 204, headers: { "Upload-Offset": String(next) } });
+    });
+    await card.deliver(answeredBy("us"));
+    await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { history_id: "h1", server: "eu" } } });
+    expect(card.button("Upload file")).toBeUndefined();
+    // Once eu's own result is in, the upload goes there.
+    await card.deliver(answeredBy("eu"));
+    await pick(card, file("a\tb\n"), answerCalls);
+    const tools = calls.filter((c) => c.params.name !== "get_history_contents");
+    expect(tools.map((c) => [c.params.name, c.params.arguments.server])).toEqual([
+      ["start_file_upload", "eu"],
+      ["finish_file_upload", "eu"],
+    ]);
+  });
+
   it("still sends when the host repeats an input that names no Galaxy while the picker is open", async () => {
     const { card, calls, answerCalls } = await uploading(async (_url, init) => {
       const next = Number(init.headers["Upload-Offset"]) + String(init.body).length;

@@ -451,9 +451,13 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     uploaded = { text, failed, place: place() };
   }
 
-  /** Whether Upload file is on offer: the route answers, and the history the card is on takes uploads. */
+  /**
+   * Whether Upload file is on offer: the route answers, the history the card is on takes uploads,
+   * and a Galaxy the host's input names is the one whose result the card shows.
+   */
   function canUpload() {
-    return Boolean(UPLOADS && reachable && canCallTools && view && kept.history_id && uploadable === kept.history_id);
+    const sameGalaxy = named === null || named === kept.server;
+    return Boolean(UPLOADS && reachable && canCallTools && view && sameGalaxy && kept.history_id && uploadable === kept.history_id);
   }
 
   /**
