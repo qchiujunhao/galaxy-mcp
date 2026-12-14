@@ -3,7 +3,8 @@
  * through, one item in each state a card treats differently, and names a card must show as text.
  *
  * `answer` stands in for the server. It returns the envelope a read would, cut to the page that
- * was asked for, so "Show more" on a previewed card fetches a real second page.
+ * was asked for, so "Show more" on a previewed card fetches a real second page. It also opens and
+ * finishes uploads the preview server takes in at `UPLOAD_PATH`, so Upload file can be tried.
  */
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -83,6 +84,8 @@ export const contents = [
 export const openings: Record<string, { tool: string; args: Record<string, unknown> }> = {
   histories: { tool: "show_histories", args: { limit: 10 } },
   history: { tool: "show_history", args: { history_id: "h1", limit: 10, order: "hid-dsc" } },
+  // Not an argument the tool takes: it tells the preview to name a tus endpoint without CORS.
+  "history-no-cors": { tool: "show_history", args: { history_id: "h1", limit: 10, order: "hid-dsc", galaxy: "no-cors" } },
   datasets: {
     tool: "show_datasets",
     args: { history_id: "h1", dataset_ids: ["d24", "d23", "d7", "not-in-this-history", "d-private"], caption: "The reports from today's run, and the read that failed" },
@@ -117,8 +120,24 @@ function page<T>(items: T[], args: Record<string, unknown>) {
   };
 }
 
+export const UPLOAD_PATH = "/api/upload/resumable_upload/";
+/** Bytes received for each upload the preview has opened. */
+export const uploads = new Map<string, { size: number; received: number }>();
+
 /** What the server would answer, for the tools a card opens with or pages through. */
-export function answer(tool: string, args: Record<string, unknown>): Envelope {
+export function answer(tool: string, args: Record<string, unknown>, origin = ""): Envelope {
+  if (tool === "start_file_upload") {
+    const session = `preview${uploads.size + 1}`;
+    uploads.set(session, { size: Number(args.size), received: 0 });
+    return { success: true, data: { upload_url: origin + UPLOAD_PATH + session, session_id: session, chunk_bytes: 65536 }, message: "Opened" };
+  }
+  if (tool === "finish_file_upload") {
+    const upload = uploads.get(String(args.session_id));
+    if (!upload || upload.received !== upload.size) return { success: false, message: "Galaxy does not have the whole file yet." };
+    const hid = Math.max(...contents.map((item) => Number(item.hid))) + 1;
+    contents.push(dataset(hid, String(args.file_name), "auto", "queued", { file_size: upload.size }) as (typeof contents)[number]);
+    return { success: true, data: { outputs: [{ id: `d${hid}`, hid }], jobs: [] }, message: "Added" };
+  }
   if (tool === "show_histories" || tool === "get_histories") {
     const named = typeof args.name === "string" ? histories.filter((history) => history.name === args.name) : histories;
     const { shown, pagination } = page(named, args);
@@ -131,7 +150,9 @@ export function answer(tool: string, args: Record<string, unknown>): Envelope {
     const ordered = typeof args.order === "string" && args.order.endsWith("-dsc") ? [...kept].reverse() : kept;
     const { shown, pagination } = page(ordered, args);
     // show_history names the history for the card's title; the pages fetched after it do not.
-    const named = tool === "show_history" ? { history_name: histories[0]!.name } : {};
+    // show_history also names the tus endpoint, where the card can upload.
+    const endpoint = `${origin}${args.galaxy === "no-cors" ? "/no-cors" : ""}${UPLOAD_PATH}`;
+    const named = tool === "show_history" ? { history_name: histories[0]!.name, upload_endpoint: endpoint, history_uploadable: true } : {};
     return { success: true, data: { history_id: "h1", contents: shown, ...named }, message: `Retrieved ${shown.length} items from history`, count: shown.length, pagination };
   }
   if (tool === "show_datasets") {
