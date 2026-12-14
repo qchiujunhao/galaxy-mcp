@@ -155,6 +155,14 @@
         "reason": "Only here: POST /api/workflows with from_history_id, which turns jobs already run in a history into a stored workflow so one chain of tools can be invoked on every remaining input instead of being re-submitted tool call by tool call. Galaxy's server can run and invoke but has no way to make a workflow out of what an agent has just done by hand. The form's dataset_ids and dataset_collection_ids are hids (workflow/extract.py reads them with int()), which is why the parameters here are dataset_hids and collection_hids; a built-in version would do well to keep that naming."
       },
       {
+        "tool": "finish_file_upload",
+        "param": null,
+        "kind": "missing-builtin-tool",
+        "observed": "python=write (tag) params=[file_name type=string required=true default=none; history_id type=string required=true default=none; session_id type=string required=true default=none]",
+        "status": "intentional",
+        "reason": "Only here, as the second half of start_file_upload: a HEAD on the upload checks Galaxy has every byte, then POST /api/tools/fetch makes the dataset. Galaxy's server has no client-side upload to finish."
+      },
+      {
         "tool": "get_galaxy_connections",
         "param": null,
         "kind": "missing-builtin-tool",
@@ -603,6 +611,14 @@
         "reason": "The other half of that window; Galaxy's has none."
       },
       {
+        "tool": "start_file_upload",
+        "param": null,
+        "kind": "missing-builtin-tool",
+        "observed": "python=write (tag) params=[file_name type=string required=true default=none; size type=integer required=true default=none]",
+        "status": "intentional",
+        "reason": "Only here. A server that runs apart from the client cannot read the client's files, so this opens a tus upload on Galaxy and hands back its address; the client sends the bytes there itself and they never pass through the server. Galaxy's server runs inside Galaxy and uploads only from a URL. A server lists this pair or upload_file, never both: this pair where it cannot read the caller's files (HTTP without GALAXY_MCP_ALLOW_LOCAL_FILES)."
+      },
+      {
         "tool": "update_history",
         "param": null,
         "kind": "missing-builtin-tool",
@@ -640,7 +656,7 @@
         "kind": "missing-builtin-tool",
         "observed": "python=write (tag) params=[history_id type=string required=false default=none; path type=string required=true default=none]",
         "status": "unreviewed-gap",
-        "reason": "Only here. Galaxy's server uploads only from a URL; there is no tool for a local path (the tus upload)."
+        "reason": "Only here. Galaxy's server uploads only from a URL; there is no tool for a local path (the tus upload). Listed only where the server can read the caller's files (stdio, or GALAXY_MCP_ALLOW_LOCAL_FILES=1); elsewhere start_file_upload and finish_file_upload stand in."
       },
       {
         "tool": "upload_file_from_url",

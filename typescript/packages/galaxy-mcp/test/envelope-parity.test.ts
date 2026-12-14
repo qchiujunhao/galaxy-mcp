@@ -180,7 +180,9 @@ async function callThroughMcp(
   args: Record<string, unknown>,
 ): Promise<{ content: Array<{ type: string; text?: string }>; isError: boolean }> {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const server = buildServer(createGalaxyContext({ baseUrl, apiKey: "envelope-parity-not-a-key" }));
+  // The upload a client sends itself is offered only where this server cannot read its files.
+  const clientUpload = tool === "start_file_upload" || tool === "finish_file_upload";
+  const server = buildServer(createGalaxyContext({ baseUrl, apiKey: "envelope-parity-not-a-key" }), { allowLocalFiles: !clientUpload });
   const client = new Client({ name: "envelope-parity", version: "0" });
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
   try {
