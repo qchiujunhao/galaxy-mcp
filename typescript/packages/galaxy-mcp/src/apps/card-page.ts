@@ -42,8 +42,8 @@ export interface CardSpec {
   row: string;
   empty: string;
   /**
-   * Offer an Upload file button that adds a file from the user's device to the history named by
-   * the opening call's `history_id`. Shown only where the server offers start_file_upload and
+   * Offer an Upload file button that adds a file from the user's device to the history the card
+   * shows, when that result answers the host's last input (see `canUpload`). Shown only where the server offers start_file_upload and
    * finish_file_upload, which is when `registerCard` is given the Galaxy origins to reach, and only
    * once the frame has reached the tus endpoint the opening result names as `upload_endpoint`.
    */
@@ -185,6 +185,10 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   let picking = null; // the Galaxy and history the card showed when Upload file was clicked
   let showing = null; // the history the last result was about
   let named = null; // the Galaxy the host's last input named, if any
+  let inputs = 0; // counts the host's inputs
+  let results = 0; // the host's results since its last input
+  let answeredBy = null; // the Galaxy the result shown names, if any
+  let fits = false; // whether the result shown answers the host's last input; see canUpload
   let views = 0; // counts results shown, so a refresh asked for before the latest one is dropped
   const picker = el("input", { type: "file", hidden: true, onchange: () => {
     const file = picker.files?.[0];
@@ -222,6 +226,9 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       const args = message.params?.arguments ?? {};
       opening = args;
       named = typeof args.server === "string" ? args.server : null;
+      inputs++;
+      results = 0;
+      fits = false;
       for (const key of KEEP) if (args[key] !== undefined) kept[key] = args[key];
       // A reused frame may now open the history its last result was about.
       if (view) render();
@@ -329,10 +336,19 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     return answer;
   }
 
-  function show(result) {
+  /**
+   * A result: the host's, or one this card asked for on Retry, with the input it was asked under.
+   * Only the host's first result after an input, or Retry's answer under the same input, can be
+   * that input's answer.
+   */
+  function show(result, askedUnder) {
+    const first = askedUnder === undefined ? ++results === 1 : askedUnder === inputs;
+    fits = false;
+    answeredBy = null;
     try {
       views++;
       const answer = follow(envelope(result));
+      answeredBy = typeof answer?.server === "string" ? answer.server : null;
       // Each opening result says where uploads go and whether this history takes them; a route
       // other than the one probed is probed afresh.
       const endpoint = typeof answer?.data?.upload_endpoint === "string" ? answer.data.upload_endpoint : null;
@@ -346,6 +362,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       // upload into, whichever of the two arrives last.
       showing = typeof answer?.data?.history_id === "string" ? answer.data.history_id : null;
       uploadable = answer?.data?.history_uploadable === true ? showing : null;
+      fits = first && showing !== null && showing === opening.history_id && (named === null || answeredBy === named);
       view = read(answer, kept);
       failure = null;
       shown = Math.min(STEP, view.items.length);
@@ -366,7 +383,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     loading = true;
     render();
     try {
-      show(await request("tools/call", { name: OPEN_TOOL, arguments: opening }));
+      const asked = inputs;
+      show(await request("tools/call", { name: OPEN_TOOL, arguments: opening }), asked);
     } catch (error) {
       failure = error.message;
     } finally {
@@ -454,12 +472,14 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   }
 
   /**
-   * Whether Upload file is on offer: the route answers, the history the card is on takes uploads,
-   * and a Galaxy the host's input names is the one whose result the card shows.
+   * Whether Upload file is on offer: the route answers, the history shown takes uploads, and the
+   * result shown answers the host's last input. That is the first result after the input (or
+   * Retry's answer to it), naming the input's history and, where the input names a Galaxy, that
+   * Galaxy. A frame reused for another input can be handed results out of order; whatever cannot
+   * be told apart offers no upload.
    */
   function canUpload() {
-    const sameGalaxy = named === null || named === kept.server;
-    return Boolean(UPLOADS && reachable && canCallTools && view && sameGalaxy && kept.history_id && uploadable === kept.history_id);
+    return Boolean(UPLOADS && reachable && canCallTools && view && fits && uploadable === showing);
   }
 
   /**
@@ -473,6 +493,10 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       note("The card moved to another history while the file was picked, so nothing was sent.", true);
       return render();
     }
+    if (!fits) {
+      note("The card was given a new call while the file was picked, so nothing was sent.", true);
+      return render();
+    }
     if (!canUpload()) {
       note("This history no longer takes uploads, so nothing was sent.", true);
       return render();
@@ -482,10 +506,11 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       return render();
     }
     // Where the file goes is fixed now: a frame reused meanwhile changes none of it.
-    const historyId = kept.history_id;
+    // The history and Galaxy of the result shown.
+    const historyId = showing;
     const historyName = view.title;
     const endpoint = uploadEndpoint;
-    const target = kept.server ? { server: kept.server } : {};
+    const target = answeredBy ? { server: answeredBy } : {};
     sending = { name: file.name, sent: 0, size: file.size };
     uploaded = null;
     render();

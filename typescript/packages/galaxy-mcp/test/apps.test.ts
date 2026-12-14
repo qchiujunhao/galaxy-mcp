@@ -679,6 +679,7 @@ describe("the history card's Upload file", () => {
 
   it("sends nothing when the host named another Galaxy and an older result from the first one came in after", async () => {
     const { card, calls, answerCalls } = await uploading(() => Promise.reject(new Error("not reached")));
+    await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { history_id: "h1", server: "us" } } });
     await card.deliver(answeredBy("us"));
     await card.click("Upload file");
     await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { history_id: "h1", server: "eu" } } });
@@ -689,6 +690,24 @@ describe("the history card's Upload file", () => {
     await answerCalls();
     expect(card.root.text).toContain("The card moved to another history while the file was picked, so nothing was sent.");
     expect(calls).toEqual([]);
+  });
+
+  it("offers no upload when the first result after a new input is a late one for another history or Galaxy", async () => {
+    const { card } = await uploading(() => Promise.reject(new Error("not reached")));
+    expect(card.button("Upload file")).toBeDefined();
+    const input = (args: Record<string, unknown>) => card.deliver({ method: "ui/notifications/tool-input", params: { arguments: args } });
+    // The host moved on to h2; h1's result comes in late.
+    await input({ history_id: "h2" });
+    await card.deliver(answeredBy("us"));
+    expect(card.button("Upload file")).toBeUndefined();
+    // The host named eu for h1; us's result comes in late.
+    await input({ history_id: "h1", server: "eu" });
+    await card.deliver(answeredBy("us"));
+    expect(card.button("Upload file")).toBeUndefined();
+    // An input answered by its own result offers it again.
+    await input({ history_id: "h1", server: "eu" });
+    await card.deliver(answeredBy("eu"));
+    expect(card.button("Upload file")).toBeDefined();
   });
 
   it("offers no upload while the host names another Galaxy than the one whose result is shown", async () => {
@@ -709,21 +728,27 @@ describe("the history card's Upload file", () => {
     ]);
   });
 
-  it("still sends when the host repeats an input that names no Galaxy while the picker is open", async () => {
+  it("sends nothing when the host repeats its input while the picker is open, until that input's result comes", async () => {
     const { card, calls, answerCalls } = await uploading(async (_url, init) => {
       const next = Number(init.headers["Upload-Offset"]) + String(init.body).length;
       return new Response(null, { status: 204, headers: { "Upload-Offset": String(next) } });
     });
-    await card.deliver(answeredBy("us"));
     await card.click("Upload file");
     await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { history_id: "h1" } } });
     const picker = card.root.all((n) => n.tag === "input")[0]!;
     picker.files = [file("a\tb\n")];
-    const done = picker.listeners.change!();
-    for (let i = 0; i < 6; i++) await answerCalls();
-    await done;
-    expect(calls.map((m) => m.params.name)).toEqual(["start_file_upload", "finish_file_upload", "get_history_contents"]);
-    expect(card.root.text).toContain("Added counts.tsv as dataset 9.");
+    await picker.listeners.change!();
+    await answerCalls();
+    expect(calls).toEqual([]);
+    expect(card.root.text).toContain("The card was given a new call while the file was picked, so nothing was sent.");
+    // Its result answers it, and the upload is offered again.
+    await card.deliver(answeredBy("us"));
+    await pick(card, file("a\tb\n"), answerCalls);
+    expect(calls.map((m) => [m.params.name, m.params.arguments.server])).toEqual([
+      ["start_file_upload", "us"],
+      ["finish_file_upload", "us"],
+      ["get_history_contents", "us"],
+    ]);
   });
 
   it("drops the note about an upload once the card shows another history", async () => {
@@ -1116,13 +1141,16 @@ describe("the history card's probe of Galaxy's upload route", () => {
     expect(card.button("Upload file")).toBeUndefined();
   });
 
-  it("offers no upload into a history the frame was handed without being told to open it", async () => {
+  it("offers no upload into a history whose result came before its input", async () => {
     // A reused frame shows h2's result, but its opening arguments still name h1.
     const card = await probed(async () => notThere());
     await card.deliver({ method: "ui/notifications/tool-result", params: toolResult({ history_id: "h2", contents, upload_endpoint: TUS_ENDPOINT, history_uploadable: true }) });
     expect(card.button("Upload file")).toBeUndefined();
-    // Once told to open h2 as well, it offers the upload there.
+    // The input for h2 that follows cannot tell that result was its answer.
     await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { history_id: "h2" } } });
+    expect(card.button("Upload file")).toBeUndefined();
+    // A result after it is.
+    await card.deliver({ method: "ui/notifications/tool-result", params: toolResult({ history_id: "h2", contents, upload_endpoint: TUS_ENDPOINT, history_uploadable: true }) });
     expect(card.button("Upload file")).toBeDefined();
   });
 
@@ -1141,12 +1169,15 @@ describe("the history card's probe of Galaxy's upload route", () => {
     });
     await card.initialize();
     const result = (endpoint: string) => toolResult({ history_id: "h1", contents, upload_endpoint: endpoint, history_uploadable: true });
+    const input = () => card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { history_id: "h1" } } });
     await card.open({ history_id: "h1" }, { history_id: "h1", contents, upload_endpoint: TUS_ENDPOINT, history_uploadable: true }, null);
+    await input();
     await card.deliver({ method: "ui/notifications/tool-result", params: result(B) });
+    await input();
     await card.deliver({ method: "ui/notifications/tool-result", params: result(TUS_ENDPOINT) });
     expect(card.button("Upload file")).toBeDefined();
     pending[0]!(new Response(null, { status: 403 }));
-    await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { history_id: "h1" } } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(card.button("Upload file")).toBeDefined();
   });
 
