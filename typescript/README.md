@@ -10,7 +10,8 @@ pages, the IWC catalog -- two ways, both built on a single shared core:
   CI, and poking at a Galaxy server by hand.
 - **`galaxy-mcp`** -- a [Model Context Protocol](https://modelcontextprotocol.io)
   server (Node). Exposes the same operations as MCP tools over stdio so an
-  MCP-aware assistant (Claude Desktop, etc.) can use them.
+  MCP-aware assistant (Claude Desktop, etc.) can use them, with one way to
+  upload a user's file per deployment (see [Using the MCP server](#using-the-mcp-server)).
 
 This is the TypeScript sibling of the Python MCP server in
 [`../python`](../python). The operation set is kept in
@@ -204,7 +205,8 @@ $CLI download_dataset <datasetId> --file-path ./result.txt
 
 `galaxy-mcp` speaks MCP over **stdio** and reads its connection from the
 environment. It registers every operation as an MCP tool (read-only operations
-are flagged with `readOnlyHint`), plus `get_galaxy_connections`, which lists the
+are flagged with `readOnlyHint`), except that it offers one way to upload a user's
+file: `upload_file` where it can read the caller's files (stdio, or `GALAXY_MCP_ALLOW_LOCAL_FILES=1`), and `start_file_upload` and `finish_file_upload` everywhere else. It also registers `get_galaxy_connections`, which lists the
 Galaxies the server holds -- the name `server` takes, the URL, which is the
 default -- and never their keys.
 
@@ -260,8 +262,9 @@ More usefully, register it with an MCP client. For example, in Claude Desktop's
 
 ## Available operations
 
-Both surfaces expose the same set -- CLI command names and MCP tool names are
-identical. Operations marked *(write)* change state -- on the server, or, for
+CLI command names and MCP tool names are identical. The CLI has every operation; an
+MCP server lists either `upload_file` or `start_file_upload` and `finish_file_upload`,
+as above. Operations marked *(write)* change state -- on the server, or, for
 `download_dataset` with a `filePath`, on the disk of the machine the caller runs
 on; the rest are read-only. The MCP `readOnlyHint` follows this marker, because
 the hint is about whether a tool modifies its environment rather than about
@@ -381,6 +384,8 @@ exit code comes from (see [Output and exit codes](#output-and-exit-codes)). A Ty
 | `download_dataset` *(write)* | Download a dataset's content; with `--file-path` it writes the bytes to that local path, overwriting what is there -- the caller's disk, not the server, which is why the write marker is here while Python's tag says read. Without `--file-path` you get the metadata and the byte count and no content, so `--file-path` is the only way to the bytes |
 | `upload_file` *(write)* | Upload a local file via the tus resumable-upload protocol |
 | `upload_file_from_url` *(write)* | Upload a file from a URL via the classic upload tool |
+| `start_file_upload` *(write)* | Open a tus upload on Galaxy for a file the caller sends itself: returns `upload_url`, `session_id` and `chunk_bytes`; the bytes go from the caller to Galaxy and the API key is not in the answer |
+| `finish_file_upload` *(write)* | Make a dataset of an upload opened with `start_file_upload`, once Galaxy has every byte; a partial upload creates nothing and says how many bytes arrived |
 
 ### Tools
 | Operation | What it does |

@@ -6,6 +6,23 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### `start_file_upload` and `finish_file_upload`: a file from the caller, straight to Galaxy
+
+Two new write operations, on both servers, for a file on the caller's side rather than on the
+server's machine. `start_file_upload` takes a file name and size, opens a tus upload on Galaxy
+and returns `upload_url`, `session_id` and `chunk_bytes`; the caller sends the bytes there with
+tus PATCH requests, so they never pass through the server. The address must be this Galaxy's
+upload route with one plain upload id, and is given on the configured origin; the API key is not
+in the answer. `finish_file_upload` checks with a HEAD that Galaxy holds every byte, then makes
+the dataset through `POST /api/tools/fetch`, as `upload_file` does. A partial upload creates
+nothing and says how many bytes arrived; a file name with a folder, a size out of range or a
+session id that is not one is refused before anything is sent. Both run in the browser build.
+
+galaxy-mcp offers one way to upload a file of the user's. Where `upload_file` can run (stdio, or
+`GALAXY_MCP_ALLOW_LOCAL_FILES=1`) it is listed and these two are not; over HTTP without that
+setting these two are listed and `upload_file` is not, where before it was listed and refused.
+`toolNames()` takes `{ allowLocalFiles }` to say which a server lists.
+
 ### Uploads go to a history that takes them, and requests ignore a query on the Galaxy URL
 
 `upload_file` without a `historyId` picks the most recently used history before sending the file,
@@ -278,9 +295,9 @@ does not check that a dataset hid is in the history.
 same tools over MCP's Streamable HTTP transport, statelessly, with the Python server's flags,
 environment variables and defaults. Without OAuth it applies the Python server's unauthenticated
 guards: it binds to loopback unless `--allow-unauthenticated` is given, checks the `Host` and
-`Origin` headers (`GALAXY_MCP_ALLOWED_HOSTS`, `GALAXY_MCP_ALLOWED_ORIGINS`), and refuses
-`upload_file` and `download_dataset(file_path=...)` with the Python server's sentence unless
-`GALAXY_MCP_ALLOW_LOCAL_FILES` is set. stdio is unchanged, and remains the default. Unknown
+`Origin` headers (`GALAXY_MCP_ALLOWED_HOSTS`, `GALAXY_MCP_ALLOWED_ORIGINS`), and, unless
+`GALAXY_MCP_ALLOW_LOCAL_FILES` is set, refuses `download_dataset(file_path=...)` with the Python
+server's sentence and offers `start_file_upload` and `finish_file_upload` in place of `upload_file`. stdio is unchanged, and remains the default. Unknown
 command-line arguments are now refused rather than ignored, and an address that cannot be
 listened on (a port in use, say) is reported in one line instead of a stack trace.
 

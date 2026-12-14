@@ -151,8 +151,10 @@ HTTP transports come with a few guards:
   `GALAXY_MCP_ALLOWED_ORIGINS` is set.
 - **No server-filesystem access.** `upload_file` and `download_dataset(file_path=...)` take paths
   on the machine running the server, which is only what you want when that machine is yours.
-  They are disabled over HTTP; use `upload_file_from_url` and in-memory downloads instead. A
-  trusted single-user deployment can turn them back on with `GALAXY_MCP_ALLOW_LOCAL_FILES=1`.
+  Over HTTP the server offers `start_file_upload` and `finish_file_upload` in place of
+  `upload_file`, so the client sends the bytes to Galaxy itself, and `download_dataset`
+  refuses a `file_path`. A trusted single-user deployment can turn local files back on with
+  `GALAXY_MCP_ALLOW_LOCAL_FILES=1`, which offers `upload_file` instead of the client upload.
   Never set that on a server other people can reach -- it lets every caller read and write
   whatever the server process can.
 - **Allowed Galaxy destinations.** Over HTTP, `connect` only reaches Galaxies the operator
@@ -224,6 +226,11 @@ export GALAXY_MCP_EXCLUDE_TAGS="write"            # then drop any tool carrying 
 
 The middleware also hides the `admin` and `user_tools` tags from callers that cannot use them, probing the connected Galaxy for `is_admin` and for `enable_unprivileged_tools`. Mind the cache scope: the middleware is constructed once when the server module loads, so those answers are cached for the life of the process, not per session -- the admin answer keyed by URL and API key, the `user_tools` answer by URL alone, and so shared across every key on that server. No tool currently carries either tag, so this half is inert until tools are labelled for it.
 
+Two more tags pick the way to upload a file of the user's. `upload_file` carries `local_files` and
+`start_file_upload` and `finish_file_upload` carry `client_upload`; the middleware hides
+`client_upload` where this server can read the caller's files (stdio, or
+`GALAXY_MCP_ALLOW_LOCAL_FILES=1`) and `local_files` everywhere else.
+
 The code-mode meta-tools are added by FastMCP's transform and carry no tags at all, so tag filtering and `--discovery-mode code` do not combine: with `GALAXY_MCP_INCLUDE_TAGS` set, all three meta-tools are hidden.
 
 ## Available MCP Tools
@@ -281,8 +288,10 @@ editable markdown, which is what it is for.
 - `get_job_details`: A job's record by its `job_id`, or the job that produced a `dataset_id` (state, exit code, tool, params, inputs and outputs; no logs)
 - `get_job_logs`: A job's stdout and stderr by `job_id`, each cut to `log_bytes` (default 4096) on line boundaries with a line saying how much was omitted; `0` returns them uncut
 - `list_jobs`: A page of jobs, filtered by history, state and update time, newest first (an unknown history is an empty page, not a 404)
-- `upload_file`: Upload a local file into a history
+- `upload_file`: Upload a local file into a history (stdio, or with local files allowed)
 - `upload_file_from_url`: Have Galaxy fetch a file from a URL into a history
+- `start_file_upload`: Over HTTP, open a tus upload on Galaxy for a file on the client's side; the client sends the bytes to the returned `upload_url` itself, and they never pass through the server
+- `finish_file_upload`: Make a dataset of an upload opened with `start_file_upload`, once Galaxy has every byte; a partial upload creates nothing
 - `download_dataset`: Download a dataset to a `file_path` on disk
 
 ### Galaxy tools
