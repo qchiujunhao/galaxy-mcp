@@ -102,6 +102,32 @@ class _NoRedirectTusRequest(TusRequest):
             raise TusUploadFailed(error) from error
 
 
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def upload_route(galaxy_url: str) -> tuple[str, str]:
+    """A Galaxy's origin and the path its uploads live under, with a trailing slash.
+
+    Both come from the URL requests sends every other Galaxy call to, so the key goes nowhere
+    else. That is otherwise spelled as a browser's `new URL(url)` spells it, as the TypeScript
+    server does: scheme lowercased, the default port dropped, no user or password, the path's
+    dot segments resolved and anything else non-ASCII percent-encoded.
+    contract/upload-route.json lists the cases.
+    """
+    # The whole upload route, resolved as requests resolves it (the creation POST goes to the
+    # same path without its last slash): trimming a resolved base could land somewhere else.
+    prepared = requests.PreparedRequest()
+    prepared.prepare_url(f"{galaxy_url.rstrip('/')}{UPLOAD_ROUTE}/", None)
+    sent = urlsplit(str(prepared.url))
+    scheme = sent.scheme.lower()
+    host = sent.hostname or ""
+    if ":" in host:
+        host = f"[{host}]"
+    port = sent.port
+    netloc = host if port is None or port == _DEFAULT_PORTS.get(scheme) else f"{host}:{port}"
+    return f"{scheme}://{netloc}", sent.path
+
+
 class GalaxyTusUploader(Uploader):
     """tusclient's Uploader with every request kept on the configured Galaxy.
 
@@ -110,9 +136,7 @@ class GalaxyTusUploader(Uploader):
     """
 
     def __init__(self, *args: Any, galaxy_url: str, **kwargs: Any) -> None:
-        base = urlsplit(galaxy_url)
-        self._origin = urlunsplit((base.scheme, base.netloc, "", "", ""))
-        self._prefix = f"{base.path.rstrip('/')}{UPLOAD_ROUTE}/"
+        self._origin, self._prefix = upload_route(galaxy_url)
         super().__init__(*args, **kwargs)
 
     def _refuse(self, where: str) -> TusRefusedError:
