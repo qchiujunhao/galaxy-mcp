@@ -423,8 +423,10 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       fetch(url, { method, headers: { "Tus-Resumable": "1.0.0" }, credentials: "omit", redirect: "error" });
     const speaks = (response, header) => (response.headers.get(header) || "").split(",").map((v) => v.trim()).includes("1.0.0");
     try {
-      const head = await ask("HEAD", asked + "probe");
-      let found = (head.status === 404 || head.status === 410) && speaks(head, "Tus-Resumable");
+      // A proxy that adds the CORS headers to its 2xx answers only leaves the 404 unreadable, so
+      // a refused HEAD falls through to OPTIONS too.
+      const head = await ask("HEAD", asked + "probe").catch(() => null);
+      let found = head !== null && (head.status === 404 || head.status === 410) && speaks(head, "Tus-Resumable");
       if (!found) {
         const options = await ask("OPTIONS", asked);
         found = options.ok && speaks(options, "Tus-Version");

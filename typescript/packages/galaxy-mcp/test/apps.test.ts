@@ -1001,6 +1001,17 @@ describe("the history card's probe of Galaxy's upload route", () => {
     expect(card.button("Upload file")).toBeDefined();
   });
 
+  it("asks OPTIONS when the HEAD's answer is kept from the frame, as nginx's add_header does on a 404", async () => {
+    const asked: string[] = [];
+    const card = await probed(async (url, init) => {
+      asked.push(`${init.method} ${url}`);
+      if (init.method === "HEAD") throw new TypeError("Failed to fetch");
+      return new Response(null, { status: 204, headers: { "Tus-Resumable": "1.0.0", "Tus-Version": "1.0.0" } });
+    });
+    expect(asked).toEqual([`HEAD ${TUS_PROBE}`, `OPTIONS ${TUS_ENDPOINT}`]);
+    expect(card.button("Upload file")).toBeDefined();
+  });
+
   it("leaves the button out when the route answers with an error of its own", async () => {
     // tusd names its version on every answer, a failing store's 500 too.
     const card = await probed(async () => new Response(null, { status: 500, headers: { "Tus-Resumable": "1.0.0" } }));
@@ -1091,7 +1102,7 @@ describe("the history card's probe of Galaxy's upload route", () => {
     });
     expect(card.button("Upload file")).toBeDefined();
     await card.deliver({ method: "ui/notifications/tool-result", params: toolResult({ history_id: "h2", contents, upload_endpoint: B, history_uploadable: true }) });
-    expect(asked).toEqual([TUS_PROBE, `${B}probe`]);
+    expect(asked).toEqual([TUS_PROBE, `${B}probe`, B]);
     expect(card.button("Upload file")).toBeUndefined();
     // Back on the first route, a result that does not say the history takes uploads shows no button.
     await card.deliver({ method: "ui/notifications/tool-result", params: toolResult({ history_id: "h1", contents, upload_endpoint: TUS_ENDPOINT }) });
@@ -1136,7 +1147,8 @@ describe("the history card's probe of Galaxy's upload route", () => {
     let probes = 0;
     const card = runCard(cardPage(historyCard, "galaxy.invalid", true), async () => {
       probes++;
-      return probes === 1 ? Promise.reject(new TypeError("Failed to fetch")) : notThere();
+      // The first probe's HEAD and OPTIONS both fail.
+      return probes <= 2 ? Promise.reject(new TypeError("Failed to fetch")) : notThere();
     });
     await card.initialize();
     const data = { history_id: "h1", contents, upload_endpoint: TUS_ENDPOINT, history_uploadable: true };
@@ -1146,7 +1158,7 @@ describe("the history card's probe of Galaxy's upload route", () => {
     const retrying = card.click("Retry");
     await card.deliver({ id: card.sent.at(-1)!.id, result: toolResult(data) });
     await retrying;
-    expect(probes).toBe(2);
+    expect(probes).toBe(3);
     expect(card.button("Upload file")).toBeDefined();
   });
 
