@@ -541,6 +541,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     // What a connection that keeps dropping says once the retries are spent, in the card's words.
     const dropped = (error) =>
       error instanceof TypeError ? new Error("The connection to Galaxy kept dropping, so the upload stopped. Try again.") : error;
+    const expired = () => new Error("Galaxy no longer has this upload; it may have expired. Upload the file again.");
     let offset = 0;
     let furthest = 0; // the most Galaxy has said it holds
     let retries = 0;
@@ -548,6 +549,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       const end = Math.min(file.size, offset + chunk);
       try {
         const response = await send("PATCH", { "Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream" }, file.slice(offset, end));
+        if (response.status === 404 || response.status === 410) throw Object.assign(expired(), { final: true });
         if (response.status !== 204) {
           // Worth a resume: 409, an offset Galaxy disagrees with; 423, tusd still holding the upload
           // for a request whose connection dropped; a 5xx.
@@ -569,9 +571,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
         if (failed) continue;
         // Still locked, or Galaxy in trouble: try again, after the next pause if that fails too.
         if (head.status === 423 || head.status >= 500) continue;
-        if (head.status === 404 || head.status === 410) {
-          throw new Error("Galaxy no longer has this upload; it may have expired. Upload the file again.");
-        }
+        if (head.status === 404 || head.status === 410) throw expired();
         const held = Number(head.headers.get("Upload-Offset") ?? NaN);
         if (!head.ok || !Number.isSafeInteger(held) || held < 0 || held > file.size) throw dropped(error);
         offset = held;

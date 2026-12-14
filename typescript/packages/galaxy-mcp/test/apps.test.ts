@@ -908,6 +908,12 @@ describe("the history card's upload, when Galaxy's offsets do not add up", () =>
     expect(finished).toBe(false);
   });
 
+  it.each([404, 410])("says an upload expired when a PATCH gets %i, as when a HEAD does", async (status) => {
+    const { card, finished } = await upload(async () => new Response(null, { status }));
+    expect(card.root.text).toContain("Galaxy no longer has this upload; it may have expired. Upload the file again.");
+    expect(finished).toBe(false);
+  });
+
   it("does not resume from what a failed HEAD says", async () => {
     const offsets: string[] = [];
     const { card, finished } = await upload(async (_url, init) => {
