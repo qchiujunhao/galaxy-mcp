@@ -23,6 +23,15 @@ galaxy-mcp offers one way to upload a file of the user's. Where `upload_file` ca
 setting these two are listed and `upload_file` is not, where before it was listed and refused.
 `toolNames()` takes `{ allowLocalFiles }` to say which a server lists.
 
+With the cards on, such a server's `show_history` card has an Upload file button: the user picks a
+file and the frame sends it straight to Galaxy with tus between `start_file_upload` and
+`finish_file_upload`, showing progress, then refreshes the list. The card may call those two tools,
+and its resource lists the Galaxy origins in `_meta.ui.csp.connectDomains`. `show_history` names
+Galaxy's tus endpoint as `upload_endpoint`, and the button shows only once the frame has reached it:
+the route must answer cross-origin requests and expose the tus headers. It also says, as
+`history_uploadable`, whether the history takes uploads (the user's own, not deleted, purged or
+archived); the button shows only for one that does.
+
 ### Uploads go to a history that takes them, and requests ignore a query on the Galaxy URL
 
 `upload_file` without a `historyId` picks the most recently used history before sending the file,
@@ -267,9 +276,10 @@ it was opened with.
 `@galaxyproject/galaxy-ops` exports the read behind `show_datasets` as `getSelectedDatasets`.
 That is a helper, not an operation, so it adds no tool. Cards are off by default, so the tool
 list and the parity report are unchanged unless they are turned on. With them on, a card's frame
-is declared to call only the reads it pages through (`get_histories`, `get_history_contents`,
-`show_datasets`); every other tool is advertised with `_meta.ui.visibility: ["model"]`, which
-hosts that honour it enforce.
+is declared to call only the reads it pages through or reopens (`get_histories`,
+`get_history_contents`, `show_datasets`, `show_history`), and the upload tools where the history card can upload (see above); every
+other tool is advertised with `_meta.ui.visibility: ["model"]`, which hosts that honour it
+enforce.
 
 ### `extract_workflow_from_history`: the tools already run, as a workflow
 

@@ -114,7 +114,7 @@ They are off by default, which keeps the tool list identical to the Python serve
 | Tool | Card |
 | --- | --- |
 | `show_histories` | The user's histories. Returns what `get_histories` returns. |
-| `show_history` | One history's datasets and collections, titled with its name. Returns what `get_history_contents` returns, plus the name as `history_name`. |
+| `show_history` | One history's datasets and collections, titled with its name. Returns what `get_history_contents` returns, plus the name as `history_name` and, where the card can upload, Galaxy's tus endpoint as `upload_endpoint` and, as `history_uploadable`, whether the history is the user's own and not deleted, purged or archived. |
 | `show_datasets` | Only the datasets an agent chose, in its order, with an optional caption shown as the assistant's note. |
 
 Reads stay card-free. An agent looks things up with `get_*` and calls a `show_*` tool only when the
@@ -128,8 +128,22 @@ Show less hides rows again, and Collapse leaves only the header with the card's 
 open into their details within the card, and Full screen appears where the host offers it. A card is a
 self-contained page with no external resources. It reads only through tool calls the host relays,
 so it never holds a Galaxy credential, and the server declares that it may call only the reads it
-pages through; hosts that honour `_meta.ui.visibility` enforce this. Hosts
+pages through or reopens, plus the two upload tools where the history card has its Upload file button; hosts
+that honour `_meta.ui.visibility` enforce this. The history card's Upload file is the one place a
+card reaches Galaxy itself: it probes the upload route when the card opens, and sends the file to
+the upload address `start_file_upload` returned. Hosts
 without MCP Apps just see the `show_*` tools' results.
+
+Where the server offers `start_file_upload` and `finish_file_upload` (HTTP without
+`GALAXY_MCP_ALLOW_LOCAL_FILES`), the `show_history` card has an Upload file button. The user picks a
+file, the card opens the upload with `start_file_upload`, sends the bytes from the frame straight to
+Galaxy with tus, adds the dataset with `finish_file_upload` and refreshes. The card may call those two
+tools as well, and its resource declares the Galaxy origins in `_meta.ui.csp.connectDomains` so the
+host lets the frame reach them. The card first probes Galaxy's upload route from the frame and shows
+the button only if that works: the route must answer cross-origin requests from the frame's opaque
+(`null`) origin and expose the tus headers. tusd or rustus in front of Galaxy does; Galaxy's own
+handling does not expose them, so without one the proxy in front of Galaxy has to add them. The
+button also shows only on a history the user owns that is not deleted, purged or archived.
 
 ## Tool arguments
 
