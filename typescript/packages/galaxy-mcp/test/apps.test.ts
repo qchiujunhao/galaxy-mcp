@@ -486,12 +486,30 @@ describe("the history card's Upload file", () => {
     expect(card.root.text).toContain("Added counts.tsv as dataset 9.");
   });
 
-  it("says plainly when the host keeps the frame from Galaxy, and adds nothing", async () => {
+  it("says the connection kept dropping when no request after the probe reaches Galaxy, and adds nothing", async () => {
     const { card, calls, answerCalls } = await uploading(() => Promise.reject(new TypeError("Failed to fetch")));
     await pick(card, file("a\tb\n"), answerCalls);
-    expect(card.root.text).toContain("The card could not reach Galaxy from this app. Upload the file in Galaxy's web page instead.");
+    expect(card.root.text).toContain("The connection to Galaxy kept dropping, so the upload stopped. Try again.");
     expect(calls.map((m) => m.params.name)).toEqual(["start_file_upload"]);
     expect(card.button("Upload file")!.disabled).toBe(false);
+  });
+
+  it("keeps retrying when the first PATCH and the HEAD after it both fail, since the probe reached Galaxy", async () => {
+    const pauses: number[] = [];
+    const answers: (Response | TypeError)[] = [
+      new TypeError("Failed to fetch"), // PATCH 0
+      new TypeError("Failed to fetch"), // HEAD
+      new Response(null, { status: 204, headers: { "Upload-Offset": "4" } }), // PATCH 0 again
+      new Response(null, { status: 204, headers: { "Upload-Offset": "8" } }), // PATCH 4
+    ];
+    const { card, answerCalls } = await uploading(async () => {
+      const next = answers.shift()!;
+      if (next instanceof TypeError) throw next;
+      return next;
+    }, {}, { history_id: "h1" }, pauses);
+    await pick(card, file("a\tb\n1\t2\n"), answerCalls);
+    expect(pauses).toEqual([1000]);
+    expect(card.root.text).toContain("Added counts.tsv as dataset 9.");
   });
 
   it("waits 1, 2 and 4 s before each resume, then says in its own words that the connection kept dropping", async () => {
@@ -588,23 +606,6 @@ describe("the history card's Upload file", () => {
     await pick(card, file("a\tb\n1\t2\n3\t4\n5\t6\n"), answerCalls);
     expect(pauses).toEqual([1000, 1000, 1000, 1000]);
     expect(card.root.text).toContain("Added counts.tsv as dataset 9.");
-  });
-
-  it("says the frame cannot reach Galaxy only before Galaxy has taken a byte", async () => {
-    // Galaxy takes a chunk, then rolls back to 0; after that the connection keeps failing.
-    const answers: (Response | TypeError)[] = [
-      new Response(null, { status: 204, headers: { "Upload-Offset": "4" } }), // PATCH 0
-      new Response(null, { status: 409 }), // PATCH 4
-      new Response(null, { status: 200, headers: { "Upload-Offset": "0" } }), // HEAD
-    ];
-    const { card, answerCalls } = await uploading(async () => {
-      const next = answers.shift() ?? new TypeError("Failed to fetch");
-      if (next instanceof TypeError) throw next;
-      return next;
-    }, {}, { history_id: "h1" });
-    await pick(card, file("a\tb\n1\t2\n"), answerCalls);
-    expect(card.root.text).not.toContain("could not reach Galaxy from this app");
-    expect(card.root.text).toContain("The connection to Galaxy kept dropping, so the upload stopped. Try again.");
   });
 
   it("finishes into the history it started on when the host moves the card mid-upload, and leaves the new list alone", async () => {

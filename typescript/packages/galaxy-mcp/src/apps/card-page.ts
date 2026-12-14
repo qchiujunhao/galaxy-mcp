@@ -563,15 +563,10 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
         if (error.final) throw error;
         if (++retries > 3) throw dropped(error);
         await pause(retries);
-        // Ask Galaxy what it holds. No answer to that either, before Galaxy is known to have
-        // taken a byte, means this host does not let the card reach Galaxy.
+        // Ask Galaxy what it holds. The probe reached Galaxy, so no answer is a dropped connection
+        // too: the next try, or its failure, says more.
         const { head, failed } = await send("HEAD").then((head) => ({ head }), (failed) => ({ failed }));
-        if (failed) {
-          if (furthest === 0 && failed instanceof TypeError) {
-            throw new Error("The card could not reach Galaxy from this app. Upload the file in Galaxy's web page instead.");
-          }
-          continue; // the next try, or its failure, says more
-        }
+        if (failed) continue;
         // Still locked, or Galaxy in trouble: try again, after the next pause if that fails too.
         if (head.status === 423 || head.status >= 500) continue;
         if (head.status === 404 || head.status === 410) {
