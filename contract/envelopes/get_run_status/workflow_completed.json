@@ -1,0 +1,32 @@
+{
+  "data": {
+    "state": "completed",
+    "history_id": "h0001",
+    "job_states": {
+      "ok": 3,
+      "skipped": 1
+    },
+    "outputs": [
+      {
+        "name": "2",
+        "id": "d0000006",
+        "src": "hda"
+      },
+      {
+        "name": "Counts table",
+        "id": "d0000005",
+        "src": "hda"
+      },
+      {
+        "name": "Trimmed reads",
+        "id": "c0000002",
+        "src": "hdca"
+      }
+    ],
+    "reason": null
+  },
+  "success": true,
+  "message": "The run finished and no job failed. Read the outputs to review the results.",
+  "count": null,
+  "pagination": null
+}

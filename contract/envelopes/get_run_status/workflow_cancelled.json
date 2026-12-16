@@ -1,0 +1,15 @@
+{
+  "data": {
+    "state": "cancelled",
+    "history_id": "h0001",
+    "job_states": {
+      "deleted": 1
+    },
+    "outputs": [],
+    "reason": "user_request"
+  },
+  "success": true,
+  "message": "The run was cancelled, or its jobs were deleted.",
+  "count": null,
+  "pagination": null
+}

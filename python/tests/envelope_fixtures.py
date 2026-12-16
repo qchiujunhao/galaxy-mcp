@@ -69,6 +69,7 @@ from .test_helpers import (
     get_job_logs_fn,
     get_page_fn,
     get_page_revision_fn,
+    get_run_status_fn,
     get_server_info_fn,
     get_tool_citations_fn,
     get_tool_details_fn,
@@ -2292,6 +2293,7 @@ def single_record_cases(add: AddCase) -> None:
     tool_input_template_cases(add)
     workflow_details_cases(add)
     job_details_cases(add)
+    run_status_cases(add)
     job_logs_cases(add)
 
 
@@ -4720,6 +4722,147 @@ NO_STEP_ID = (
 NO_SUCH_TOOL = '{"err_msg": "Could not find tool with id \'nope\'.", "err_code": 404001}'
 
 
+RUN_JOB = "0a0a0a0a0a0a0a0a"
+RUN_OTHER_JOB = "0b0b0b0b0b0b0b0b"
+RUN_INVOCATION = "1c1c1c1c1c1c1c1c"
+
+
+def run_job(job_id: str, state: str, **extra: Any) -> dict[str, Any]:
+    return route(
+        f"/api/jobs/{job_id}", {"id": job_id, "state": state, "history_id": "h0001", **extra}
+    )
+
+
+def run_invocation(
+    state: str, populated: str, states: dict[str, int], **extra: Any
+) -> list[dict[str, Any]]:
+    path = f"/api/invocations/{RUN_INVOCATION}"
+    summary = {"id": RUN_INVOCATION, "populated_state": populated, "states": states}
+    return [
+        route(path, {"id": RUN_INVOCATION, "state": state, "history_id": "h0001", **extra}),
+        route(f"{path}/jobs_summary", summary),
+    ]
+
+
+def run_status_cases(add: AddCase) -> None:
+    """A run's jobs or its invocation, added up to one state."""
+    both = [RUN_JOB, RUN_OTHER_JOB]
+    shared = {"out_file1": {"id": "c0000001", "src": "hdca"}}
+    add(
+        "get_run_status",
+        "tool_run",
+        "two mapped jobs, one done and one running: the collection they share is listed once",
+        {"job_ids": both},
+        lambda: get_run_status_fn(job_ids=both),
+        [
+            run_job(
+                RUN_JOB,
+                "ok",
+                outputs={"out_file1": {"id": "d0000001", "src": "hda"}},
+                output_collections=shared,
+            ),
+            run_job(
+                RUN_OTHER_JOB,
+                "running",
+                outputs={"out_file1": {"id": "d0000002", "src": "hda"}},
+                output_collections=shared,
+            ),
+        ],
+    )
+    add(
+        "get_run_status",
+        "tool_run_failed",
+        "a job failed and nothing else is moving",
+        {"job_ids": both},
+        lambda: get_run_status_fn(job_ids=both),
+        [run_job(RUN_JOB, "error", exit_code=1), run_job(RUN_OTHER_JOB, "paused")],
+    )
+
+    def workflow(name: str, note: str, routes: list[dict[str, Any]]) -> None:
+        add(
+            "get_run_status",
+            name,
+            note,
+            {"invocation_id": RUN_INVOCATION},
+            lambda: get_run_status_fn(invocation_id=RUN_INVOCATION),
+            routes,
+        )
+
+    workflow(
+        "workflow_completed",
+        "every step is scheduled and no job failed",
+        run_invocation(
+            "scheduled",
+            "ok",
+            {"ok": 3, "skipped": 1},
+            outputs={
+                "Counts table": {"id": "d0000005", "src": "hda"},
+                "2": {"id": "d0000006", "src": "hda"},
+            },
+            output_collections={"Trimmed reads": {"id": "c0000002", "src": "hdca"}},
+        ),
+    )
+    workflow(
+        "workflow_failing",
+        "a step failed to schedule while another step's job still runs",
+        run_invocation(
+            "failed",
+            "failed",
+            {"running": 1},
+            messages=[{"reason": "when_not_boolean", "details": "Type is: str"}],
+        ),
+    )
+    workflow(
+        "workflow_cancelled",
+        "cancelled by the user: the jobs summary calls that failed, the invocation does not",
+        run_invocation(
+            "cancelled",
+            "failed",
+            {"deleted": 1},
+            messages=[{"reason": "user_request", "details": None}],
+        ),
+    )
+    workflow(
+        "workflow_subworkflow_before_26_0",
+        "Galaxy 25.1 leaves a sub-workflow's jobs out of the summary, so the state is unknown",
+        [
+            route("/api/version", {"version_major": "25.1", "version_minor": "1"}),
+            *run_invocation(
+                "scheduled",
+                "ok",
+                {"ok": 1},
+                steps=[{"subworkflow_invocation_id": "5e5e5e5e5e5e5e5e"}],
+            ),
+        ],
+    )
+
+
+def run_status_failure_cases(add: AddFailure) -> None:
+    missing = '{"err_msg": "Object not found", "err_code": 404001}'
+    add(
+        "get_run_status",
+        "no_such_job",
+        "Galaxy has no job under the id",
+        {"job_ids": [RUN_JOB]},
+        [fail(f"/api/jobs/{RUN_JOB}", 404, missing)],
+    )
+    add(
+        "get_run_status",
+        "no_such_invocation",
+        "Galaxy has no invocation under the id",
+        {"invocation_id": RUN_INVOCATION},
+        [fail(f"/api/invocations/{RUN_INVOCATION}", 404, missing)],
+    )
+    add(
+        "get_run_status",
+        "unconfirmed",
+        "a read that failed is not a run that failed",
+        {"invocation_id": RUN_INVOCATION},
+        [fail(f"/api/invocations/{RUN_INVOCATION}", 503, '{"err_msg": "busy"}')],
+    )
+    add("get_run_status", "neither_given", "no run named", {}, [])
+
+
 def fail(
     path: str,
     status: int,
@@ -4742,6 +4885,7 @@ def failure_cases(add: AddFailure) -> None:
     run_failure_cases(add)
     iwc_failure_cases(add)
     refusal_cases(add)
+    run_status_failure_cases(add)
     argument_refusal_cases(add)
     order_of_refusal_cases(add)
 

@@ -1,0 +1,15 @@
+{
+  "data": {
+    "state": "failing",
+    "history_id": "h0001",
+    "job_states": {
+      "running": 1
+    },
+    "outputs": [],
+    "reason": "when_not_boolean: Type is: str"
+  },
+  "success": true,
+  "message": "Part of the run failed and the rest has not finished. If only paused jobs are left, someone has to resume them.",
+  "count": null,
+  "pagination": null
+}

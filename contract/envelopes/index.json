@@ -1,8 +1,8 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 317,
-  "failureCaseCount": 114,
+  "caseCount": 327,
+  "failureCaseCount": 118,
   "cases": [
     {
       "tool": "search_tools_by_name",
@@ -1670,6 +1670,78 @@
       },
       "envelope": "get_job_details/by_job_id.json",
       "replies": "get_job_details/by_job_id.galaxy.json"
+    },
+    {
+      "tool": "get_run_status",
+      "case": "tool_run",
+      "note": "two mapped jobs, one done and one running: the collection they share is listed once",
+      "outcome": "success",
+      "input": {
+        "job_ids": [
+          "0a0a0a0a0a0a0a0a",
+          "0b0b0b0b0b0b0b0b"
+        ]
+      },
+      "envelope": "get_run_status/tool_run.json",
+      "replies": "get_run_status/tool_run.galaxy.json"
+    },
+    {
+      "tool": "get_run_status",
+      "case": "tool_run_failed",
+      "note": "a job failed and nothing else is moving",
+      "outcome": "success",
+      "input": {
+        "job_ids": [
+          "0a0a0a0a0a0a0a0a",
+          "0b0b0b0b0b0b0b0b"
+        ]
+      },
+      "envelope": "get_run_status/tool_run_failed.json",
+      "replies": "get_run_status/tool_run_failed.galaxy.json"
+    },
+    {
+      "tool": "get_run_status",
+      "case": "workflow_completed",
+      "note": "every step is scheduled and no job failed",
+      "outcome": "success",
+      "input": {
+        "invocation_id": "1c1c1c1c1c1c1c1c"
+      },
+      "envelope": "get_run_status/workflow_completed.json",
+      "replies": "get_run_status/workflow_completed.galaxy.json"
+    },
+    {
+      "tool": "get_run_status",
+      "case": "workflow_failing",
+      "note": "a step failed to schedule while another step's job still runs",
+      "outcome": "success",
+      "input": {
+        "invocation_id": "1c1c1c1c1c1c1c1c"
+      },
+      "envelope": "get_run_status/workflow_failing.json",
+      "replies": "get_run_status/workflow_failing.galaxy.json"
+    },
+    {
+      "tool": "get_run_status",
+      "case": "workflow_cancelled",
+      "note": "cancelled by the user: the jobs summary calls that failed, the invocation does not",
+      "outcome": "success",
+      "input": {
+        "invocation_id": "1c1c1c1c1c1c1c1c"
+      },
+      "envelope": "get_run_status/workflow_cancelled.json",
+      "replies": "get_run_status/workflow_cancelled.galaxy.json"
+    },
+    {
+      "tool": "get_run_status",
+      "case": "workflow_subworkflow_before_26_0",
+      "note": "Galaxy 25.1 leaves a sub-workflow's jobs out of the summary, so the state is unknown",
+      "outcome": "success",
+      "input": {
+        "invocation_id": "1c1c1c1c1c1c1c1c"
+      },
+      "envelope": "get_run_status/workflow_subworkflow_before_26_0.json",
+      "replies": "get_run_status/workflow_subworkflow_before_26_0.galaxy.json"
     },
     {
       "tool": "get_job_logs",
@@ -3812,6 +3884,50 @@
         "purpose": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
       },
       "envelope": "run_tool/purpose_over_300_characters.json",
+      "replies": "get_invocations/malformed_id.galaxy.json"
+    },
+    {
+      "tool": "get_run_status",
+      "case": "no_such_job",
+      "note": "Galaxy has no job under the id",
+      "outcome": "failure",
+      "input": {
+        "job_ids": [
+          "0a0a0a0a0a0a0a0a"
+        ]
+      },
+      "envelope": "get_run_status/no_such_job.json",
+      "replies": "get_run_status/no_such_job.galaxy.json"
+    },
+    {
+      "tool": "get_run_status",
+      "case": "no_such_invocation",
+      "note": "Galaxy has no invocation under the id",
+      "outcome": "failure",
+      "input": {
+        "invocation_id": "1c1c1c1c1c1c1c1c"
+      },
+      "envelope": "get_run_status/no_such_invocation.json",
+      "replies": "get_run_status/no_such_invocation.galaxy.json"
+    },
+    {
+      "tool": "get_run_status",
+      "case": "unconfirmed",
+      "note": "a read that failed is not a run that failed",
+      "outcome": "failure",
+      "input": {
+        "invocation_id": "1c1c1c1c1c1c1c1c"
+      },
+      "envelope": "get_run_status/unconfirmed.json",
+      "replies": "get_run_status/unconfirmed.galaxy.json"
+    },
+    {
+      "tool": "get_run_status",
+      "case": "neither_given",
+      "note": "no run named",
+      "outcome": "failure",
+      "input": {},
+      "envelope": "get_run_status/neither_given.json",
       "replies": "get_invocations/malformed_id.galaxy.json"
     },
     {

@@ -1,0 +1,32 @@
+{
+  "data": {
+    "state": "running",
+    "history_id": "h0001",
+    "job_states": {
+      "ok": 1,
+      "running": 1
+    },
+    "outputs": [
+      {
+        "name": "out_file1",
+        "id": "d0000001",
+        "src": "hda"
+      },
+      {
+        "name": "out_file1",
+        "id": "c0000001",
+        "src": "hdca"
+      },
+      {
+        "name": "out_file1",
+        "id": "d0000002",
+        "src": "hda"
+      }
+    ],
+    "reason": null
+  },
+  "success": true,
+  "message": "The run is in progress. Check it again later.",
+  "count": null,
+  "pagination": null
+}

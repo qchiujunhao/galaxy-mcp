@@ -1,0 +1,16 @@
+{
+  "data": {
+    "state": "failed",
+    "history_id": "h0001",
+    "job_states": {
+      "error": 1,
+      "paused": 1
+    },
+    "outputs": [],
+    "reason": "Job 0a0a0a0a0a0a0a0a failed with exit code 1."
+  },
+  "success": true,
+  "message": "A job or a step failed. list_jobs with this history_id and state error finds the failed jobs, and get_job_logs has their logs.",
+  "count": null,
+  "pagination": null
+}

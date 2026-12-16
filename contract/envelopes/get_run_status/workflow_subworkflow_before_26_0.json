@@ -1,0 +1,15 @@
+{
+  "data": {
+    "state": "unknown",
+    "history_id": "h0001",
+    "job_states": {
+      "ok": 1
+    },
+    "outputs": [],
+    "reason": null
+  },
+  "success": true,
+  "message": "Galaxy before 26.0 does not count the jobs of sub-workflows. Check each sub-workflow's invocation with get_invocations.",
+  "count": null,
+  "pagination": null
+}
