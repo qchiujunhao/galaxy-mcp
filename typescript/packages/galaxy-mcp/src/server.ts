@@ -92,7 +92,7 @@ const localFileTools: Record<string, { uses: (input: Record<string, unknown>) =>
   upload_file: {
     uses: () => true,
     action: "upload_file",
-    alternative: "Use upload_file_from_url to load data the Galaxy server can fetch itself.",
+    alternative: "Use start_file_upload for a file you have, or upload_file_from_url for one online.",
   },
   download_dataset: {
     uses: (input) => Boolean(input.filePath),

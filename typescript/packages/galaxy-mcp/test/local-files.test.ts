@@ -33,8 +33,8 @@ describe("tools that take a path on the server", () => {
         type: "text",
         text:
           "Error calling tool 'upload_file': upload_file is disabled over HTTP transports, because the path " +
-          "would refer to the MCP server's filesystem rather than yours. Use upload_file_from_url to load " +
-          "data the Galaxy server can fetch itself. Operators of a trusted single-user deployment can " +
+          "would refer to the MCP server's filesystem rather than yours. Use start_file_upload for a " +
+          "file you have, or upload_file_from_url for one online. Operators of a trusted single-user deployment can " +
           "re-enable it with GALAXY_MCP_ALLOW_LOCAL_FILES=1.",
       },
     ]);
