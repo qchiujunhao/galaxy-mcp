@@ -122,7 +122,7 @@ galaxy-cli run_tool --help
 | `--profile <name>` | planemo profile name from `~/.planemo.yml` |
 | `--format <fmt>` | Output format: `table` (default), `json`, or `text` |
 | `--quiet` | Suppress the status/summary line on stderr |
-| `--timeout <ms>` | Poll timeout for blocking operations (e.g. `run_tool`) |
+| `--timeout <ms>` | Poll limit for blocking operations; no operation reads it today |
 
 ### How command arguments work
 
@@ -187,8 +187,9 @@ $CLI upload_file ./reads.fastq.gz --history-id <historyId>
 $CLI search_tools_by_name "quality control fastq"
 $CLI get_tool_input_template toolshed.g2.bx.psu.edu/repos/devteam/fastqc/fastqc/0.74
 
-# Run a tool and wait for it to finish (10 min timeout)
-$CLI --timeout 600000 run_tool cat1 <historyId> --inputs @inputs.json
+# Run a tool; it returns once Galaxy accepts the jobs. Then check how the run is going
+$CLI --format json run_tool cat1 <historyId> --inputs @inputs.json
+$CLI get_run_status --job-ids <jobId>
 
 # Workflows: see the expected inputs, then invoke
 $CLI get_workflow_input_template <workflowId>
