@@ -97,7 +97,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `start_file_upload` and `finish_file_upload` upload a file that the client has and the server
   cannot read, such as one attached to a conversation. The first opens an upload on Galaxy and
   answers with its address, where the client sends the bytes itself; the second adds the file to
-  a history once Galaxy has every byte. `upload_file`, refused over HTTP, now points to them.
+  a history once Galaxy has every byte. `upload_file` is no longer listed over HTTP, where it was
+  always refused.
 - `connect` takes `name` to keep a second Galaxy beside the current one instead of replacing
   it. A name is the Galaxy's host (`usegalaxy.eu`) or a shorter alias. While a session holds
   several, every other tool that reaches Galaxy takes an optional `server` and a result says which

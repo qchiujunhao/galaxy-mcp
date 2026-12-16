@@ -11,7 +11,7 @@ entry covers all three; where something only affects one surface, it says which.
 Two new write operations on both servers, for a file that the client has and an MCP server cannot
 read, such as one attached to a conversation. The first opens an upload on Galaxy and answers with
 its address, where the client sends the bytes itself; the second adds the file to a history once
-Galaxy has every byte. `upload_file`, refused over HTTP, now points to them.
+Galaxy has every byte. `upload_file` is no longer listed over HTTP, where it was always refused.
 
 ### `create_collection`: datasets in a history, as one collection
 

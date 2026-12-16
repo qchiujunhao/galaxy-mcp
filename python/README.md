@@ -158,7 +158,7 @@ HTTP transports come with a few guards:
   `GALAXY_MCP_ALLOWED_ORIGINS` is set.
 - **No server-filesystem access.** `upload_file` and `download_dataset(file_path=...)` take paths
   on the machine running the server, which is only what you want when that machine is yours.
-  They are disabled over HTTP; use `start_file_upload`,
+  Over HTTP `upload_file` is not listed and `file_path` is refused; use `start_file_upload`,
   `upload_file_from_url` and in-memory downloads instead. A
   trusted single-user deployment can turn them back on with `GALAXY_MCP_ALLOW_LOCAL_FILES=1`.
   Never set that on a server other people can reach -- it lets every caller read and write
