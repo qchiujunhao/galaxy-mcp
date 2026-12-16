@@ -6,6 +6,13 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### `get_run_status`: how a run is going, in one state
+
+A new read operation on both servers. Given `jobIds` (the ids of `run_tool`'s jobs) or
+`invocationId` (the id of `invoke_workflow`'s invocation), it answers with one state for the run, how many
+jobs are in each Galaxy state, the first 50 outputs, and why the run failed or was cancelled. A
+run with sub-workflows can be `unknown` before Galaxy 26.0, which does not count their jobs.
+
 ### `create_collection`: datasets in a history, as one collection
 
 A new write operation on both servers over `POST /api/histories/{id}/contents`, the request

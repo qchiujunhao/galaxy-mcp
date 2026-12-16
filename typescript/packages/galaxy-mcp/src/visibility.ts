@@ -25,6 +25,7 @@ export const TOOL_TAGS: Record<string, readonly [family: string, access: "read" 
   upload_file_from_url: ["datasets", "write", "core"],
   get_job_details: ["jobs", "read", "core"],
   get_job_logs: ["jobs", "read", "core"],
+  get_run_status: ["jobs", "read", "core"],
   list_jobs: ["jobs", "read", "extended"],
   create_user_tool: ["tools", "write", "extended"],
   delete_user_tool: ["tools", "write", "extended"],

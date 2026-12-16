@@ -323,6 +323,14 @@
         "reason": "Only here: the logs are the second half of the question get_job_details answers, split off so each read stays bounded -- one GET /api/jobs/{job_id}?full=true answered with the six log fields alone, each cut to log_bytes on line boundaries. Galaxy's server reads the non-full job only (get_job_details, get_job_status) and exposes no stdout or stderr."
       },
       {
+        "tool": "get_run_status",
+        "param": null,
+        "kind": "missing-builtin-tool",
+        "observed": "python=read (tag) params=[invocation_id type=string required=false default=none; job_ids type=array&items<string> required=false default=none]",
+        "status": "intentional",
+        "reason": "Only here: one state for a whole run, a tool run by its job ids or a workflow run by its invocation id. Galaxy's server reports one job (get_job_status) or one invocation (get_invocation_details) and leaves adding them up to the agent, which can take a scheduled invocation for a finished one."
+      },
+      {
         "tool": "get_job_status",
         "param": null,
         "kind": "missing-py-tool",
