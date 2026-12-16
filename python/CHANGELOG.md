@@ -94,6 +94,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hids -- and become the inputs. An encoded id where a hid belongs, or an extraction that
   names nothing, is refused before anything is sent. The workflow's input slots are in the
   order the datasets and then the collections are listed in.
+- `get_run_status` says how a run is going in one state, given `job_ids` (the ids of
+  `run_tool`'s jobs) or `invocation_id` (the id of `invoke_workflow`'s invocation). It also answers with how many jobs
+  are in each Galaxy state, the first 50 outputs, and why the run failed or was cancelled. A run
+  with sub-workflows can be `unknown` before Galaxy 26.0, which does not count their jobs.
 - `connect` takes `name` to keep a second Galaxy beside the current one instead of replacing
   it. A name is the Galaxy's host (`usegalaxy.eu`) or a shorter alias. While a session holds
   several, every other tool that reaches Galaxy takes an optional `server` and a result says which

@@ -4873,6 +4873,185 @@ def _with_outcome(invocation: Any, job_states: dict[str, int] | None) -> Any:
     return {**invocation, "job_states": job_states, "outcome": outcome}
 
 
+# What each state of a run means, word for word as get-run-status.ts has it.
+_RUN_MESSAGES = {
+    "queued": "Waiting for jobs to start or for the remaining steps to be scheduled.",
+    "running": "The run is in progress. Check it again later.",
+    "failing": (
+        "Part of the run failed and the rest has not finished. If only paused jobs are left, "
+        "someone has to resume them."
+    ),
+    "paused": "Jobs are paused, usually because an input failed. Someone has to resume them.",
+    "completed": "The run finished and no job failed. Read the outputs to review the results.",
+    "failed": (
+        "A job or a step failed. list_jobs with this history_id and state error finds the failed "
+        "jobs, and get_job_logs has their logs."
+    ),
+    "cancelling": "Cancellation was requested; Galaxy has not confirmed that the run stopped.",
+    "cancelled": "The run was cancelled, or its jobs were deleted.",
+    "empty": "The run ended and no job completed, so there is no result.",
+    "unknown": (
+        "Galaxy before 26.0 does not count the jobs of sub-workflows. Check each sub-workflow's "
+        "invocation with get_invocations."
+    ),
+}
+_RUN_MAX_JOBS = 50
+_RUN_MAX_OUTPUTS = 50
+_RUN_QUEUED_STATES = frozenset({"new", "resubmitted", "upload", "waiting", "queued"})
+# A caller that takes a failed read for a failed run would run the analysis twice.
+_RUN_UNCONFIRMED = "The run's state is unconfirmed; check it again, and do not submit it again."
+
+
+def _run_read(noun: str, record_id: str, read: Callable[[str], Any]) -> dict[str, Any]:
+    """One record a run's state is taken from, refused unless it is the one asked for."""
+    try:
+        record = read(record_id)
+    except Exception as e:
+        if _http_status(e) in (400, 404):
+            raise ValueError(
+                f"{noun.capitalize()} ID '{record_id}' not found or not accessible. "
+                f"Make sure the {noun} exists and you have permission to view it."
+            ) from e
+        raise ValueError(f"{format_error('Get run status', e)}. {_RUN_UNCONFIRMED}") from e
+    if not _is_this_record(record, record_id):
+        raise ValueError(f"{_not_that_record(noun, record_id)} {_RUN_UNCONFIRMED}")
+    return cast(dict[str, Any], record)
+
+
+def _run_state(scheduling: str | None, job_states: dict[str, int], all_created: bool) -> str:
+    """One word for a run's jobs. A failure is the one get_invocations reports."""
+    outcome = _invocation_outcome(scheduling, job_states)
+    if outcome in ("failing", "failed"):
+        return outcome
+    present = {state for state, count in job_states.items() if count}
+    moving = present - _JOB_SETTLED_STATES - {"paused"}
+    if moving:
+        return "queued" if moving <= _RUN_QUEUED_STATES else "running"
+    if "deleted" in present and all_created:
+        return "cancelled"
+    if "paused" in present:
+        return "paused"
+    if not all_created:
+        return "queued"
+    return "completed" if "ok" in present else "empty"
+
+
+def _run_outputs(records: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """The outputs jobs or an invocation name, each once: mapped jobs share a collection."""
+    outputs: dict[tuple[str, str], dict[str, str]] = {}
+    for record in records:
+        for kind in ("outputs", "output_collections"):
+            # In the one order both servers keep, so that both cut the list alike.
+            for name, ref in steps_in_order(record.get(kind) or {}):
+                outputs.setdefault(
+                    (ref["src"], ref["id"]), {"name": name, "id": ref["id"], "src": ref["src"]}
+                )
+    return list(outputs.values())[:_RUN_MAX_OUTPUTS]
+
+
+def _read_tool_run(gi: GalaxyInstance, job_ids: list[str]) -> dict[str, Any]:
+    # Galaxy decodes an id in either case, so one named twice is one job.
+    jobs = [
+        _run_read("job", job_id, gi.jobs.show_job)
+        for job_id in dict.fromkeys(job_id.lower() for job_id in job_ids)
+    ]
+    job_states: dict[str, int] = {}
+    reason = None
+    for job in jobs:
+        job_states[job["state"]] = job_states.get(job["state"], 0) + 1
+        if reason is None and job["state"] in _JOB_FAILED_STATES:
+            code = job.get("exit_code")
+            reason = f"Job {job['id']} failed" + (f" with exit code {code}." if code else ".")
+    return {
+        "state": _run_state("scheduled", job_states, all_created=True),
+        "history_id": jobs[0].get("history_id"),
+        "job_states": job_states,
+        "outputs": _run_outputs(jobs),
+        "reason": reason,
+    }
+
+
+def _read_workflow_run(connection: dict[str, Any], invocation_id: str) -> dict[str, Any]:
+    gi: GalaxyInstance = connection["gi"]
+    invocation = _run_read("invocation", invocation_id, gi.invocations.show_invocation)
+    summary = _run_read("invocation", invocation_id, gi.invocations.get_invocation_summary)
+    job_states = summary.get("states") or {}
+    populated = summary.get("populated_state")
+    if populated == "failed":
+        # Said of a cancelled invocation too, which this one may have become since it was read.
+        invocation = _run_read("invocation", invocation_id, gi.invocations.show_invocation)
+    scheduling = invocation.get("state")
+    if scheduling in ("cancelling", "cancelled"):
+        state = scheduling
+    else:
+        state = _run_state(
+            "failed" if populated == "failed" else scheduling,
+            job_states,
+            all_created=populated == "failed"
+            or (populated == "ok" and scheduling in ("scheduled", "completed")),
+        )
+        # Until 26.0 the summary leaves the jobs of sub-workflows out, so it cannot end the run.
+        if state not in ("queued", "running", "failing", "failed") and any(
+            step.get("subworkflow_invocation_id") for step in invocation.get("steps") or []
+        ):
+            version = _connected_galaxy_version(connection)
+            if version is None or not satisfies(version, ">=26.0"):
+                state = "unknown"
+    reason = None
+    for message in invocation.get("messages") or []:
+        # The one warning Galaxy files among the reasons a run stopped.
+        if message.get("reason") != "workflow_output_not_found":
+            reason = ": ".join(filter(None, (message.get("reason"), message.get("details"))))
+            break
+    return {
+        "state": state,
+        "history_id": invocation.get("history_id"),
+        "job_states": job_states,
+        "outputs": _run_outputs([invocation]),
+        "reason": reason,
+    }
+
+
+@mcp.tool(tags={"jobs", "read", "core"})
+def get_run_status(
+    invocation_id: str | None = None,
+    job_ids: list[str] | None = None,
+) -> GalaxyResult:
+    """
+    Check how a run you started is going: one read of its state, never a new submission.
+
+    Pass job_ids for a tool run or invocation_id for a workflow run, one of the two.
+
+    Args:
+        invocation_id: The id of the invocation invoke_workflow answered with
+        job_ids: The ids of the jobs run_tool answered with, at most 50
+
+    Returns:
+        GalaxyResult with data.state (queued, running, failing, paused, completed, failed,
+        cancelling, cancelled, empty or unknown), data.job_states (how many jobs are in each
+        Galaxy state), data.outputs (name, id and src, the first 50), data.history_id and
+        data.reason (why it failed or was cancelled, when Galaxy says)
+    """
+    if (invocation_id is None) == (job_ids is None):
+        raise ValueError(
+            "get_run_status takes one of invocation_id (from invoke_workflow) and job_ids "
+            "(from run_tool)"
+        )
+    if job_ids is not None and not 1 <= len(job_ids) <= _RUN_MAX_JOBS:
+        raise ValueError(f"job_ids takes 1 to {_RUN_MAX_JOBS} ids (got {len(job_ids)})")
+    for job_id in job_ids or []:
+        if not _is_encoded_id(job_id):
+            raise ValueError(_not_a_galaxy_id("Job", job_id, "run_tool"))
+    if invocation_id is not None and not _is_encoded_id(invocation_id):
+        raise ValueError(_not_a_galaxy_id("Invocation", invocation_id, "invoke_workflow"))
+    connection = ensure_connected()
+    if job_ids is not None:
+        run = _read_tool_run(connection["gi"], job_ids)
+    else:
+        run = _read_workflow_run(connection, cast(str, invocation_id))
+    return GalaxyResult(data=run, success=True, message=_RUN_MESSAGES[run["state"]])
+
+
 @mcp.tool(tags={"workflows", "read", "extended"})
 def get_invocations(
     invocation_id: str | None = None,
