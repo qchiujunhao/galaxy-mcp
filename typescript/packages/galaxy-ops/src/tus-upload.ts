@@ -10,7 +10,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { DefaultHttpStack, DetailedError, Upload, type HttpRequest, type HttpStack } from "tus-js-client";
-import { UPLOAD_ROUTE, uploadPathIn } from "./upload-route";
+import { uploadPathIn, uploadRouteOf } from "./upload-route";
 import {
   GalaxyConnectionError,
   GalaxyError,
@@ -47,9 +47,8 @@ export function tusUploadFile(opts: TusUploadOptions): Promise<string> {
     const data = readFileSync(path);
     const size = statSync(path).size;
 
-    const endpoint = `${baseUrl}${UPLOAD_ROUTE}`;
-    const base = new URL(baseUrl);
-    const prefix = `${base.pathname.replace(/\/+$/, "")}${UPLOAD_ROUTE}/`;
+    const { origin, prefix } = uploadRouteOf(baseUrl);
+    const endpoint = `${origin}${prefix.slice(0, -1)}`;
 
     const refuse = (where: string) =>
       new GalaxyConnectionError(
@@ -62,10 +61,10 @@ export function tusUploadFile(opts: TusUploadOptions): Promise<string> {
       if (url === endpoint) return url;
       const kept = uploadPathIn(url, prefix);
       if (kept === undefined) throw refuse(url);
-      const target = `${base.origin}${kept}`;
+      const target = `${origin}${kept}`;
       // Checked again on what is about to be sent, not just on what was asked for.
       const sent = new URL(target);
-      if (sent.origin !== base.origin || `${sent.pathname}${sent.search}` !== kept) {
+      if (sent.origin !== origin || `${sent.pathname}${sent.search}` !== kept) {
         throw refuse(url);
       }
       return target;
