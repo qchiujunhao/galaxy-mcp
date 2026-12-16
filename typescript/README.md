@@ -122,7 +122,7 @@ galaxy-cli run_tool --help
 | `--profile <name>` | planemo profile name from `~/.planemo.yml` |
 | `--format <fmt>` | Output format: `table` (default), `json`, or `text` |
 | `--quiet` | Suppress the status/summary line on stderr |
-| `--timeout <ms>` | Poll timeout for blocking operations (e.g. `run_tool`) |
+| `--timeout <ms>` | Poll limit for blocking operations; no operation reads it today |
 
 ### How command arguments work
 
@@ -187,8 +187,9 @@ $CLI upload_file ./reads.fastq.gz --history-id <historyId>
 $CLI search_tools_by_name "quality control fastq"
 $CLI get_tool_input_template toolshed.g2.bx.psu.edu/repos/devteam/fastqc/fastqc/0.74
 
-# Run a tool and wait for it to finish (10 min timeout)
-$CLI --timeout 600000 run_tool cat1 <historyId> --inputs @inputs.json
+# Run a tool; it returns once Galaxy accepts the jobs. Then check how the run is going
+$CLI run_tool cat1 <historyId> --inputs @inputs.json
+$CLI get_run_status --job-ids <jobId>
 
 # Workflows: see the expected inputs, then invoke
 $CLI get_workflow_input_template <workflowId>
@@ -380,6 +381,7 @@ exit code comes from (see [Output and exit codes](#output-and-exit-codes)). A Ty
 | `create_collection` *(write)* | Group datasets already in a history into a new `list`, `paired` or `list:paired` collection; `--elements` is one JSON list, e.g. `'[{"name": "s1", "forward": "<id>", "reverse": "<id>"}]'` for `list:paired` |
 | `get_job_details` | A job's record by `--job-id`, or the job that produced a dataset, given as `<datasetId>` or `--dataset-id` (one of the two): state, exit code, tool, params, inputs and outputs; no logs |
 | `get_job_logs` | A job's stdout and stderr by `<jobId>`, each cut to `--log-bytes` (default 4096) on line boundaries with a line saying how much was omitted; `--log-bytes 0` returns them uncut |
+| `get_run_status` | How a run is going, by `--job-ids` (what `run_tool` answered with) or `--invocation-id` (what `invoke_workflow` answered with): one state for all its jobs, job counts, its outputs, and Galaxy's reason when it failed |
 | `list_jobs` | A page of jobs from Galaxy's job index, filtered by history, state and update time, newest first; no total, so a short page is the last one. An unknown history is an empty page, not a 404 |
 | `download_dataset` *(write)* | Download a dataset's content; with `--file-path` it writes the bytes to that local path, overwriting what is there -- the caller's disk, not the server, which is why the write marker is here while Python's tag says read. Without `--file-path` you get the metadata and the byte count and no content, so `--file-path` is the only way to the bytes |
 | `upload_file` *(write)* | Upload a local file via the tus resumable-upload protocol |

@@ -16,6 +16,7 @@
     "run_tool",
     "get_job_details",
     "get_job_logs",
+    "get_run_status",
     "list_jobs",
     "recommend_biocontainer"
   ],
@@ -697,6 +698,23 @@
             {"path": "data.job", "keys_include": ["params", "inputs", "outputs", "create_time", "update_time", "exit_code"]},
             {"path": "data.job", "keys_exclude": ["stdout", "stderr", "tool_stdout", "tool_stderr", "job_stdout", "job_stderr"]},
             {"path": "message", "equals": "Retrieved job details for job '${job}'"}
+          ]
+        },
+        {
+          "call": "get_run_status",
+          "args": {"job_ids": ["${job}"]},
+          "expect": [
+            {"path": "data.kind", "equals": "tool"},
+            {"path": "data.state", "equals": "completed"},
+            {"path": "data.history_id", "equals": "${h.id}"},
+            {"path": "data.job_counts.completed", "equals": 1},
+            {"path": "data.job_counts.total", "equals": 1},
+            {"path": "data.job_ids", "equals": ["${job}"]},
+            {"path": "data.outputs", "length": {"eq": 1}},
+            {"path": "data.outputs.0.name", "equals": "out_file1"},
+            {"path": "data.outputs.0.id", "equals": "${out}"},
+            {"path": "data.outputs.0.src", "equals": "hda"},
+            {"path": "data.reason", "equals": null}
           ]
         },
         {

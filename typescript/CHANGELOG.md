@@ -6,6 +6,21 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### `get_run_status`: how a run is going, in one read
+
+A new read operation on both servers. It takes what `run_tool` or `invoke_workflow` answered
+with -- `jobIds` for a tool run, or `invocationId` for a workflow run -- and adds the run's jobs
+up to one state: accepted, queued, running, failing (a job failed while others still run),
+paused (jobs wait on a failed input until resumed), completed, failed, cancelled, empty or
+unknown. The answer counts the jobs by state, lists up to 50 outputs by name, and carries
+Galaxy's reason for a failure. An invocation is completed only once every step is scheduled and
+every job has settled, and one whose jobs were all skipped or stopped is `empty`. Before Galaxy
+26.0, or when the version cannot be read, Galaxy's job counts leave sub-workflow jobs out, so a
+run with sub-workflows is `unknown` unless a counted job is still moving or has failed. An id Galaxy does not know is a
+not-found failure (CLI exit 66) that says where the right id comes from. A refused key is still
+an auth failure (exit 77); any other failed read is a connection failure (exit 69) saying the
+state could not be confirmed and the run must not be submitted again.
+
 ### `create_collection`: datasets in a history, as one collection
 
 A new write operation on both servers over `POST /api/histories/{id}/contents`, the request
