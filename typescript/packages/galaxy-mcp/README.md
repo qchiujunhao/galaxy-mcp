@@ -125,9 +125,18 @@ A card shows five rows, and Show more reveals rows it already holds before it fe
 Show less hides rows again, and Collapse leaves only the header with the card's scope and count. Rows
 open into their details within the card, and Full screen appears where the host offers it. A card is a
 self-contained page with no external resources. It reads only through tool calls the host relays,
-so it never holds a Galaxy credential, and the server declares that it may call only the reads it
-pages through; hosts that honour `_meta.ui.visibility` enforce this. Hosts
+so it never holds a Galaxy credential, and the server declares that it may call only its reads
+and the two upload tools; hosts that honour `_meta.ui.visibility` enforce this. Hosts
 without MCP Apps just see the `show_*` tools' results.
+
+The `show_history` card has an Upload file button, which sends a file from the user's device
+straight to Galaxy. It needs:
+
+- a history that is the user's own and not deleted, purged or archived;
+- `start_file_upload` and `finish_file_upload` not hidden;
+- a Galaxy whose upload route answers cross-origin requests from the origin `null` and exposes the
+  tus headers. [tusd](https://github.com/tus/tusd) in front of Galaxy does; Galaxy's own upload
+  server does not.
 
 ## Hiding tools
 
