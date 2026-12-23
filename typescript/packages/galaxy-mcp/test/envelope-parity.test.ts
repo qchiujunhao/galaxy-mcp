@@ -268,13 +268,42 @@ describe("a json route answers only a body that carries it", () => {
   });
 });
 
+/** A PDF page of 7-point type in two columns, as dense as a journal article. */
+function densePdf(): Buffer {
+  const words = "reads were aligned to the reference and counted per gene before testing".split(" ");
+  const lines: string[] = [];
+  for (let row = 0; row < 95; row++) {
+    const line = Array.from({ length: 13 }, (_, i) => words[(row + i) % words.length]).join(" ");
+    for (const left of [30, 310]) lines.push(`BT /F1 7 Tf ${left} ${(770 - 8.5 * row).toFixed(1)} Td (${line}) Tj ET`);
+  }
+  const content = lines.join(" ");
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>",
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  ];
+  let out = "%PDF-1.4\n";
+  const offsets = objects.map((body, i) => {
+    const at = out.length;
+    out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return at;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const at of offsets) out += `${String(at).padStart(10, "0")} 00000 n \n`;
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, "latin1");
+}
+
 describe("a whole result stays within what a client takes", () => {
   const baseUrl = "https://galaxy.example/";
   const html = (rows: string) =>
     Buffer.from(`<html><body><h1>Report</h1><img alt="Plot" src="plot.png"><table>${rows}</table></body></html>`);
   const repeat = (count: number, row: (i: number) => string) => Array.from({ length: count }, (_, i) => row(i)).join("");
-  const cases: [string, Buffer, string][] = [
-    ["a table of short cells", html(repeat(12500, () => "<tr><td>1</td><td>2</td></tr>")), "html"],
+  const cases: [string, Buffer, string, boolean][] = [
+    ["a table of short cells", html(repeat(12500, () => "<tr><td>1</td><td>2</td></tr>")), "html", false],
     [
       "a MultiQC-like table",
       html(
@@ -286,12 +315,14 @@ describe("a whole result stays within what a client takes", () => {
         ),
       ),
       "html",
+      false,
     ],
-    ["cells JSON escapes heavily", html(repeat(12500, () => '<tr><td>"</td><td>\\</td></tr>')), "html"],
-    ["characters outside the Basic Multilingual Plane", Buffer.from("\u{1F9EC}".repeat(50000)), "txt"],
-    ["text JSON escapes heavily", Buffer.from('"quoted\\"\t'.repeat(20000)), "tabular"],
+    ["cells JSON escapes heavily", html(repeat(12500, () => '<tr><td>"</td><td>\\</td></tr>')), "html", false],
+    ["characters outside the Basic Multilingual Plane", Buffer.from("\u{1F9EC}".repeat(50000)), "txt", false],
+    ["text JSON escapes heavily", Buffer.from('"quoted\\"\t'.repeat(20000)), "tabular", false],
+    ["a dense PDF page and its picture", densePdf(), "pdf", true],
   ];
-  it.each(cases)("%s", async (_label, body, extension) => {
+  it.each(cases)("%s", async (_label, body, extension, includeImage) => {
     arrange({
       baseUrl,
       routes: [
@@ -307,10 +338,14 @@ describe("a whole result stays within what a client takes", () => {
         { method: "GET", path: "/api/datatypes/types_and_mapping", query: {}, status: 200, headers: {}, body: {} },
       ],
     });
-    const result = await callThroughMcp(baseUrl, "read_dataset_report", { dataset_id: "d1", max_chars: 50000 });
+    const result = await callThroughMcp(baseUrl, "read_dataset_report", {
+      dataset_id: "d1",
+      max_chars: 50000,
+      include_image: includeImage,
+    });
     expect(result.isError).toBe(false);
-    expect(result.content.map((block) => block.type)).toEqual(["text"]);
-    // The whole result as the wire carries it, in UTF-16 code units.
+    expect(result.content.map((block) => block.type)).toEqual(includeImage ? ["text", "image"] : ["text"]);
+    // The whole result as the wire carries it, picture included, in UTF-16 code units.
     const size = JSON.stringify(result).length;
     expect(size).toBeLessThanOrEqual(RESULT_BUDGET);
     const { data } = JSON.parse(result.content[0]!.text!) as {

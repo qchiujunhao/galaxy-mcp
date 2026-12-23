@@ -1,0 +1,26 @@
+{
+  "data": {
+    "dataset_id": "d0000103",
+    "name": "qc.pdf",
+    "extension": "pdf",
+    "source_sha256": "d46f0adef6631c5fea391360d512ae4eb38bb8d1f04a6ca753d7685bb8fb00df",
+    "kind": "pdf",
+    "text": "Mapping rate 97 percent",
+    "offset": 0,
+    "characters_returned": 23,
+    "total_characters": 23,
+    "next_offset": null,
+    "page": 2,
+    "page_count": 2,
+    "next_page": null,
+    "figures": [],
+    "image_returned": false,
+    "limitations": [
+      "PDF text follows the page layout only roughly; look at the page image (include_image) for tables, columns and figures."
+    ]
+  },
+  "success": true,
+  "message": "Read pdf dataset 'qc.pdf', page 2 of 2: characters 0 to 23 of 23",
+  "count": null,
+  "pagination": null
+}

@@ -10,7 +10,11 @@
     "characters_returned": 16,
     "total_characters": 16,
     "next_offset": null,
+    "page": 1,
+    "page_count": 1,
+    "next_page": null,
     "figures": [],
+    "image_returned": false,
     "limitations": []
   },
   "success": true,

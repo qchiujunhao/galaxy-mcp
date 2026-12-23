@@ -5,10 +5,10 @@
     "content": [
       {
         "type": "text",
-        "text": "Error calling tool 'read_dataset_report': This dataset is binary, not text; use get_dataset_details for Galaxy's summary of it."
+        "text": "Error calling tool 'read_dataset_report': This dataset is binary, not text or a PDF; use get_dataset_details for Galaxy's summary of it."
       }
     ],
     "isError": true
   },
-  "sentence": "This dataset is binary, not text; use get_dataset_details for Galaxy's summary of it."
+  "sentence": "This dataset is binary, not text or a PDF; use get_dataset_details for Galaxy's summary of it."
 }

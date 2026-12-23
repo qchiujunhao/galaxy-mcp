@@ -558,9 +558,9 @@
         "tool": "read_dataset_report",
         "param": null,
         "kind": "missing-builtin-tool",
-        "observed": "python=read (tag) params=[dataset_id type=string required=true default=none; max_chars type=integer required=false default=20000; offset type=integer required=false default=0]",
+        "observed": "python=read (tag) params=[dataset_id type=string required=true default=none; include_image type=boolean required=false default=false; max_chars type=integer required=false default=20000; offset type=integer required=false default=0; page type=integer required=false default=1]",
         "status": "intentional",
-        "reason": "Only here, and on purpose: GET /api/datasets/{id}/display?raw=true read on the server, so a client that cannot fetch Galaxy files with the user's credentials can still read a finished result. Galaxy's server answers metadata and a text peek (get_dataset_details), which does not cover an HTML report's figures. This tool returns the text a window at a time with offsets to page on, and HTML as its visible text with its embedded figures listed."
+        "reason": "Only here, and on purpose: GET /api/datasets/{id}/display?raw=true read on the server, so a client that cannot fetch Galaxy files with the user's credentials can still read a finished result. Galaxy's server answers metadata and a text peek (get_dataset_details), which covers neither an HTML report's figures nor a PDF page. This tool returns the text a window at a time with offsets to page on, a PDF one page at a time, HTML as its visible text with its embedded figures listed, and a page as an MCP image content block a model can look at."
       },
       {
         "tool": "recommend_iwc_workflows",

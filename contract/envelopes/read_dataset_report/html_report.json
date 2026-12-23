@@ -10,6 +10,9 @@
     "characters_returned": 243,
     "total_characters": 243,
     "next_offset": null,
+    "page": 1,
+    "page_count": 1,
+    "next_page": null,
     "figures": [
       {
         "index": 0,
@@ -20,6 +23,7 @@
         "label": "Logo"
       }
     ],
+    "image_returned": false,
     "limitations": [
       "Only the HTML's own text is read: scripts, styles, external files and SVG, canvas or interactive charts are not.",
       "A figure's label is only its alt text; the figure itself is not read."

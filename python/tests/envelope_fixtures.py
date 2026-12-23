@@ -2659,6 +2659,17 @@ def dataset_report_cases(add: AddCase) -> None:
     )
     add(
         "read_dataset_report",
+        "pdf_page",
+        "the second page of two, its text, and no page after it",
+        {"dataset_id": "d0000103", "page": 2},
+        lambda: report(dataset_id="d0000103", page=2),
+        report_routes(
+            report_record("d0000103", "qc.pdf", "pdf"),
+            report_samples.pdf(["Quality report", "Mapping rate 97 percent"]),
+        ),
+    )
+    add(
+        "read_dataset_report",
         "gzip_text",
         "gzipped reads, read decompressed",
         {"dataset_id": "d0000104"},
@@ -4986,6 +4997,16 @@ def dataset_report_failure_cases(add: AddFailure) -> None:
                 body_text="<html><body>Sign in</body></html>",
             ),
         ],
+    )
+    add(
+        "read_dataset_report",
+        "page_past_the_end",
+        "page 3 of a two-page PDF",
+        {"dataset_id": "d0000103", "page": 3},
+        report_routes(
+            report_record("d0000103", "qc.pdf", "pdf"),
+            report_samples.pdf(["Quality report", "Mapping rate 97 percent"]),
+        ),
     )
     add(
         "read_dataset_report",

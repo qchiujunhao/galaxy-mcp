@@ -248,7 +248,8 @@ describe("the CLI's json envelope is the Python server's", () => {
         replier(replies.baseUrl, replies.routes),
       );
       expect(run.exitCode, run.stderr || run.stdout).toBe(0);
-      const printed = JSON.parse(run.stdout) as Record<string, unknown>;
+      // Pictures are this surface's own, printed beside the envelope rather than in it.
+      const { images: _images, ...printed } = JSON.parse(run.stdout) as Record<string, unknown>;
 
       expect(Object.keys(printed).sort(), "the envelope's keys").toEqual(
         Object.keys(expected).sort(),
@@ -292,6 +293,7 @@ const EXIT_CODES: Record<string, number> = {
   "read_dataset_report/max_chars_out_of_range": 64,
   "read_dataset_report/not_finished": 64,
   "read_dataset_report/offset_past_the_end": 64,
+  "read_dataset_report/page_past_the_end": 64,
   "read_dataset_report/redirected": 64,
   "read_dataset_report/too_large": 64,
   "create_collection/pair_without_a_reverse": 64,
