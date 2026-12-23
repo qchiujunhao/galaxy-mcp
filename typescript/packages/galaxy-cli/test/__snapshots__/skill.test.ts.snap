@@ -49,7 +49,7 @@ missing from the list below means this file is stale.
   usage or credential errors.
 - \`--format table\` (the default, and \`text\` renders the same) shows at most six columns and prints
   nested values as \`[n]\` or \`{...}\`. \`--format json\` prints the whole envelope, pretty-printed:
-  \`{ data, success, message, count, pagination }\`. Parse that.
+  \`{ data, success, message, count, pagination }\`, plus base64 \`images\` from \`--include-image\`. Parse that.
 - A Galaxy-side failure in JSON is \`{ success: false, message, errorKind }\` on stdout, with a
   non-zero exit. A usage or credential problem is plain text on stderr with nothing on stdout. So
   check the exit code first, and parse stdout only when it is not empty.
@@ -170,7 +170,7 @@ missing from the list below means this file is stale.
   usage or credential errors.
 - \`--format table\` (the default, and \`text\` renders the same) shows at most six columns and prints
   nested values as \`[n]\` or \`{...}\`. \`--format json\` prints the whole envelope, pretty-printed:
-  \`{ data, success, message, count, pagination }\`. Parse that.
+  \`{ data, success, message, count, pagination }\`, plus base64 \`images\` from \`--include-image\`. Parse that.
 - A Galaxy-side failure in JSON is \`{ success: false, message, errorKind }\` on stdout, with a
   non-zero exit. A usage or credential problem is plain text on stderr with nothing on stdout. So
   check the exit code first, and parse stdout only when it is not empty.
