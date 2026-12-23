@@ -236,6 +236,40 @@ def test_a_datatype_built_on_html_is_read_as_html(galaxy, extension):
     assert (data["kind"], data["text"]) == ("html", "accuracy 0.93")
 
 
+def test_galaxys_datatype_classes_are_fetched_once_and_again_only_after_a_failure(galaxy):
+    galaxy.base_url = "https://galaxy.example"
+    galaxy.datasets.show_dataset.return_value = {
+        "name": "page.hocr",
+        "state": "ok",
+        "file_ext": "hocr",
+        "file_size": 100,
+    }
+    unavailable = requests.Response()
+    unavailable.status_code = 503
+    unavailable._content = b"<html><body>503 Service Unavailable</body></html>"
+    mapping = Mock(
+        status_code=200, json=lambda: {"datatypes_mapping": report_samples.DATATYPES_MAPPING}
+    )
+    answers = iter([unavailable, mapping])
+    asked = []
+
+    def reply(url, **_):
+        if "/datatypes/" in url:
+            asked.append(url)
+            return next(answers)
+        return Mock(status_code=200, content=b"<p>accuracy</p>")
+
+    galaxy.make_get_request.side_effect = reply
+    # Without the classes the datatype is not known to be HTML, so it is read as its markup.
+    reads = [read_dataset_report_fn("d1").structured_content["data"] for _ in range(3)]
+    assert [(data["kind"], data["text"]) for data in reads] == [
+        ("text", "<p>accuracy</p>"),
+        ("html", "accuracy"),
+        ("html", "accuracy"),
+    ]
+    assert len(asked) == 2
+
+
 def test_a_datatype_not_built_on_html_is_read_as_markup(galaxy):
     galaxy.datasets.show_dataset.return_value = {
         "name": "page.txt",

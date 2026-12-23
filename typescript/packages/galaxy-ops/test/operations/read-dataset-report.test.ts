@@ -339,6 +339,36 @@ describe("the read_dataset_report op", () => {
     },
   );
 
+  it("asks Galaxy for its datatype classes once, and again only after a failure", async () => {
+    let asked = 0;
+    const client = mockClient({
+      GET: (path) => {
+        if (path === "/api/datasets/{dataset_id}") {
+          return { data: { name: "page.hocr", state: "ok", file_ext: "hocr", file_size: 100 }, response: { status: 200 } };
+        }
+        if (path === "/api/datatypes/types_and_mapping") {
+          asked++;
+          return asked === 1
+            ? { error: "<html><body>503 Service Unavailable</body></html>", response: { status: 503 } }
+            : { data: { datatypes_mapping: DATATYPES_MAPPING }, response: { status: 200 } };
+        }
+        return { data: new TextEncoder().encode("<p>accuracy</p>").buffer, response: { status: 200 } };
+      },
+    });
+    const ctx: GalaxyContext = { client, poll: DEFAULT_POLL };
+    const readOnce = () =>
+      runWithEnvelope(
+        readDatasetReportOp,
+        { datasetId: "d1", page: 1, offset: 0, maxChars: 20000, includeImage: false, imageIndex: 0 },
+        ctx,
+      );
+    // Without the classes the datatype is not known to be HTML, so it is read as its markup.
+    expect((await readOnce()).data).toMatchObject({ kind: "text", text: "<p>accuracy</p>" });
+    expect((await readOnce()).data).toMatchObject({ kind: "html", text: "accuracy" });
+    expect((await readOnce()).data).toMatchObject({ kind: "html", text: "accuracy" });
+    expect(asked).toBe(2);
+  });
+
   it("reads a datatype not built on Html as text, markup and all", async () => {
     const result = await readDataset("txt", "<p>accuracy</p>");
     expect(result.data).toMatchObject({ kind: "text", text: "<p>accuracy</p>" });
