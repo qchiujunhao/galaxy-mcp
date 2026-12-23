@@ -86,6 +86,10 @@ class TestHtml:
             {"index": 1, "label": "Logo", "available": False},
         ]
 
+    def test_reads_the_body_after_a_head_left_open(self):
+        window, _ = read(b"<html><head><title>T</title><body><p>Visible</p></body></html>", "html")
+        assert window["text"] == "Visible"
+
     def test_returns_the_embedded_figure_asked_for(self):
         _, picture = read(self.page, "html", include_image=True)
         assert picture.mime_type == "image/png"

@@ -45,6 +45,34 @@ HIDDEN |= {"svg", "math", "canvas", "audio", "video"}
 BLOCKS = {"div", "p", "section", "article", "header", "footer", "ul", "ol", "li", "dl", "dt"}
 BLOCKS |= {"dd", "blockquote", "pre", "table", "caption", "tr", "br", "hr"}
 BLOCKS |= {f"h{level}" for level in range(1, 7)}
+# Which open elements a start tag closes when their end tag was left out, as htmlparser2
+# (the TypeScript server's parser) closes them.
+_PARAGRAPH = {"p"}
+_HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6", "p"}
+_FORM = {"input", "option", "optgroup", "select", "button", "datalist", "textarea"}
+_CLOSE_A_PARAGRAPH = ["address", "article", "aside", "blockquote", "details", "div", "dl"]
+_CLOSE_A_PARAGRAPH += ["fieldset", "figcaption", "figure", "footer", "form", "header", "hr"]
+_CLOSE_A_PARAGRAPH += ["main", "nav", "ol", "pre", "section", "table", "ul"]
+IMPLIED_CLOSE: dict[str, set[str]] = {
+    "tr": {"tr", "th", "td"},
+    "th": {"th"},
+    "td": {"thead", "th", "td"},
+    "body": {"head", "link", "script"},
+    "a": {"a"},
+    "li": {"li"},
+    "p": _PARAGRAPH,
+    **dict.fromkeys(("h1", "h2", "h3", "h4", "h5", "h6"), _HEADINGS),
+    **dict.fromkeys(("select", "input", "output", "button", "datalist", "textarea"), _FORM),
+    "option": {"option"},
+    "optgroup": {"optgroup", "option"},
+    "dd": {"dd", "dt"},
+    "dt": {"dd", "dt"},
+    **dict.fromkeys(_CLOSE_A_PARAGRAPH, _PARAGRAPH),
+    "rt": {"rt", "rp"},
+    "rp": {"rt", "rp"},
+    "tbody": {"thead", "tbody"},
+    "tfoot": {"thead", "tbody"},
+}
 _DATA_IMAGE = re.compile(r"data:image/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/=\s]+)", re.I)
 _BLANK_LINES = re.compile(r"\n[ \t]*\n(?:[ \t]*\n)+")
 
@@ -203,6 +231,10 @@ class _ReportHTML(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
+        # An end tag HTML lets an author leave out, closed as the other server's parser
+        # closes it: without this a <body> after an unclosed <head> stayed hidden.
+        while self.stack and self.stack[-1][0] in IMPLIED_CLOSE.get(tag, ()):
+            self.stack.pop()
         hidden = bool(self.stack) and self.stack[-1][1] or tag in HIDDEN or "hidden" in attributes
         if tag not in VOID:
             self.stack.append((tag, hidden))
