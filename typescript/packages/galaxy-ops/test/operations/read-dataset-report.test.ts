@@ -7,7 +7,7 @@ import { gzipSync } from "node:zlib";
 import { describe, it, expect } from "vitest";
 import { decode as decodePng, encode as encodePng } from "fast-png";
 import jpeg from "jpeg-js";
-import { IMAGE_BYTES, IMAGE_EDGE, readReport, type ReportRequest } from "../../src/dataset-report";
+import { IMAGE_BYTES, IMAGE_EDGE, MAX_DATASET_BYTES, readReport, type ReportRequest } from "../../src/dataset-report";
 import { readDatasetReportOp } from "../../src/operations/read-dataset-report";
 import { runWithEnvelope } from "../../src/operations/registry";
 import { GalaxyValidationError } from "../../src/errors";
@@ -206,6 +206,14 @@ describe("read_dataset_report on text", () => {
   it("reads gzip decompressed", async () => {
     const { window } = await readReport(new Uint8Array(gzipSync("@r1\nACGT\n")), "fastqsanger.gz", ask());
     expect(window).toMatchObject({ kind: "text", text: "@r1\nACGT\n" });
+  });
+
+  it("keeps what comes before a cut inside a character", async () => {
+    const cut = MAX_DATASET_BYTES - 1;
+    const data = Buffer.concat([Buffer.alloc(cut, "a"), Buffer.from("µ more")]);
+    const { window } = await readReport(new Uint8Array(gzipSync(data)), "tabular.gz", ask({ maxChars: 10, offset: cut - 5 }));
+    expect(window).toMatchObject({ text: "aaaaa", total_characters: cut });
+    expect(window.limitations).toEqual([`Only the first ${MAX_DATASET_BYTES} bytes of the decompressed content were read.`]);
   });
 
   it("counts a window in code points, as Python does", async () => {

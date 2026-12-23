@@ -307,10 +307,31 @@ class _ReportHTML(HTMLParser):
 
 
 def _gunzip(raw: bytes) -> tuple[bytes, bool]:
-    """The decompressed bytes, at most MAX_DATASET_BYTES, and whether there were more."""
+    """The decompressed bytes, at most MAX_DATASET_BYTES, and whether there were more.
+
+    A cut that falls inside a UTF-8 character leaves that character out, so the text before
+    it still decodes.
+    """
     with gzip.GzipFile(fileobj=io.BytesIO(raw)) as source:
         data = source.read(MAX_DATASET_BYTES + 1)
-    return data[:MAX_DATASET_BYTES], len(data) > MAX_DATASET_BYTES
+    if len(data) <= MAX_DATASET_BYTES:
+        return data, False
+    return _whole_characters(data[:MAX_DATASET_BYTES]), True
+
+
+def _whole_characters(data: bytes) -> bytes:
+    """data without a UTF-8 character its end cuts short."""
+    start = len(data)
+    # A character is at most four bytes: a lead byte and up to three continuation bytes.
+    while start > 0 and len(data) - start < 4 and data[start - 1] & 0xC0 == 0x80:
+        start -= 1
+    if start == 0:
+        return data
+    lead = data[start - 1]
+    needs = (
+        2 if lead >> 5 == 0b110 else 3 if lead >> 4 == 0b1110 else 4 if lead >> 3 == 0b11110 else 1
+    )
+    return data[: start - 1] if len(data) - (start - 1) < needs else data
 
 
 def _pdf(raw: bytes, page: int, include_image: bool) -> tuple[str, int, Picture | None]:

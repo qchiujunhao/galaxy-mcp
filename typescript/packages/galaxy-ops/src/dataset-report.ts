@@ -424,7 +424,23 @@ async function readPdf(raw: Uint8Array, page: number, includeImage: boolean) {
 
 // -- Text ----------------------------------------------------------------------------------
 
-/** The decompressed bytes, at most MAX_DATASET_BYTES, and whether there were more. */
+/** `data` without a UTF-8 character its end cuts short. */
+function wholeCharacters(data: Uint8Array): Uint8Array {
+  let start = data.length;
+  // A character is at most four bytes: a lead byte and up to three continuation bytes.
+  while (start > 0 && data.length - start < 4 && (data[start - 1]! & 0xc0) === 0x80) start--;
+  if (start === 0) return data;
+  const lead = data[start - 1]!;
+  const needs = lead >> 5 === 0b110 ? 2 : lead >> 4 === 0b1110 ? 3 : lead >> 3 === 0b11110 ? 4 : 1;
+  return data.length - (start - 1) < needs ? data.subarray(0, start - 1) : data;
+}
+
+/**
+ * The decompressed bytes, at most MAX_DATASET_BYTES, and whether there were more.
+ *
+ * A cut that falls inside a UTF-8 character leaves that character out, so the text before it
+ * still decodes.
+ */
 async function gunzip(raw: Uint8Array): Promise<{ bytes: Uint8Array; cut: boolean }> {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -433,7 +449,9 @@ async function gunzip(raw: Uint8Array): Promise<{ bytes: Uint8Array; cut: boolea
     size += (chunk as Buffer).length;
     if (size > MAX_DATASET_BYTES) break;
   }
-  return { bytes: Buffer.concat(chunks).subarray(0, MAX_DATASET_BYTES), cut: size > MAX_DATASET_BYTES };
+  const data = Buffer.concat(chunks);
+  if (size <= MAX_DATASET_BYTES) return { bytes: data, cut: false };
+  return { bytes: wholeCharacters(data.subarray(0, MAX_DATASET_BYTES)), cut: true };
 }
 
 /** Whether these bytes hold a control character no text has: a sign of a binary format. */

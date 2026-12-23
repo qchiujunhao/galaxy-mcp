@@ -18,7 +18,7 @@ from mcp.types import ImageContent, TextContent
 from PIL import Image
 
 from galaxy_mcp import server
-from galaxy_mcp.dataset_report import IMAGE_BYTES, IMAGE_EDGE, read_report
+from galaxy_mcp.dataset_report import IMAGE_BYTES, IMAGE_EDGE, MAX_DATASET_BYTES, read_report
 
 from . import report_samples
 from .test_helpers import read_dataset_report_fn
@@ -142,6 +142,16 @@ class TestText:
     def test_reads_gzip_decompressed(self):
         window, _ = read(gzip.compress(b"@r1\nACGT\n"), "fastqsanger.gz")
         assert (window["kind"], window["text"]) == ("text", "@r1\nACGT\n")
+
+    def test_keeps_what_comes_before_a_cut_inside_a_character(self):
+        cut = MAX_DATASET_BYTES - 1
+        data = b"a" * cut + "µ more".encode()
+        window, _ = read(gzip.compress(data), "tabular.gz", max_chars=10, offset=cut - 5)
+        assert window["text"] == "aaaaa"
+        assert window["total_characters"] == cut
+        assert window["limitations"] == [
+            f"Only the first {MAX_DATASET_BYTES} bytes of the decompressed content were read."
+        ]
 
     def test_pages_through_a_table_by_characters(self):
         table = "a\tα𝛃\nb\t𝛃𝛃\n".encode()
