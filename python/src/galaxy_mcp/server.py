@@ -823,11 +823,15 @@ def _is_html_datatype(gi: GalaxyInstance, extension: str) -> bool:
     """Whether Galaxy's datatype for this extension is its Html class or one built on it.
 
     Several are: ludwig_report.html, immuneml_receptors.html, hocr, and composite datatypes
-    whose primary file is an HTML page.
+    whose primary file is an HTML page. Galaxy names a class by its full path
+    (galaxy.datatypes.text.Html), so the Html class is the one it maps html to.
     """
     mapping = _get_datatypes_mapping(gi)
-    datatype = mapping.get("ext_to_class_name", {}).get(extension)
-    return datatype is not None and "Html" in mapping.get("class_to_classes", {}).get(datatype, {})
+    classes = mapping.get("ext_to_class_name", {})
+    html, datatype = classes.get("html"), classes.get(extension)
+    if html is None or datatype is None:
+        return False
+    return html in mapping.get("class_to_classes", {}).get(datatype, {})
 
 
 def _tool_schema_key(

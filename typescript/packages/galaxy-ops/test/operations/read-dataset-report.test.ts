@@ -256,37 +256,61 @@ describe("read_dataset_report on text", () => {
   });
 });
 
+/**
+ * An excerpt of Galaxy's /api/datatypes/types_and_mapping, as usegalaxy.org answers it: classes
+ * by their full path, and a datatype added in the registry's configuration under a class of its
+ * own (galaxy.datatypes.registry.Html) that subclasses the one html names.
+ */
+const classes = (...names: string[]) => Object.fromEntries(names.map((name) => [`galaxy.datatypes.${name}`, true]));
+const DATATYPES_MAPPING = {
+  ext_to_class_name: {
+    html: "galaxy.datatypes.text.Html",
+    "ludwig_report.html": "galaxy.datatypes.registry.Html",
+    "immuneml_receptors.html": "galaxy.datatypes.registry.Html",
+    hocr: "galaxy.datatypes.text.Hocr",
+    txt: "galaxy.datatypes.data.Text",
+  },
+  class_to_classes: {
+    "galaxy.datatypes.text.Html": classes("data.Data", "data.Text", "text.Html"),
+    "galaxy.datatypes.registry.Html": classes("data.Data", "data.Text", "registry.Html", "text.Html"),
+    "galaxy.datatypes.text.Hocr": classes("data.Data", "data.Text", "text.Hocr", "text.Html"),
+    "galaxy.datatypes.data.Text": classes("data.Data", "data.Text"),
+  },
+};
+
+/** The op run on a dataset of this extension and these bytes, with Galaxy's datatype classes. */
+async function readDataset(extension: string, body: string) {
+  const client = mockClient({
+    GET: (path) => {
+      if (path === "/api/datasets/{dataset_id}") {
+        return { data: { name: "model.html", state: "ok", file_ext: extension, file_size: 100 }, response: { status: 200 } };
+      }
+      if (path === "/api/datatypes/types_and_mapping") {
+        return { data: { datatypes_mapping: DATATYPES_MAPPING }, response: { status: 200 } };
+      }
+      return { data: new TextEncoder().encode(body).buffer, response: { status: 200 } };
+    },
+  });
+  return runWithEnvelope(
+    readDatasetReportOp,
+    { datasetId: "d1", page: 1, offset: 0, maxChars: 20000, includeImage: false, imageIndex: 0 },
+    { client, poll: DEFAULT_POLL },
+  );
+}
+
 describe("the read_dataset_report op", () => {
-  it("reads a datatype built on Galaxy's Html class as HTML", async () => {
-    const page = "<html><head><script>var x = 1;</script></head><body><p>accuracy 0.93</p></body></html>";
-    const client = mockClient({
-      GET: (path) => {
-        if (path === "/api/datasets/{dataset_id}") {
-          return {
-            data: { name: "model.html", state: "ok", file_ext: "ludwig_report.html", file_size: 100 },
-            response: { status: 200 },
-          };
-        }
-        if (path === "/api/datatypes/types_and_mapping") {
-          return {
-            data: {
-              datatypes_mapping: {
-                ext_to_class_name: { "ludwig_report.html": "Html" },
-                class_to_classes: { Html: { Html: true, Text: true, Data: true } },
-              },
-            },
-            response: { status: 200 },
-          };
-        }
-        return { data: new TextEncoder().encode(page).buffer, response: { status: 200 } };
-      },
-    });
-    const result = await runWithEnvelope(
-      readDatasetReportOp,
-      { datasetId: "d1", page: 1, offset: 0, maxChars: 20000, includeImage: false, imageIndex: 0 },
-      { client, poll: DEFAULT_POLL },
-    );
-    expect(result.data).toMatchObject({ kind: "html", text: "accuracy 0.93" });
+  it.each(["ludwig_report.html", "immuneml_receptors.html", "hocr"])(
+    "reads %s, a datatype built on Galaxy's Html class, as HTML",
+    async (extension) => {
+      const page = "<html><head><script>var x = 1;</script></head><body><p>accuracy 0.93</p></body></html>";
+      const result = await readDataset(extension, page);
+      expect(result.data).toMatchObject({ kind: "html", text: "accuracy 0.93" });
+    },
+  );
+
+  it("reads a datatype not built on Html as text, markup and all", async () => {
+    const result = await readDataset("txt", "<p>accuracy</p>");
+    expect(result.data).toMatchObject({ kind: "text", text: "<p>accuracy</p>" });
   });
 
   it("asks for the stored bytes and sends the picture beside the envelope", async () => {

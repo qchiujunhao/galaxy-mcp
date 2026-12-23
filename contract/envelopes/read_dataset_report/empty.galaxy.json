@@ -39,45 +39,62 @@
         "datatypes": [
           "html",
           "ludwig_report.html",
+          "immuneml_receptors.html",
+          "hocr",
           "tabular",
           "txt",
           "fastqsanger.gz"
         ],
         "datatypes_mapping": {
           "ext_to_class_name": {
-            "html": "Html",
-            "ludwig_report.html": "Html",
-            "hocr": "Hocr",
-            "tabular": "Tabular",
-            "txt": "Text",
-            "fastqsanger.gz": "FastqSangerGz"
+            "html": "galaxy.datatypes.text.Html",
+            "ludwig_report.html": "galaxy.datatypes.registry.Html",
+            "immuneml_receptors.html": "galaxy.datatypes.registry.Html",
+            "hocr": "galaxy.datatypes.text.Hocr",
+            "tabular": "galaxy.datatypes.tabular.Tabular",
+            "txt": "galaxy.datatypes.data.Text",
+            "fastqsanger.gz": "galaxy.datatypes.registry.FastqSangerGz"
           },
           "class_to_classes": {
-            "Html": {
-              "Html": true,
-              "Text": true,
-              "Data": true
+            "galaxy.datatypes.text.Html": {
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true,
+              "galaxy.datatypes.text.Html": true
             },
-            "Hocr": {
-              "Hocr": true,
-              "Html": true,
-              "Text": true,
-              "Data": true
+            "galaxy.datatypes.registry.Html": {
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true,
+              "galaxy.datatypes.registry.Html": true,
+              "galaxy.datatypes.text.Html": true
             },
-            "Tabular": {
-              "Tabular": true,
-              "TabularData": true,
-              "Text": true,
-              "Data": true
+            "galaxy.datatypes.text.Hocr": {
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true,
+              "galaxy.datatypes.text.Hocr": true,
+              "galaxy.datatypes.text.Html": true
             },
-            "Text": {
-              "Text": true,
-              "Data": true
+            "galaxy.datatypes.tabular.Tabular": {
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true,
+              "galaxy.datatypes.tabular.Tabular": true,
+              "galaxy.datatypes.tabular.TabularData": true
             },
-            "FastqSangerGz": {
-              "FastqSangerGz": true,
-              "Binary": true,
-              "Data": true
+            "galaxy.datatypes.data.Text": {
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true
+            },
+            "galaxy.datatypes.registry.FastqSangerGz": {
+              "galaxy.datatypes.binary.Binary": true,
+              "galaxy.datatypes.binary.CompressedArchive": true,
+              "galaxy.datatypes.binary.DynamicCompressedArchive": true,
+              "galaxy.datatypes.binary.GzDynamicCompressedArchive": true,
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true,
+              "galaxy.datatypes.registry.FastqSangerGz": true,
+              "galaxy.datatypes.sequence.BaseFastq": true,
+              "galaxy.datatypes.sequence.Fastq": true,
+              "galaxy.datatypes.sequence.FastqSanger": true,
+              "galaxy.datatypes.sequence.Sequence": true
             }
           }
         }

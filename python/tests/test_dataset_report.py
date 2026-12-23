@@ -207,25 +207,38 @@ def galaxy(monkeypatch):
     return gi
 
 
-def test_a_datatype_built_on_html_is_read_as_html(galaxy):
+@pytest.mark.parametrize("extension", ["ludwig_report.html", "immuneml_receptors.html", "hocr"])
+def test_a_datatype_built_on_html_is_read_as_html(galaxy, extension):
     galaxy.datasets.show_dataset.return_value = {
         "name": "model.html",
         "state": "ok",
-        "file_ext": "ludwig_report.html",
+        "file_ext": extension,
         "file_size": 100,
-    }
-    mapping = {
-        "ext_to_class_name": {"ludwig_report.html": "Html"},
-        "class_to_classes": {"Html": {"Html": True, "Text": True, "Data": True}},
     }
     page = b"<html><head><script>var x = 1;</script></head><body><p>accuracy 0.93</p></body></html>"
     galaxy.make_get_request.side_effect = lambda url, **_: (
-        Mock(status_code=200, json=lambda: {"datatypes_mapping": mapping})
+        Mock(status_code=200, json=lambda: {"datatypes_mapping": report_samples.DATATYPES_MAPPING})
         if "/datatypes/" in url
         else Mock(status_code=200, content=page)
     )
     data = read_dataset_report_fn("d1").structured_content["data"]
     assert (data["kind"], data["text"]) == ("html", "accuracy 0.93")
+
+
+def test_a_datatype_not_built_on_html_is_read_as_markup(galaxy):
+    galaxy.datasets.show_dataset.return_value = {
+        "name": "page.txt",
+        "state": "ok",
+        "file_ext": "txt",
+        "file_size": 100,
+    }
+    galaxy.make_get_request.side_effect = lambda url, **_: (
+        Mock(status_code=200, json=lambda: {"datatypes_mapping": report_samples.DATATYPES_MAPPING})
+        if "/datatypes/" in url
+        else Mock(status_code=200, content=b"<p>accuracy</p>")
+    )
+    data = read_dataset_report_fn("d1").structured_content["data"]
+    assert (data["kind"], data["text"]) == ("text", "<p>accuracy</p>")
 
 
 def test_the_tool_asks_for_the_stored_bytes_and_sends_the_picture_beside_the_envelope(galaxy):

@@ -2582,27 +2582,11 @@ def report_record(dataset_id: str, name: str, extension: str, **over: Any) -> di
     }
 
 
-# Galaxy's datatype classes, for the reads that ask whether a datatype is HTML: three
-# datatypes built on Html and the others the cases read.
+# Galaxy's datatype classes, for the reads that ask whether a datatype is HTML: an excerpt of
+# what a real Galaxy answers, with the datatypes built on Html and the others the cases read.
 DATATYPES_MAPPING = {
-    "datatypes": ["html", "ludwig_report.html", "tabular", "txt", "fastqsanger.gz"],
-    "datatypes_mapping": {
-        "ext_to_class_name": {
-            "html": "Html",
-            "ludwig_report.html": "Html",
-            "hocr": "Hocr",
-            "tabular": "Tabular",
-            "txt": "Text",
-            "fastqsanger.gz": "FastqSangerGz",
-        },
-        "class_to_classes": {
-            "Html": {"Html": True, "Text": True, "Data": True},
-            "Hocr": {"Hocr": True, "Html": True, "Text": True, "Data": True},
-            "Tabular": {"Tabular": True, "TabularData": True, "Text": True, "Data": True},
-            "Text": {"Text": True, "Data": True},
-            "FastqSangerGz": {"FastqSangerGz": True, "Binary": True, "Data": True},
-        },
-    },
+    "datatypes": list(report_samples.DATATYPES_MAPPING["ext_to_class_name"]),
+    "datatypes_mapping": report_samples.DATATYPES_MAPPING,
 }
 
 

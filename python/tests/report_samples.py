@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import io
+from typing import Any
 
 from PIL import Image
 
@@ -102,3 +103,48 @@ def big_table_html(figure: bytes, rows: int) -> bytes:
         f'<html><body><h1>Report</h1><img alt="Coverage" src="data:image/png;base64,{encoded}">'
         f"<table>{body}</table></body></html>"
     ).encode()
+
+
+def _classes(*names: str) -> dict[str, bool]:
+    return {f"galaxy.datatypes.{name}": True for name in names}
+
+
+# An excerpt of Galaxy's /api/datatypes/types_and_mapping, as usegalaxy.org answers it: classes
+# by their full path, and a datatype added in the registry's configuration under a class of
+# its own (galaxy.datatypes.registry.Html for ludwig_report.html) that subclasses the one
+# html names. hocr and immuneml_receptors.html are built on Html too.
+DATATYPES_MAPPING: dict[str, Any] = {
+    "ext_to_class_name": {
+        "html": "galaxy.datatypes.text.Html",
+        "ludwig_report.html": "galaxy.datatypes.registry.Html",
+        "immuneml_receptors.html": "galaxy.datatypes.registry.Html",
+        "hocr": "galaxy.datatypes.text.Hocr",
+        "tabular": "galaxy.datatypes.tabular.Tabular",
+        "txt": "galaxy.datatypes.data.Text",
+        "fastqsanger.gz": "galaxy.datatypes.registry.FastqSangerGz",
+    },
+    "class_to_classes": {
+        "galaxy.datatypes.text.Html": _classes("data.Data", "data.Text", "text.Html"),
+        "galaxy.datatypes.registry.Html": _classes(
+            "data.Data", "data.Text", "registry.Html", "text.Html"
+        ),
+        "galaxy.datatypes.text.Hocr": _classes("data.Data", "data.Text", "text.Hocr", "text.Html"),
+        "galaxy.datatypes.tabular.Tabular": _classes(
+            "data.Data", "data.Text", "tabular.Tabular", "tabular.TabularData"
+        ),
+        "galaxy.datatypes.data.Text": _classes("data.Data", "data.Text"),
+        "galaxy.datatypes.registry.FastqSangerGz": _classes(
+            "binary.Binary",
+            "binary.CompressedArchive",
+            "binary.DynamicCompressedArchive",
+            "binary.GzDynamicCompressedArchive",
+            "data.Data",
+            "data.Text",
+            "registry.FastqSangerGz",
+            "sequence.BaseFastq",
+            "sequence.Fastq",
+            "sequence.FastqSanger",
+            "sequence.Sequence",
+        ),
+    },
+}

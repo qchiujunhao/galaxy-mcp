@@ -52,11 +52,14 @@ type In = InputOf<typeof input>;
 /**
  * Whether Galaxy's datatype for this extension is its Html class or one built on it. Several
  * are: ludwig_report.html, immuneml_receptors.html, hocr, and composite datatypes whose
- * primary file is an HTML page.
+ * primary file is an HTML page. Galaxy names a class by its full path
+ * (galaxy.datatypes.text.Html), so the Html class is the one it maps html to.
  */
 function isHtmlDatatype(mapping: DatatypesMapping, extension: string): boolean {
+  const html = mapping.ext_to_class_name?.html;
   const datatype = mapping.ext_to_class_name?.[extension];
-  return datatype !== undefined && "Html" in (mapping.class_to_classes?.[datatype] ?? {});
+  if (html === undefined || datatype === undefined) return false;
+  return html in (mapping.class_to_classes?.[datatype] ?? {});
 }
 
 async function run(i: In, ctx: GalaxyContext): Promise<{ report: DatasetReport; picture: Picture | null }> {
