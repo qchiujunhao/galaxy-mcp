@@ -4958,6 +4958,13 @@ def dataset_report_failure_cases(add: AddFailure) -> None:
     """What read_dataset_report refuses, in its own words, and a dataset Galaxy cannot find."""
     add(
         "read_dataset_report",
+        "empty_dataset_id",
+        "no id at all, which would read Galaxy's dataset listing as a dataset",
+        {"dataset_id": " "},
+        [],
+    )
+    add(
+        "read_dataset_report",
         "max_chars_out_of_range",
         "a window wider than the tool returns, refused before anything is sent",
         {"dataset_id": "d0000101", "max_chars": 60000},

@@ -60,6 +60,8 @@ function isHtmlDatatype(mapping: DatatypesMapping, extension: string): boolean {
 }
 
 async function run(i: In, ctx: GalaxyContext): Promise<{ report: DatasetReport; picture: Picture | null }> {
+  // An empty id would read /api/datasets/, Galaxy's listing, as if it were a dataset.
+  if (i.datasetId.trim() === "") throw new GalaxyValidationError("dataset_id must not be empty. Nothing was sent to Galaxy.");
   checkReportRequest(i);
   const meta = await ctx.client.GET("/api/datasets/{dataset_id}", {
     params: { path: { dataset_id: i.datasetId } },

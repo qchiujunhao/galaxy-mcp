@@ -290,6 +290,7 @@ const EXIT_CODES: Record<string, number> = {
   "create_user_tool/refused_by_galaxy": 64,
   "get_dataset_details/is_a_collection": 64,
   "read_dataset_report/binary": 64,
+  "read_dataset_report/empty_dataset_id": 64,
   "read_dataset_report/max_chars_out_of_range": 64,
   "read_dataset_report/not_finished": 64,
   "read_dataset_report/offset_past_the_end": 64,

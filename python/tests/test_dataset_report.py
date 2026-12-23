@@ -299,3 +299,9 @@ async def test_a_whole_result_stays_within_what_a_client_takes(
     data = json.loads(result.content[0].text)["data"]
     assert data["next_offset"] == data["characters_returned"] < 50000
     assert data["limitations"][-1].startswith("The text stops before max_chars")
+
+
+def test_the_id_stays_one_segment_of_the_display_path(galaxy):
+    read_dataset_report_fn("../histories", include_image=True)
+    url = galaxy.make_get_request.call_args.args[0]
+    assert url == "https://galaxy.example/api/datasets/..%2Fhistories/display"

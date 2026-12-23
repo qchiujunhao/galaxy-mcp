@@ -4253,6 +4253,9 @@ def read_dataset_report(
         and page count, the HTML figures, whether a picture was returned, and what the
         read could not cover. A returned picture follows as an image content block.
     """
+    # An empty id would read /api/datasets/, Galaxy's listing, as if it were a dataset.
+    if dataset_id.strip() == "":
+        raise ValueError("dataset_id must not be empty. Nothing was sent to Galaxy.")
     check_request(page, offset, max_chars, image_index)
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
@@ -4285,7 +4288,7 @@ def read_dataset_report(
     try:
         # The stored bytes, as Galaxy keeps them: without raw, display renders some
         # datatypes (tables, HTML) for a browser rather than returning the file.
-        url = f"{gi.url}/datasets/{dataset_id}/display"
+        url = f"{gi.url}/datasets/{quote(dataset_id, safe='')}/display"
         # The request carries the API key, so a redirect is refused rather than followed,
         # and its body (a login page, say) is never read as the dataset.
         response = gi.make_get_request(url, params={"raw": "true"}, allow_redirects=False)
