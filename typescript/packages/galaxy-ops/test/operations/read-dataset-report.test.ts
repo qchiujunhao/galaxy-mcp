@@ -1,11 +1,11 @@
 /**
  * read_dataset_report reads a dataset's stored bytes and answers with a window of its text and,
- * when asked, a PDF page drawn under IMAGE_BYTES. The golden cases pin the envelope against the Python
+ * when asked, a picture under IMAGE_BYTES. The golden cases pin the envelope against the Python
  * server; these pin what the envelope cannot show: the pictures themselves, and the request.
  */
 import { gzipSync } from "node:zlib";
 import { describe, it, expect } from "vitest";
-import { decode as decodePng } from "fast-png";
+import { decode as decodePng, encode as encodePng } from "fast-png";
 import jpeg from "jpeg-js";
 import {
   IMAGE_BYTES,
@@ -27,6 +27,7 @@ const ask = (over: Partial<ReportRequest> = {}): ReportRequest => ({
   offset: 0,
   maxChars: 20000,
   includeImage: false,
+  imageIndex: 0,
   ...over,
 });
 
@@ -81,8 +82,19 @@ function pdf(pages: string[], stream?: string): Uint8Array {
   return new Uint8Array(Buffer.from(out, "latin1"));
 }
 
-/** Only listed, never read, so the start of a PNG stands in for a figure. */
-const PNG_START = new Uint8Array([0x89, ...Buffer.from("PNG\r\n\x1a\n")]);
+/** A PNG of noise over a gradient, which no PNG encoder compresses well. */
+function noisyPng(width: number, height: number): Uint8Array {
+  const data = new Uint8Array(width * height * 3);
+  let seed = 1;
+  for (let i = 0; i < data.length; i++) {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    data[i] = ((i % (width * 3)) / 12 + (seed & 63)) & 255;
+  }
+  return encodePng({ width, height, data, channels: 3 });
+}
+
+const tinyPng = (): Uint8Array =>
+  encodePng({ width: 4, height: 3, data: new Uint8Array(4 * 3 * 3).fill(200), channels: 3 });
 
 const fastqcHtml = (figure: Uint8Array): Uint8Array =>
   new TextEncoder().encode(
@@ -149,15 +161,22 @@ describe("read_dataset_report on a PDF", () => {
 
 describe("read_dataset_report on HTML", () => {
   it("reads the visible text and lists the figures", async () => {
-    const { window } = await read(fastqcHtml(PNG_START), "html", ask());
+    const { window } = await read(fastqcHtml(tinyPng()), "html", ask());
     expect(window.text).toContain("# FastQC Report");
     expect(window.text).toContain("\n%GC\t48");
     expect(window.text).not.toContain("var x");
     expect(window.figures).toEqual([
-      { index: 0, label: "Per base quality graph" },
-      { index: 1, label: "Logo" },
+      { index: 0, label: "Per base quality graph", available: true },
+      { index: 1, label: "Logo", available: false },
     ]);
     expect(window.limitations).toContain("Tables with merged cells are flattened to tab-separated rows.");
+  });
+
+  it("lists a figure of several megabytes without asking for it", async () => {
+    const figure = new Uint8Array(6_000_000);
+    figure.set([0x89, ...Buffer.from("PNG\r\n\x1a\n")]);
+    const { window } = await read(fastqcHtml(figure), "html", ask());
+    expect(window.figures[0]).toEqual({ index: 0, label: "Per base quality graph", available: true });
   });
 
   it("reads each table row as one line and folds source whitespace", async () => {
@@ -179,10 +198,48 @@ describe("read_dataset_report on HTML", () => {
   it("folds the whitespace of a figure's alt text", async () => {
     const page = '<p>Plots</p><img alt="Per base\n      sequence   quality " src="plot.png">';
     const { window } = await read(new TextEncoder().encode(page), "html", ask());
-    expect(window.figures).toEqual([{ index: 0, label: "Per base sequence quality" }]);
+    expect(window.figures).toEqual([{ index: 0, label: "Per base sequence quality", available: false }]);
     expect(window.text).toBe("Plots\n[Figure 0: Per base sequence quality]");
   });
 
+  it("returns the embedded figure asked for as a PNG", async () => {
+    const { picture } = await read(fastqcHtml(tinyPng()), "html", ask({ includeImage: true }));
+    expect(picture!.mimeType).toBe("image/png");
+    expect(decodePng(picture!.data)).toMatchObject({ width: 4, height: 3 });
+  });
+});
+
+describe("read_dataset_report on pictures", () => {
+  it("scales a large PNG down and compresses it under the byte limit", async () => {
+    const big = noisyPng(2000, 1500);
+    expect(big.length).toBeGreaterThan(IMAGE_BYTES);
+    const { window, picture } = await read(big, "png", ask({ includeImage: true }));
+    expect(window.kind).toBe("image");
+    expect(picture!.data.length).toBeLessThanOrEqual(IMAGE_BYTES);
+    const { width, height } = jpeg.decode(picture!.data);
+    expect(width).toBeLessThanOrEqual(IMAGE_EDGE);
+    expect(width / height).toBeCloseTo(2000 / 1500, 1);
+  });
+
+  it("sends a picture without colour as one grey channel", async () => {
+    const levels = Array.from({ length: 64 * 48 }, (_, i) => (i * 7) % 256);
+    const grey = encodePng({ width: 64, height: 48, data: new Uint8Array(levels.flatMap((v) => [v, v, v])), channels: 3 });
+    const { picture } = await read(grey, "png", ask({ includeImage: true }));
+    const shown = decodePng(picture!.data);
+    expect([picture!.mimeType, shown.channels]).toEqual(["image/png", 1]);
+    expect([...shown.data]).toEqual(levels);
+    const colour = await read(noisyPng(64, 48), "png", ask({ includeImage: true }));
+    expect(decodePng(colour.picture!.data).channels).toBe(4);
+  });
+
+  it("passes a small GIF through and refuses a large one", async () => {
+    const gif = new Uint8Array([...Buffer.from("GIF89a"), ...new Array(40).fill(0)]);
+    const { picture } = await read(gif, "gif", ask({ includeImage: true }));
+    expect(picture).toEqual({ mimeType: "image/gif", data: gif });
+    const large = new Uint8Array(IMAGE_BYTES + 1);
+    large.set(Buffer.from("GIF89a"));
+    await expect(read(large, "gif", ask())).rejects.toThrow("Only PNG and JPEG images");
+  });
 });
 
 describe("read_dataset_report on text", () => {
@@ -234,7 +291,7 @@ describe("a read_dataset_report window", () => {
       page: 1,
       page_count: 1,
       next_page: null,
-      figures: [0, 1].map((index) => ({ index, label: "Figure" })),
+      figures: [0, 1].map((index) => ({ index, label: "Figure", available: false })),
       image_returned: false,
       limitations: [],
     };
@@ -285,7 +342,7 @@ async function readDataset(extension: string, body: string) {
   });
   return runWithEnvelope(
     readDatasetReportOp,
-    { datasetId: "d1", page: 1, offset: 0, maxChars: 20000, includeImage: false },
+    { datasetId: "d1", page: 1, offset: 0, maxChars: 20000, includeImage: false, imageIndex: 0 },
     { client, poll: DEFAULT_POLL },
   );
 }
@@ -320,7 +377,7 @@ describe("the read_dataset_report op", () => {
     const readOnce = () =>
       runWithEnvelope(
         readDatasetReportOp,
-        { datasetId: "d1", page: 1, offset: 0, maxChars: 20000, includeImage: false },
+        { datasetId: "d1", page: 1, offset: 0, maxChars: 20000, includeImage: false, imageIndex: 0 },
         ctx,
       );
     // Without the classes the datatype is not known to be HTML, so it is read as its markup.
@@ -342,21 +399,21 @@ describe("the read_dataset_report op", () => {
         requests.push({ path, init });
         if (path === "/api/datasets/{dataset_id}") {
           return {
-            data: { id: "d1", name: "qc.pdf", state: "ok", file_ext: "pdf", file_size: 100 },
+            data: { id: "d1", name: "plot.png", state: "ok", file_ext: "png", file_size: 100 },
             response: { status: 200 },
           };
         }
-        return { data: pdf(["Quality report"]).buffer, response: { status: 200 } };
+        return { data: tinyPng().buffer, response: { status: 200 } };
       },
     });
     const ctx: GalaxyContext = { client, poll: DEFAULT_POLL };
     const result = await runWithEnvelope(
       readDatasetReportOp,
-      { datasetId: "d1", page: 1, offset: 0, maxChars: 20000, includeImage: true },
+      { datasetId: "d1", page: 1, offset: 0, maxChars: 20000, includeImage: true, imageIndex: 0 },
       ctx,
     );
     expect(requests[1]!.init.params.query).toEqual({ raw: true });
-    expect(result.message).toBe("Read pdf dataset 'qc.pdf', page 1 of 1: characters 0 to 14 of 14, with a picture");
+    expect(result.message).toBe("Read image dataset 'plot.png', with a picture");
     expect(result.images).toEqual([
       { mimeType: "image/png", data: expect.stringMatching(/^iVBORw0KGgo/) },
     ]);
