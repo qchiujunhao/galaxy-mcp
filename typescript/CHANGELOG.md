@@ -9,11 +9,13 @@ entry covers all three; where something only affects one surface, it says which.
 ### `read_dataset_report`: a dataset's content, as evidence a model can read
 
 A new read on both servers over the bytes Galaxy stores for a finished dataset
-(`GET /api/datasets/{id}/display?raw=true`, up to 20 MB): text, tables, JSON, XML and Markdown;
-gzip, decompressed; HTML reports such as FastQC's and MultiQC's as their visible text with their
-figures listed; PDFs a page at a time. Text comes `maxChars` (at most 50,000) characters at a time
-from `offset`, counted in code points as the Python server counts them, with `next_offset`, and
-for a PDF `next_page`, to read on; `source_sha256` says whether the dataset changed between reads.
+(`GET /api/datasets/{id}/display?raw=true`, up to 20 MB): text, tables, JSON, XML, Markdown and
+tool logs with their terminal colour codes taken out; gzip, decompressed; HTML reports such as
+FastQC's and MultiQC's, and the datatypes Galaxy builds on HTML, as their visible text, a table row
+to a line, with their figures listed; PDFs a page at a time. Text comes up to `maxChars` (at most
+50,000) characters at a time from `offset`, counted in code points as the Python server counts
+them and fewer where the whole result would pass 150,000 characters, with `next_offset`, and for a
+PDF `next_page`, to read on; `source_sha256` says whether the dataset changed between reads.
 `includeImage` adds a picture: the PDF page, a PNG or JPEG dataset, or the HTML figure at
 `imageIndex`, scaled to at most 1568 pixels and 75,000 bytes; small GIF and WebP pictures go as
 they are. Binary datasets and other image formats are refused with a pointer to
