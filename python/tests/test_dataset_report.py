@@ -1,21 +1,27 @@
-"""read_dataset_report: a window of a dataset's text, as a model reads it.
+"""read_dataset_report: a window of a dataset's text and, when asked, a PDF page a model can see.
 
 The golden envelopes pin the answer against the other server; these pin what the envelope
-cannot show: the request that fetches the bytes, and the size of the whole result.
+cannot show: the pictures themselves, and the request that fetches the bytes.
 """
 
 from __future__ import annotations
 
+import base64
 import gzip
+import io
 import json
 from unittest.mock import Mock
 
 import pytest
 import requests
 from fastmcp import Client
+from mcp.types import ImageContent, TextContent
+from PIL import Image
 
 from galaxy_mcp import server
 from galaxy_mcp.dataset_report import (
+    IMAGE_BYTES,
+    IMAGE_EDGE,
     MAX_DATASET_BYTES,
     RESULT_BUDGET,
     TEXT_CUT,
@@ -28,10 +34,53 @@ from . import report_samples
 from .test_helpers import read_dataset_report_fn
 
 
-def read(raw: bytes, extension: str, *, max_chars: int = 20000, offset: int = 0):
+def read(raw: bytes, extension: str, *, max_chars: int = 20000, **over):
     """read_report and a window of max_chars, with HTML known by its extension alone."""
-    report = read_report(raw, extension, offset=offset, is_html=lambda: extension == "html")
-    return window(report, offset, max_chars, lambda _: 0)
+    request = {"page": 1, "offset": 0, "include_image": False, **over}
+    report, picture = read_report(raw, extension, is_html=lambda: extension == "html", **request)
+    return window(report, request["offset"], max_chars, lambda _: 0), picture
+
+
+def opened(data: bytes) -> Image.Image:
+    return Image.open(io.BytesIO(data))
+
+
+class TestPdf:
+    two_pages = report_samples.pdf(["Quality report", "Mapping rate 97 percent"])
+
+    def test_reads_one_pages_text_and_counts_the_pages(self):
+        window, picture = read(self.two_pages, "pdf")
+        assert window["text"] == "Quality report"
+        assert (window["page"], window["page_count"], window["next_page"]) == (1, 2, 2)
+        assert picture is None
+
+    def test_draws_the_page_and_its_figure_within_the_limits(self):
+        window, picture = read(self.two_pages, "pdf", page=2, include_image=True)
+        assert window["image_returned"] is True
+        assert len(picture.data) <= IMAGE_BYTES
+        image = opened(picture.data).convert("RGB")
+        assert max(image.size) <= IMAGE_EDGE
+
+        # The red box and the blue line, each where the page puts it and in its own colour, so
+        # a swap of the red and blue channels would show.
+        def near(point_x: float, point_y: float) -> list[tuple[int, int, int]]:
+            x = round(point_x / 612 * image.width)
+            y = round((792 - point_y) / 792 * image.height)
+            return [image.getpixel((x + dx, y + dy)) for dx in range(-2, 3) for dy in range(-2, 3)]
+
+        assert all(r > 150 and g < 100 and b < 100 for r, g, b in near(175, 440))
+        assert any(b > 150 and r < 100 and g < 100 for r, g, b in near(186, 575))
+
+    def test_keeps_a_dense_page_legible_when_it_has_to_shrink(self):
+        _, picture = read(report_samples.paper_pdf(), "pdf", include_image=True)
+        assert len(picture.data) <= IMAGE_BYTES
+        assert max(opened(picture.data).size) >= 600
+
+    def test_refuses_a_page_past_the_end_and_bytes_that_are_not_a_pdf(self):
+        with pytest.raises(ValueError, match="page 3 is past the end: this PDF has 2 pages."):
+            read(self.two_pages, "pdf", page=3)
+        with pytest.raises(ValueError, match="could not be opened as a PDF"):
+            read(b"<html>", "pdf")
 
 
 class TestHtml:
@@ -39,7 +88,7 @@ class TestHtml:
     page = report_samples.fastqc_html(b"\x89PNG\r\n\x1a\n").encode()
 
     def test_reads_the_visible_text_and_lists_the_figures(self):
-        window = read(self.page, "html")
+        window, _ = read(self.page, "html")
         assert window["text"].startswith("# FastQC Report")
         assert "\nTotal Sequences\t1000\n" in window["text"]
         assert "var hidden" not in window["text"]
@@ -55,7 +104,7 @@ class TestHtml:
             b"<p>General\n      statistics</p><table>\n <tr>\n  <td>A</td>\n  <td>97%</td>\n"
             b" </tr>\n <tr><td><div>B</div><p>two</p></td><td>1</td></tr>\n</table>"
         )
-        window = read(page, "html")
+        window, _ = read(page, "html")
         assert window["text"] == "General statistics\n\nA\t97%\nB two\t1"
 
     def test_keeps_the_whitespace_of_preformatted_text(self):
@@ -63,30 +112,30 @@ class TestHtml:
             b"<p>Counts</p>\n<pre>\ngene\tcount\nBRCA1\t  12\n\n\nTP53\t7\n</pre>"
             b"<p>after   this</p><textarea>a  b</textarea>"
         )
-        window = read(page, "html")
+        window, _ = read(page, "html")
         table = "gene\tcount\nBRCA1\t  12\n\n\nTP53\t7\n"
         assert window["text"] == f"Counts\n\n{table}\n\nafter this\na  b"
 
     def test_folds_the_whitespace_of_a_figures_alt_text(self):
         page = b'<p>Plots</p><img alt="Per base\n      sequence   quality " src="plot.png">'
-        window = read(page, "html")
+        window, _ = read(page, "html")
         assert window["figures"] == [{"index": 0, "label": "Per base sequence quality"}]
         assert window["text"] == "Plots\n[Figure 0: Per base sequence quality]"
 
     def test_reads_the_body_after_a_head_left_open(self):
-        window = read(b"<html><head><title>T</title><body><p>Visible</p></body></html>", "html")
+        window, _ = read(b"<html><head><title>T</title><body><p>Visible</p></body></html>", "html")
         assert window["text"] == "Visible"
 
 
 class TestText:
     def test_reads_gzip_decompressed(self):
-        window = read(gzip.compress(b"@r1\nACGT\n"), "fastqsanger.gz")
+        window, _ = read(gzip.compress(b"@r1\nACGT\n"), "fastqsanger.gz")
         assert (window["kind"], window["text"]) == ("text", "@r1\nACGT\n")
 
     def test_keeps_what_comes_before_a_cut_inside_a_character(self):
         cut = MAX_DATASET_BYTES - 1
         data = b"a" * cut + "µ more".encode()
-        window = read(gzip.compress(data), "tabular.gz", max_chars=10, offset=cut - 5)
+        window, _ = read(gzip.compress(data), "tabular.gz", max_chars=10, offset=cut - 5)
         assert window["text"] == "aaaaa"
         assert window["total_characters"] == cut
         assert window["limitations"] == [
@@ -95,13 +144,13 @@ class TestText:
 
     def test_pages_through_a_table_by_characters(self):
         table = "a\tα𝛃\nb\t𝛃𝛃\n".encode()
-        first = read(table, "tabular", max_chars=4)
+        first, _ = read(table, "tabular", max_chars=4)
         assert (first["text"], first["total_characters"], first["next_offset"]) == ("a\tα𝛃", 10, 4)
-        rest = read(table, "tabular", offset=4, max_chars=4)
+        rest, _ = read(table, "tabular", offset=4, max_chars=4)
         assert (rest["text"], rest["next_offset"]) == ("\nb\t𝛃", 8)
 
     def test_reads_latin1_tables_with_replacement_characters(self):
-        window = read("gène\t1\n".encode("latin-1"), "tabular")
+        window, _ = read("gène\t1\n".encode("latin-1"), "tabular")
         assert window["text"] == "g\ufffdne\t1\n"
         assert window["limitations"] == [
             "The text is not valid UTF-8; replacement characters may hide some of it."
@@ -109,7 +158,7 @@ class TestText:
 
     def test_reads_a_coloured_log_without_its_escape_codes(self):
         log = b"\x1b[1;31mERROR\x1b[0m failed\x0cpage two\n\x1b7done\n"
-        window = read(log, "txt")
+        window, _ = read(log, "txt")
         assert window["text"] == "ERROR failed\x0cpage two\ndone\n"
 
     def test_refuses_binary_content(self):
@@ -119,17 +168,19 @@ class TestText:
 
 @pytest.fixture
 def galaxy(monkeypatch):
-    """A connected Galaxy holding one HTML dataset."""
+    """A connected Galaxy holding one PDF dataset."""
     gi = Mock()
     gi.url = "https://galaxy.example/api"
     gi.datasets.show_dataset.return_value = {
         "id": "d1",
-        "name": "report.html",
+        "name": "qc.pdf",
         "state": "ok",
-        "file_ext": "html",
+        "file_ext": "pdf",
         "file_size": 100,
     }
-    gi.make_get_request.return_value = Mock(content=b"<p>accuracy 0.93</p>", status_code=200)
+    gi.make_get_request.return_value = Mock(
+        content=report_samples.pdf(["Quality report"]), status_code=200
+    )
     monkeypatch.setattr(server, "ensure_connected", lambda: {"gi": gi})
     monkeypatch.setattr(server, "_DATATYPES_MAPPING_CACHE", {})
     return gi
@@ -203,18 +254,31 @@ def test_a_datatype_not_built_on_html_is_read_as_markup(galaxy):
     assert (data["kind"], data["text"]) == ("text", "<p>accuracy</p>")
 
 
-def test_the_tool_asks_for_the_stored_bytes(galaxy):
-    result = read_dataset_report_fn("d1")
+def test_the_tool_asks_for_the_stored_bytes_and_sends_the_picture_beside_the_envelope(galaxy):
+    result = read_dataset_report_fn("d1", include_image=True)
     galaxy.make_get_request.assert_called_once_with(
         "https://galaxy.example/api/datasets/d1/display",
         params={"raw": "true"},
         allow_redirects=False,
     )
-    assert result.structured_content["data"]["text"] == "accuracy 0.93"
-    assert (
-        result.structured_content["message"]
-        == "Read html dataset 'report.html': characters 0 to 13 of 13"
+    text, image = result.content
+    assert isinstance(text, TextContent)
+    assert isinstance(image, ImageContent)
+    assert image.mime_type == "image/png"
+    assert max(opened(base64.b64decode(image.data)).size) == IMAGE_EDGE
+    assert image.data not in text.text
+    assert result.structured_content["message"] == (
+        "Read pdf dataset 'qc.pdf', page 1 of 1: characters 0 to 14 of 14, with a picture"
     )
+
+
+@pytest.mark.asyncio
+async def test_the_picture_reaches_a_client_as_an_image_block(galaxy):
+    async with Client(server.mcp, mode="legacy") as client:
+        result = await client.call_tool_mcp(
+            "read_dataset_report", {"dataset_id": "d1", "include_image": True}
+        )
+    assert [block.type for block in result.content] == ["text", "image"]
 
 
 def test_a_redirect_is_refused_rather_than_read_as_the_dataset(galaxy):
@@ -243,13 +307,14 @@ MULTIQC_ROWS = "".join(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("body", "extension"),
+    ("body", "extension", "include_image"),
     [
-        (_report("<tr><td>1</td><td>2</td></tr>" * 12500), "html"),
-        (_report(MULTIQC_ROWS), "html"),
-        (_report('<tr><td>"</td><td>\\</td></tr>' * 12500), "html"),
-        ("\U0001f9ec".encode() * 50000, "txt"),
-        (b'"quoted\\"\t' * 20000, "tabular"),
+        (_report("<tr><td>1</td><td>2</td></tr>" * 12500), "html", False),
+        (_report(MULTIQC_ROWS), "html", False),
+        (_report('<tr><td>"</td><td>\\</td></tr>' * 12500), "html", False),
+        ("\U0001f9ec".encode() * 50000, "txt", False),
+        (b'"quoted\\"\t' * 20000, "tabular", False),
+        (report_samples.paper_pdf(), "pdf", True),
     ],
     ids=[
         "table_of_short_cells",
@@ -257,9 +322,12 @@ MULTIQC_ROWS = "".join(
         "cells_json_escapes_heavily",
         "characters_outside_the_basic_multilingual_plane",
         "text_json_escapes_heavily",
+        "dense_pdf_page_and_its_picture",
     ],
 )
-async def test_a_whole_result_stays_within_what_a_client_takes(galaxy, body, extension):
+async def test_a_whole_result_stays_within_what_a_client_takes(
+    galaxy, body, extension, include_image
+):
     galaxy.datasets.show_dataset.return_value = {
         "name": "report",
         "state": "ok",
@@ -271,13 +339,15 @@ async def test_a_whole_result_stays_within_what_a_client_takes(galaxy, body, ext
         if "/datatypes/" in url
         else Mock(status_code=200, content=body)
     )
-    arguments = {"dataset_id": "d1", "max_chars": 50000}
+    arguments = {"dataset_id": "d1", "max_chars": 50000, "include_image": include_image}
     async with Client(server.mcp, mode="legacy") as client:
         result = await client.call_tool_mcp("read_dataset_report", arguments)
     assert not result.is_error
-    assert [block.type for block in result.content] == ["text"]
-    # The whole result as the wire carries it, structured content included, in UTF-16 code
-    # units.
+    assert [block.type for block in result.content] == (
+        ["text", "image"] if include_image else ["text"]
+    )
+    # The whole result as the wire carries it, structured content and picture included, in
+    # UTF-16 code units.
     size = wire_length(result.model_dump_json(by_alias=True, exclude_none=True))
     assert size <= RESULT_BUDGET
     data = json.loads(result.content[0].text)["data"]
@@ -294,7 +364,11 @@ def test_a_window_drops_figures_before_its_last_character():
     report = {
         "kind": "html",
         "text": "x" * 100,
+        "page": 1,
+        "page_count": 1,
+        "next_page": None,
         "figures": [{"index": i, "label": "Figure"} for i in range(2)],
+        "image_returned": False,
         "limitations": [],
     }
     # A figure costs more than half the budget, and each character a thousandth of it.

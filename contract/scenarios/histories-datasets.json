@@ -17,7 +17,7 @@
   "uncovered": [
     {
       "tool": "read_dataset_report",
-      "reason": "No live scenario yet: one needs an HTML report uploaded into the run's history and read back once it is ok, and none has been written or run against the test Galaxy. The golden envelopes pin its answers and refusals on both servers until one is."
+      "reason": "No live scenario yet: one needs an HTML report and a PDF uploaded into the run's history and read back once they are ok, and none has been written or run against the test Galaxy. The golden envelopes pin its answers and refusals on both servers until one is."
     }
   ],
   "scenarios": [

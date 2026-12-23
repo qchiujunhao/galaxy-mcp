@@ -1633,15 +1633,25 @@
             "type": "string",
             "description": "Encoded id of the dataset, from get_history_contents"
           },
+          "page": {
+            "default": 1,
+            "type": "integer",
+            "description": "PDF page, from 1; leave it at 1 for anything else"
+          },
           "offset": {
             "default": 0,
             "type": "integer",
-            "description": "Characters to skip: the last read's next_offset, or 0 to start"
+            "description": "Characters to skip: the last read's next_offset, or 0 on a new page"
           },
           "max_chars": {
             "default": 20000,
             "type": "integer",
             "description": "Most characters to return, 1 to 50000"
+          },
+          "include_image": {
+            "default": false,
+            "type": "boolean",
+            "description": "Also return the PDF page as a picture"
           }
         },
         "required": [
