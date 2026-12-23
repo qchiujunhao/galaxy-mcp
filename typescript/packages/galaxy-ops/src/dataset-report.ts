@@ -292,8 +292,9 @@ function dataImage(src: string): Uint8Array | null {
   const match = DATA_IMAGE.exec(src);
   if (!match) return null;
   const encoded = match[2]!.replace(/\s/g, "");
-  // Python's b64decode(validate=True) refuses what Buffer would quietly skip.
-  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) return null;
+  // Python's b64decode(validate=True) refuses what Buffer would quietly skip. One character
+  // class and no groups, so a figure of several megabytes is checked without backtracking.
+  if (encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) return null;
   const raw = new Uint8Array(Buffer.from(encoded, "base64"));
   return sniff(raw) === `image/${match[1]!.toLowerCase()}` && readablePicture(raw) ? raw : null;
 }

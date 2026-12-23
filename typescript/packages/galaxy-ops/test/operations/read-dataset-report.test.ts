@@ -121,6 +121,13 @@ describe("read_dataset_report on HTML", () => {
     expect(window.limitations).toContain("Tables with merged cells are flattened to tab-separated rows.");
   });
 
+  it("lists a figure of several megabytes without asking for it", async () => {
+    const figure = new Uint8Array(6_000_000);
+    figure.set([0x89, ...Buffer.from("PNG\r\n\x1a\n")]);
+    const { window } = await readReport(fastqcHtml(figure), "html", ask());
+    expect(window.figures[0]).toEqual({ index: 0, label: "Per base quality graph", available: true });
+  });
+
   it("returns the embedded figure asked for as a PNG", async () => {
     const { picture } = await readReport(fastqcHtml(tinyPng()), "html", ask({ includeImage: true }));
     expect(picture!.mimeType).toBe("image/png");
