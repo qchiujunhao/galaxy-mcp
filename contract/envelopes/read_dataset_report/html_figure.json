@@ -5,10 +5,10 @@
     "extension": "html",
     "source_sha256": "b9b63812a44761254c4abe021c139e469571bcf02a9c977026574e4b04c8d552",
     "kind": "html",
-    "text": "# FastQC Report\n\nreads_1.fastq\n\n## Summary\n\n- [PASS] Basic Statistics\n\n- [WARN] Per base sequence content\n\n\tMeasure\tValue\n\n\tTotal Sequences\t1000\n\n\t%GC\t48\n\n## Per base sequence quality\n [Figure 0: Per base quality graph]  [Figure 1: Logo] \nFish & chips",
+    "text": "# FastQC Report\n\nreads_1.fastq\n\n## Summary\n\n- [PASS] Basic Statistics\n\n- [WARN] Per base sequence content\n\nMeasure\tValue\nTotal Sequences\t1000\n%GC\t48\n\n## Per base sequence quality\n[Figure 0: Per base quality graph] [Figure 1: Logo]\nFish & chips",
     "offset": 0,
-    "characters_returned": 251,
-    "total_characters": 251,
+    "characters_returned": 243,
+    "total_characters": 243,
     "next_offset": null,
     "page": 1,
     "page_count": 1,
@@ -33,7 +33,7 @@
     ]
   },
   "success": true,
-  "message": "Read html dataset 'reads_1_fastqc.html': characters 0 to 251 of 251, with a picture",
+  "message": "Read html dataset 'reads_1_fastqc.html': characters 0 to 243 of 243, with a picture",
   "count": null,
   "pagination": null
 }

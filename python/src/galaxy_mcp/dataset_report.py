@@ -74,7 +74,8 @@ IMPLIED_CLOSE: dict[str, set[str]] = {
     "tfoot": {"thead", "tbody"},
 }
 _DATA_IMAGE = re.compile(r"data:image/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/=\s]+)", re.I)
-_BLANK_LINES = re.compile(r"\n[ \t]*\n(?:[ \t]*\n)+")
+# HTML's whitespace, which a browser shows as one space wherever it runs.
+_SPACE = re.compile(r"[ \t\n\r\f]+")
 
 USE_DETAILS = "use get_dataset_details for Galaxy's summary of it"
 BINARY = f"This dataset is binary, not text, a PDF or an image; {USE_DETAILS}."
@@ -228,6 +229,17 @@ class _ReportHTML(HTMLParser):
         self.sources: dict[int, bytes] = {}
         self.figure_count = 0
         self.merged_cells = False
+        # Cells started in the current row, so each but the first is set off by a tab.
+        self.cells = 0
+
+    def in_cell(self) -> bool:
+        return any(tag in ("td", "th") for tag, _ in self.stack)
+
+    def text(self) -> str:
+        """The text read, one line per block and per table row, cells split by tabs."""
+        text = re.sub(r" {2,}", " ", "".join(self.parts))
+        text = re.sub(r" *([\t\n]) *", r"\1", text)
+        return re.sub(r"\n{3,}", "\n\n", text).strip()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
@@ -236,18 +248,24 @@ class _ReportHTML(HTMLParser):
         while self.stack and self.stack[-1][0] in IMPLIED_CLOSE.get(tag, ()):
             self.stack.pop()
         hidden = bool(self.stack) and self.stack[-1][1] or tag in HIDDEN or "hidden" in attributes
+        # A block inside a table cell is only a space, so its row stays on one line.
+        within_cell = self.in_cell()
         if tag not in VOID:
             self.stack.append((tag, hidden))
         if hidden:
             return
         if tag in BLOCKS:
-            self.parts.append("\n")
+            self.parts.append(" " if within_cell else "\n")
+        if tag == "tr":
+            self.cells = 0
         if re.fullmatch(r"h[1-6]", tag):
             self.parts.append("#" * int(tag[1]) + " ")
         if tag == "li":
             self.parts.append("- ")
         if tag in ("td", "th"):
-            self.parts.append("\t")
+            if self.cells:
+                self.parts.append("\t")
+            self.cells += 1
             spans = (attributes.get(key, "1") for key in ("colspan", "rowspan"))
             self.merged_cells |= any(span != "1" for span in spans)
         if tag == "img":
@@ -255,7 +273,7 @@ class _ReportHTML(HTMLParser):
             self.figure_count += 1
             if index >= MAX_FIGURES:
                 return
-            label = (attributes.get("alt") or "Figure")[:500]
+            label = _SPACE.sub(" ", attributes.get("alt") or "Figure").strip()[:500]
             self.parts.append(f" [Figure {index}: {label}] ")
             source = _data_image(attributes.get("src") or "")
             if source is not None:
@@ -268,16 +286,18 @@ class _ReportHTML(HTMLParser):
             self.handle_endtag(tag)
 
     def handle_endtag(self, tag: str) -> None:
-        if (not self.stack or not self.stack[-1][1]) and tag in BLOCKS:
-            self.parts.append("\n")
+        shown = not self.stack or not self.stack[-1][1]
         for index in range(len(self.stack) - 1, -1, -1):
             if self.stack[index][0] == tag:
                 del self.stack[index:]
                 break
+        # Rows are set apart by their start tags alone, so a table has no blank lines in it.
+        if shown and tag in BLOCKS and tag != "tr":
+            self.parts.append(" " if self.in_cell() else "\n")
 
     def handle_data(self, data: str) -> None:
         if not self.stack or not self.stack[-1][1]:
-            self.parts.append(data)
+            self.parts.append(_SPACE.sub(" ", data))
 
 
 def _gunzip(raw: bytes) -> tuple[bytes, bool]:
@@ -365,7 +385,7 @@ def read_report(
             parser = _ReportHTML()
             parser.feed(text)
             parser.close()
-            text = _BLANK_LINES.sub("\n\n", "".join(parser.parts)).strip()
+            text = parser.text()
             figures = parser.figures
             limitations.append(HTML_STATIC)
             if parser.merged_cells:

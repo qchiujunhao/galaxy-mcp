@@ -77,7 +77,7 @@ class TestHtml:
     def test_reads_the_visible_text_and_lists_the_figures(self):
         window, _ = read(self.page, "html")
         assert window["text"].startswith("# FastQC Report")
-        assert "\tTotal Sequences\t1000" in window["text"]
+        assert "\nTotal Sequences\t1000\n" in window["text"]
         assert "var hidden" not in window["text"]
         assert "not shown" not in window["text"]
         assert "Fish & chips" in window["text"]
@@ -85,6 +85,14 @@ class TestHtml:
             {"index": 0, "label": "Per base quality graph", "available": True},
             {"index": 1, "label": "Logo", "available": False},
         ]
+
+    def test_reads_each_table_row_as_one_line_and_folds_source_whitespace(self):
+        page = (
+            b"<p>General\n      statistics</p><table>\n <tr>\n  <td>A</td>\n  <td>97%</td>\n"
+            b" </tr>\n <tr><td><div>B</div><p>two</p></td><td>1</td></tr>\n</table>"
+        )
+        window, _ = read(page, "html")
+        assert window["text"] == "General statistics\n\nA\t97%\nB two\t1"
 
     def test_reads_the_body_after_a_head_left_open(self):
         window, _ = read(b"<html><head><title>T</title><body><p>Visible</p></body></html>", "html")

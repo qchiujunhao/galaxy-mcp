@@ -46,7 +46,8 @@ const BLOCKS = words(
   "div p section article header footer h1 h2 h3 h4 h5 h6 ul ol li dl dt dd blockquote pre table caption tr br hr",
 );
 const DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/=\s]+)$/i;
-const BLANK_LINES = /\n[ \t]*\n(?:[ \t]*\n)+/g;
+/** HTML's whitespace, which a browser shows as one space wherever it runs. */
+const SPACE = /[ \t\n\r\f]+/g;
 
 export const USE_DETAILS = "use get_dataset_details for Galaxy's summary of it";
 const BINARY = `This dataset is binary, not text, a PDF or an image; ${USE_DETAILS}.`;
@@ -318,24 +319,31 @@ function readHtml(html: string) {
   const sources = new Map<number, Uint8Array>();
   let figureCount = 0;
   let mergedCells = false;
+  // Cells started in the current row, so each but the first is set off by a tab.
+  let cells = 0;
   const shown = () => stack.length === 0 || !stack[stack.length - 1]![1];
+  const inCell = () => stack.some(([tag]) => tag === "td" || tag === "th");
   const parser = new Parser(
     {
       onopentag(tag, attributes) {
         const hidden = !shown() || HIDDEN.has(tag) || "hidden" in attributes;
+        // A block inside a table cell is only a space, so its row stays on one line.
+        const withinCell = inCell();
         if (!VOID.has(tag)) stack.push([tag, hidden]);
         if (hidden) return;
-        if (BLOCKS.has(tag)) parts.push("\n");
+        if (BLOCKS.has(tag)) parts.push(withinCell ? " " : "\n");
+        if (tag === "tr") cells = 0;
         if (/^h[1-6]$/.test(tag)) parts.push("#".repeat(Number(tag[1])) + " ");
         if (tag === "li") parts.push("- ");
         if (tag === "td" || tag === "th") {
-          parts.push("\t");
+          if (cells > 0) parts.push("\t");
+          cells++;
           mergedCells ||= ["colspan", "rowspan"].some((key) => (attributes[key] ?? "1") !== "1");
         }
         if (tag === "img") {
           const index = figureCount++;
           if (index >= MAX_FIGURES) return;
-          const alt = attributes.alt || "Figure";
+          const alt = pyStrip((attributes.alt || "Figure").replace(SPACE, " "));
           const label = alt.slice(0, advance(alt, 500));
           parts.push(` [Figure ${index}: ${label}] `);
           const source = dataImage(attributes.src || "");
@@ -347,22 +355,30 @@ function readHtml(html: string) {
       // they close nothing that was read and add no break.
       onclosetag(tag, implied) {
         if (VOID.has(tag)) return;
-        if (!implied && shown() && BLOCKS.has(tag)) parts.push("\n");
+        // Rows are set apart by their start tags alone, so a table has no blank lines in it.
+        const breaks = !implied && shown() && BLOCKS.has(tag) && tag !== "tr";
         for (let i = stack.length - 1; i >= 0; i--) {
           if (stack[i]![0] === tag) {
             stack.length = i;
             break;
           }
         }
+        if (breaks) parts.push(inCell() ? " " : "\n");
       },
       ontext(text) {
-        if (shown()) parts.push(text);
+        if (shown()) parts.push(text.replace(SPACE, " "));
       },
     },
     { decodeEntities: true },
   );
   parser.end(html);
-  return { text: pyStrip(parts.join("").replace(BLANK_LINES, "\n\n")), figures, sources, figureCount, mergedCells };
+  // One line per block and per table row, cells split by tabs.
+  const text = parts
+    .join("")
+    .replace(/ {2,}/g, " ")
+    .replace(/ *([\t\n]) */g, "$1")
+    .replace(/\n{3,}/g, "\n\n");
+  return { text: pyStrip(text), figures, sources, figureCount, mergedCells };
 }
 
 // -- PDF -----------------------------------------------------------------------------------

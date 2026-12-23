@@ -149,7 +149,7 @@ describe("read_dataset_report on HTML", () => {
   it("reads the visible text and lists the figures", async () => {
     const { window } = await readReport(fastqcHtml(tinyPng()), "html", ask());
     expect(window.text).toContain("# FastQC Report");
-    expect(window.text).toContain("\t%GC\t48");
+    expect(window.text).toContain("\n%GC\t48");
     expect(window.text).not.toContain("var x");
     expect(window.figures).toEqual([
       { index: 0, label: "Per base quality graph", available: true },
@@ -163,6 +163,14 @@ describe("read_dataset_report on HTML", () => {
     figure.set([0x89, ...Buffer.from("PNG\r\n\x1a\n")]);
     const { window } = await readReport(fastqcHtml(figure), "html", ask());
     expect(window.figures[0]).toEqual({ index: 0, label: "Per base quality graph", available: true });
+  });
+
+  it("reads each table row as one line and folds source whitespace", async () => {
+    const page =
+      "<p>General\n      statistics</p><table>\n <tr>\n  <td>A</td>\n  <td>97%</td>\n" +
+      " </tr>\n <tr><td><div>B</div><p>two</p></td><td>1</td></tr>\n</table>";
+    const { window } = await readReport(new TextEncoder().encode(page), "html", ask());
+    expect(window.text).toBe("General statistics\n\nA\t97%\nB two\t1");
   });
 
   it("returns the embedded figure asked for as a PNG", async () => {
