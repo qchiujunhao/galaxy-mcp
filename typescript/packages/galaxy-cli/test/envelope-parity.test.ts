@@ -296,6 +296,7 @@ const EXIT_CODES: Record<string, number> = {
   "read_dataset_report/page_past_the_end": 64,
   "read_dataset_report/redirected": 64,
   "read_dataset_report/too_large": 64,
+  "read_dataset_report/unreadable_image": 64,
   "create_collection/pair_without_a_reverse": 64,
   "create_collection/unknown_element_key": 64,
   "extract_workflow_from_history/encoded_id_where_a_hid_belongs": 64,

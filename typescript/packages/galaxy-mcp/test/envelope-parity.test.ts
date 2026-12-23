@@ -31,6 +31,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import { crc32, deflateSync } from "node:zlib";
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -268,6 +269,53 @@ describe("a json route answers only a body that carries it", () => {
   });
 });
 
+// The envelope comparison above joins the text blocks, so it cannot see a picture at all.
+describe("a picture follows the envelope", () => {
+  it("as an image block, out of the envelope's JSON", async () => {
+    const entry = index.cases.find((c) => c.tool === "read_dataset_report" && c.case === "html_figure");
+    expect(entry, "read_dataset_report/html_figure").toBeDefined();
+    const replies = readJson<{ baseUrl: string; routes: Route[] }>(entry!.replies);
+    arrange(replies);
+
+    const { content, isError } = await callThroughMcp(replies.baseUrl, entry!.tool, entry!.input);
+    expect(isError).toBe(false);
+    expect(content.map((c) => c.type)).toEqual(["text", "image"]);
+    const image = content[1] as unknown as { data: string; mimeType: string };
+    expect(image.mimeType).toBe("image/png");
+    expect(Buffer.from(image.data, "base64").subarray(1, 4).toString()).toBe("PNG");
+    expect(content[0]!.text).not.toContain(image.data);
+  });
+});
+
+/** A PNG of noise, which no encoder compresses well, written with node:zlib alone. */
+function noisyPng(width: number, height: number): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const rows = Buffer.alloc((width * 3 + 1) * height);
+  let seed = 1;
+  for (let i = 0; i < rows.length; i++) {
+    if (i % (width * 3 + 1) === 0) continue;
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    rows[i] = seed & 255;
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
 /** A PDF page of 7-point type in two columns, as dense as a journal article. */
 function densePdf(): Buffer {
   const words = "reads were aligned to the reference and counted per gene before testing".split(" ");
@@ -299,14 +347,23 @@ function densePdf(): Buffer {
 
 describe("a whole result stays within what a client takes", () => {
   const baseUrl = "https://galaxy.example/";
-  const html = (rows: string) =>
-    Buffer.from(`<html><body><h1>Report</h1><img alt="Plot" src="plot.png"><table>${rows}</table></body></html>`);
+  const html = (figure: Buffer, rows: string) =>
+    Buffer.from(
+      `<html><body><h1>Report</h1><img alt="Plot" src="data:image/png;base64,${figure.toString("base64")}">` +
+        `<table>${rows}</table></body></html>`,
+    );
   const repeat = (count: number, row: (i: number) => string) => Array.from({ length: count }, (_, i) => row(i)).join("");
   const cases: [string, Buffer, string, boolean][] = [
-    ["a table of short cells", html(repeat(12500, () => "<tr><td>1</td><td>2</td></tr>")), "html", false],
     [
-      "a MultiQC-like table",
+      "a table of short cells and a small figure",
+      html(noisyPng(40, 30), repeat(12500, () => "<tr><td>1</td><td>2</td></tr>")),
+      "html",
+      true,
+    ],
+    [
+      "a MultiQC-like table and a large figure",
       html(
+        noisyPng(1200, 900),
         repeat(
           5000,
           (i) =>
@@ -315,9 +372,14 @@ describe("a whole result stays within what a client takes", () => {
         ),
       ),
       "html",
-      false,
+      true,
     ],
-    ["cells JSON escapes heavily", html(repeat(12500, () => '<tr><td>"</td><td>\\</td></tr>')), "html", false],
+    [
+      "cells JSON escapes heavily and a small figure",
+      html(noisyPng(40, 30), repeat(12500, () => '<tr><td>"</td><td>\\</td></tr>')),
+      "html",
+      true,
+    ],
     ["characters outside the Basic Multilingual Plane", Buffer.from("\u{1F9EC}".repeat(50000)), "txt", false],
     ["text JSON escapes heavily", Buffer.from('"quoted\\"\t'.repeat(20000)), "tabular", false],
     ["a dense PDF page and its picture", densePdf(), "pdf", true],

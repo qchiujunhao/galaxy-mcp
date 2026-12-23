@@ -2635,14 +2635,29 @@ def dataset_report_cases(add: AddCase) -> None:
         report_routes(table, REPORT_TABLE),
     )
     html = report_record("d0000102", "reads_1_fastqc.html", "html")
-    # Only listed, never read, so the start of a PNG stands in for one.
-    page = report_samples.fastqc_html(b"\x89PNG\r\n\x1a\n").encode()
+    page = report_samples.fastqc_html(report_samples.png(40, 30)).encode()
     add(
         "read_dataset_report",
         "html_report",
         "a FastQC-like page as text, its table as tab-separated rows, and its figures listed",
         {"dataset_id": "d0000102"},
         lambda: report(dataset_id="d0000102"),
+        report_routes(html, page),
+    )
+    add(
+        "read_dataset_report",
+        "html_figure",
+        "the embedded figure asked for, which goes out as a picture beside the envelope",
+        {"dataset_id": "d0000102", "include_image": True, "image_index": 0},
+        lambda: report(dataset_id="d0000102", include_image=True, image_index=0),
+        report_routes(html, page),
+    )
+    add(
+        "read_dataset_report",
+        "html_figure_not_embedded",
+        "a figure that links to a file rather than embedding it, which cannot be returned",
+        {"dataset_id": "d0000102", "include_image": True, "image_index": 1},
+        lambda: report(dataset_id="d0000102", include_image=True, image_index=1),
         report_routes(html, page),
     )
     add(
@@ -2706,6 +2721,14 @@ def dataset_report_cases(add: AddCase) -> None:
             ),
             route("/api/datatypes/types_and_mapping", DATATYPES_MAPPING),
         ],
+    )
+    add(
+        "read_dataset_report",
+        "picture",
+        "a PNG dataset returned as a picture",
+        {"dataset_id": "d0000105", "include_image": True},
+        lambda: report(dataset_id="d0000105", include_image=True),
+        report_routes(report_record("d0000105", "coverage.png", "png"), report_samples.png(64, 48)),
     )
 
 
@@ -4981,6 +5004,13 @@ def dataset_report_failure_cases(add: AddFailure) -> None:
         report_routes(
             report_record("d0000108", "aligned.bam", "bam"), b"BAM\x01\x00\x00\x00binary"
         ),
+    )
+    add(
+        "read_dataset_report",
+        "unreadable_image",
+        "a BMP, which nothing here decodes",
+        {"dataset_id": "d0000109"},
+        report_routes(report_record("d0000109", "plot.bmp", "bmp"), b"BM" + bytes(60)),
     )
     add(
         "read_dataset_report",

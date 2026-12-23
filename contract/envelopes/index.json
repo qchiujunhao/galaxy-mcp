@@ -1,8 +1,8 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 336,
-  "failureCaseCount": 125,
+  "caseCount": 340,
+  "failureCaseCount": 126,
   "cases": [
     {
       "tool": "search_tools_by_name",
@@ -1559,6 +1559,32 @@
     },
     {
       "tool": "read_dataset_report",
+      "case": "html_figure",
+      "note": "the embedded figure asked for, which goes out as a picture beside the envelope",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000102",
+        "include_image": true,
+        "image_index": 0
+      },
+      "envelope": "read_dataset_report/html_figure.json",
+      "replies": "read_dataset_report/html_report.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "html_figure_not_embedded",
+      "note": "a figure that links to a file rather than embedding it, which cannot be returned",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000102",
+        "include_image": true,
+        "image_index": 1
+      },
+      "envelope": "read_dataset_report/html_figure_not_embedded.json",
+      "replies": "read_dataset_report/html_report.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
       "case": "html_datatype",
       "note": "a datatype Galaxy builds on its Html class, read as HTML rather than as markup",
       "outcome": "success",
@@ -1612,6 +1638,18 @@
       },
       "envelope": "read_dataset_report/empty.json",
       "replies": "read_dataset_report/empty.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "picture",
+      "note": "a PNG dataset returned as a picture",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000105",
+        "include_image": true
+      },
+      "envelope": "read_dataset_report/picture.json",
+      "replies": "read_dataset_report/picture.galaxy.json"
     },
     {
       "tool": "get_tool_details",
@@ -4186,6 +4224,17 @@
       },
       "envelope": "read_dataset_report/binary.json",
       "replies": "read_dataset_report/binary.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "unreadable_image",
+      "note": "a BMP, which nothing here decodes",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "d0000109"
+      },
+      "envelope": "read_dataset_report/unreadable_image.json",
+      "replies": "read_dataset_report/unreadable_image.galaxy.json"
     },
     {
       "tool": "read_dataset_report",

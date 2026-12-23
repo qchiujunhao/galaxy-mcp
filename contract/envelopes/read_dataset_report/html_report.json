@@ -3,7 +3,7 @@
     "dataset_id": "d0000102",
     "name": "reads_1_fastqc.html",
     "extension": "html",
-    "source_sha256": "5a31a66121680d52231f599b5c059ef5dc482442ccdb7a3828713f03a3c409c5",
+    "source_sha256": "b9b63812a44761254c4abe021c139e469571bcf02a9c977026574e4b04c8d552",
     "kind": "html",
     "text": "# FastQC Report\n\nreads_1.fastq\n\n## Summary\n\n- [PASS] Basic Statistics\n\n- [WARN] Per base sequence content\n\nMeasure\tValue\nTotal Sequences\t1000\n%GC\t48\n\n## Per base sequence quality\n[Figure 0: Per base quality graph] [Figure 1: Logo]\nFish & chips",
     "offset": 0,
@@ -16,17 +16,19 @@
     "figures": [
       {
         "index": 0,
-        "label": "Per base quality graph"
+        "label": "Per base quality graph",
+        "available": true
       },
       {
         "index": 1,
-        "label": "Logo"
+        "label": "Logo",
+        "available": false
       }
     ],
     "image_returned": false,
     "limitations": [
       "Only the HTML's own text is read: scripts, styles, external files and SVG, canvas or interactive charts are not.",
-      "A figure's label is only its alt text; the figure itself is not read."
+      "A figure's label is only its alt text; look at the figure (include_image with its image_index) before describing it."
     ]
   },
   "success": true,

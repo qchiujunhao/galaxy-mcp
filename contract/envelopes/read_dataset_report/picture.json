@@ -1,0 +1,26 @@
+{
+  "data": {
+    "dataset_id": "d0000105",
+    "name": "coverage.png",
+    "extension": "png",
+    "source_sha256": "9908f1b1a90cfd90f7a0fe5d9afe1e4813056e7eb6b3a33e0fa5c871bb5ab6d3",
+    "kind": "image",
+    "text": "",
+    "offset": 0,
+    "characters_returned": 0,
+    "total_characters": 0,
+    "next_offset": null,
+    "page": 1,
+    "page_count": 1,
+    "next_page": null,
+    "figures": [],
+    "image_returned": true,
+    "limitations": [
+      "A picture over 1568 pixels a side or 75000 bytes is scaled down and compressed to fit, so its pixels may not be the original ones."
+    ]
+  },
+  "success": true,
+  "message": "Read image dataset 'coverage.png', with a picture",
+  "count": null,
+  "pagination": null
+}
