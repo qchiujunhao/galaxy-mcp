@@ -4231,7 +4231,9 @@ def read_dataset_report(
 ) -> ToolResult:
     """
     Read a finished dataset's content as evidence: text, tables, HTML reports, PDF pages and
-    pictures. Text comes up to max_chars at a time: follow next_offset, and in a PDF next_page
+    pictures. For a quick look at the start of a text or table, get_dataset_details with
+    include_preview costs less; use this for HTML, PDF and pictures, and for text past that
+    start. Text comes up to max_chars at a time: follow next_offset, and in a PDF next_page
     with offset 0; source_sha256 tells whether the dataset changed between reads. HTML (FastQC,
     MultiQC) is read as its text plus a list of figures. include_image adds a picture to look
     at: the PDF page, the image dataset, or the HTML figure at image_index. Gzip is
