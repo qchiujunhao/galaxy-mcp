@@ -113,6 +113,33 @@ async def test_a_named_connection_sits_beside_the_first(galaxies):
 
 
 @pytest.mark.asyncio
+async def test_a_picture_stays_beside_the_envelope_that_names_its_galaxy(galaxies):
+    from .report_samples import png
+
+    eu = _galaxy("eu", galaxies)
+    eu.url = f"{EU}api"
+    eu.datasets = Mock()
+    eu.datasets.show_dataset.return_value = {
+        "name": "plot.png",
+        "state": "ok",
+        "file_ext": "png",
+        "file_size": 100,
+    }
+    eu.make_get_request.return_value = Mock(content=png(4, 3))
+    by_url = {US: _galaxy("us", galaxies), EU: eu}
+    with patch.object(server, "GalaxyInstance", side_effect=lambda url, **_: by_url[url]):
+        async with Client(server.mcp, mode="legacy") as client:
+            await client.call_tool_mcp("connect", {"url": US, "api_key": "k-us"})
+            await client.call_tool_mcp("connect", {"url": EU, "api_key": "k-eu", "name": "eu"})
+            result = await client.call_tool_mcp(
+                "read_dataset_report",
+                {"dataset_id": "d1", "include_image": True, "server": "eu"},
+            )
+    assert [block.type for block in result.content] == ["text", "image"]
+    assert _data(result)["server"] == "eu"
+
+
+@pytest.mark.asyncio
 async def test_a_write_has_to_name_its_galaxy(galaxies):
     async with Client(server.mcp, mode="legacy") as client:
         await client.call_tool_mcp("connect", {"url": US, "api_key": "k-us"})

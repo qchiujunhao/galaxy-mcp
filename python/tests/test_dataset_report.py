@@ -1,0 +1,167 @@
+"""read_dataset_report: a window of a dataset's text and, when asked, a picture a model can see.
+
+The golden envelopes pin the answer against the other server; these pin what the envelope
+cannot show: the pictures themselves, and the request that fetches the bytes.
+"""
+
+from __future__ import annotations
+
+import base64
+import gzip
+import io
+from unittest.mock import Mock
+
+import pytest
+from fastmcp import Client
+from mcp.types import ImageContent, TextContent
+from PIL import Image
+
+from galaxy_mcp import server
+from galaxy_mcp.dataset_report import IMAGE_BYTES, IMAGE_EDGE, read_report
+
+from . import report_samples
+from .test_helpers import read_dataset_report_fn
+
+
+def read(raw: bytes, extension: str, **over):
+    request = {"page": 1, "offset": 0, "max_chars": 20000, "include_image": False}
+    return read_report(raw, extension, image_index=0, **{**request, **over})
+
+
+def opened(data: bytes) -> Image.Image:
+    return Image.open(io.BytesIO(data))
+
+
+class TestPdf:
+    two_pages = report_samples.pdf(["Quality report", "Mapping rate 97 percent"])
+
+    def test_reads_one_pages_text_and_counts_the_pages(self):
+        window, picture = read(self.two_pages, "pdf")
+        assert window["text"] == "Quality report"
+        assert (window["page"], window["page_count"], window["next_page"]) == (1, 2, 2)
+        assert picture is None
+
+    def test_draws_the_page_and_its_figure_within_the_limits(self):
+        window, picture = read(self.two_pages, "pdf", page=2, include_image=True)
+        assert window["image_returned"] is True
+        assert len(picture.data) <= IMAGE_BYTES
+        image = opened(picture.data).convert("RGB")
+        assert max(image.size) <= IMAGE_EDGE
+        # The blue line and the red box are drawn, not only the white page.
+        colours = {colour for _, colour in image.getcolors(maxcolors=1 << 20)}
+        assert any(r > 150 and b < 100 for r, _, b in colours)
+
+    def test_refuses_a_page_past_the_end_and_bytes_that_are_not_a_pdf(self):
+        with pytest.raises(ValueError, match="page 3 is past the end: this PDF has 2 pages."):
+            read(self.two_pages, "pdf", page=3)
+        with pytest.raises(ValueError, match="could not be opened as a PDF"):
+            read(b"<html>", "pdf")
+
+
+class TestHtml:
+    page = report_samples.fastqc_html(report_samples.png(4, 3)).encode()
+
+    def test_reads_the_visible_text_and_lists_the_figures(self):
+        window, _ = read(self.page, "html")
+        assert window["text"].startswith("# FastQC Report")
+        assert "\tTotal Sequences\t1000" in window["text"]
+        assert "var hidden" not in window["text"]
+        assert "not shown" not in window["text"]
+        assert "Fish & chips" in window["text"]
+        assert window["figures"] == [
+            {"index": 0, "label": "Per base quality graph", "available": True},
+            {"index": 1, "label": "Logo", "available": False},
+        ]
+
+    def test_returns_the_embedded_figure_asked_for(self):
+        _, picture = read(self.page, "html", include_image=True)
+        assert picture.mime_type == "image/png"
+        assert opened(picture.data).size == (4, 3)
+
+
+class TestPictures:
+    def test_scales_a_large_png_down_and_compresses_it_under_the_limit(self):
+        big = report_samples.png(2000, 1500, noisy=True)
+        assert len(big) > IMAGE_BYTES
+        window, picture = read(big, "png", include_image=True)
+        assert window["kind"] == "image"
+        assert len(picture.data) <= IMAGE_BYTES
+        width, height = opened(picture.data).size
+        assert width <= IMAGE_EDGE
+        assert width / height == pytest.approx(2000 / 1500, abs=0.05)
+
+    def test_passes_a_small_gif_through_and_refuses_a_large_one(self):
+        gif = b"GIF89a" + bytes(40)
+        _, picture = read(gif, "gif", include_image=True)
+        assert (picture.mime_type, picture.data) == ("image/gif", gif)
+        with pytest.raises(ValueError, match="Only PNG and JPEG images"):
+            read(b"GIF89a" + bytes(IMAGE_BYTES), "gif")
+
+    def test_asks_for_include_image_before_sending_one(self):
+        window, picture = read(report_samples.png(8, 8), "png")
+        assert picture is None
+        assert window["limitations"] == ["Pass include_image to see the picture."]
+
+
+class TestText:
+    def test_reads_gzip_decompressed(self):
+        window, _ = read(gzip.compress(b"@r1\nACGT\n"), "fastqsanger.gz")
+        assert (window["kind"], window["text"]) == ("text", "@r1\nACGT\n")
+
+    def test_pages_through_a_table_by_characters(self):
+        table = "a\tα𝛃\nb\t𝛃𝛃\n".encode()
+        first, _ = read(table, "tabular", max_chars=4)
+        assert (first["text"], first["total_characters"], first["next_offset"]) == ("a\tα𝛃", 10, 4)
+        rest, _ = read(table, "tabular", offset=4, max_chars=4)
+        assert (rest["text"], rest["next_offset"]) == ("\nb\t𝛃", 8)
+
+    def test_reads_latin1_tables_with_replacement_characters(self):
+        window, _ = read("gène\t1\n".encode("latin-1"), "tabular")
+        assert window["text"] == "g\ufffdne\t1\n"
+        assert window["limitations"] == [
+            "The text is not valid UTF-8; replacement characters may hide some of it."
+        ]
+
+    def test_refuses_binary_content(self):
+        with pytest.raises(ValueError, match="This dataset is binary"):
+            read(b"BAM\x01\x00\x00", "bam")
+
+
+@pytest.fixture
+def galaxy(monkeypatch):
+    """A connected Galaxy holding one PNG dataset."""
+    gi = Mock()
+    gi.url = "https://galaxy.example/api"
+    gi.datasets.show_dataset.return_value = {
+        "id": "d1",
+        "name": "plot.png",
+        "state": "ok",
+        "file_ext": "png",
+        "file_size": 100,
+    }
+    gi.make_get_request.return_value = Mock(content=report_samples.png(4, 3))
+    monkeypatch.setattr(server, "ensure_connected", lambda: {"gi": gi})
+    return gi
+
+
+def test_the_tool_asks_for_the_stored_bytes_and_sends_the_picture_beside_the_envelope(galaxy):
+    result = read_dataset_report_fn("d1", include_image=True)
+    galaxy.make_get_request.assert_called_once_with(
+        "https://galaxy.example/api/datasets/d1/display", params={"raw": "true"}
+    )
+    text, image = result.content
+    assert isinstance(text, TextContent)
+    assert isinstance(image, ImageContent)
+    assert image.mime_type == "image/png"
+    assert opened(base64.b64decode(image.data)).size == (4, 3)
+    assert image.data not in text.text
+    assert result.structured_content["message"] == "Read image dataset 'plot.png', with a picture"
+
+
+@pytest.mark.asyncio
+async def test_the_picture_reaches_a_client_as_an_image_block(galaxy):
+    async with Client(server.mcp, mode="legacy") as client:
+        result = await client.call_tool_mcp(
+            "read_dataset_report", {"dataset_id": "d1", "include_image": True}
+        )
+    assert [block.type for block in result.content] == ["text", "image"]

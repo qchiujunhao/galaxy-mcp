@@ -1,0 +1,76 @@
+"""Small datasets for read_dataset_report, built in code so no binary file is checked in."""
+
+from __future__ import annotations
+
+import base64
+import io
+
+from PIL import Image
+
+
+def pdf(pages: list[str]) -> bytes:
+    """A PDF with one line of text per page and a vector figure (a line and a box) under it."""
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids ["
+        + b" ".join(b"%d 0 R" % (4 + 2 * i) for i in range(len(pages)))
+        + b"] /Count %d >>" % len(pages),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    for i, line in enumerate(pages):
+        stream = (
+            b"BT /F1 18 Tf 72 720 Td (" + line.encode("latin-1") + b") Tj ET "
+            b"0 0 1 RG 4 w 72 500 m 300 650 l S 0.8 0.2 0.2 rg 100 400 150 80 re f"
+        )
+        objects.append(
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            b"/Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R >>" % (5 + 2 * i)
+        )
+        objects.append(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
+    out = io.BytesIO()
+    out.write(b"%PDF-1.4\n")
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(out.tell())
+        out.write(b"%d 0 obj\n" % number + body + b"\nendobj\n")
+    xref = out.tell()
+    out.write(b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1))
+    for offset in offsets:
+        out.write(b"%010d 00000 n \n" % offset)
+    out.write(
+        b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+    )
+    return out.getvalue()
+
+
+def png(width: int, height: int, *, noisy: bool = False) -> bytes:
+    """A PNG: flat colour bands, or with noisy=True a gradient no PNG compresses well."""
+    image = Image.new("RGB", (width, height), (255, 255, 255))
+    if noisy:
+        image = Image.radial_gradient("L").resize((width, height)).convert("RGB")
+        image = Image.blend(image, Image.effect_noise((width, height), 80).convert("RGB"), 0.5)
+    else:
+        for x in range(0, width, max(1, width // 4)):
+            image.paste((40 * x % 256, 120, 200), (x, 0, x + max(1, width // 8), height))
+    encoded = io.BytesIO()
+    image.save(encoded, format="PNG")
+    return encoded.getvalue()
+
+
+def fastqc_html(figure: bytes) -> str:
+    """A FastQC-like report: a summary list, a table, one embedded figure and one linked."""
+    encoded = base64.b64encode(figure).decode()
+    return (
+        "<!DOCTYPE html><html><head><title>FastQC Report</title>"
+        "<style>body { color: red }</style><script>var hidden = 1;</script></head><body>"
+        "<h1>FastQC Report</h1><p>reads_1.fastq</p>"
+        "<h2>Summary</h2><ul><li>[PASS] Basic Statistics</li>"
+        "<li>[WARN] Per base sequence content</li></ul>"
+        "<table><tr><th>Measure</th><th>Value</th></tr>"
+        "<tr><td>Total Sequences</td><td>1000</td></tr>"
+        "<tr><td>%GC</td><td>48</td></tr></table>"
+        f'<h2>Per base sequence quality</h2><img alt="Per base quality graph" '
+        f'src="data:image/png;base64,{encoded}">'
+        '<img alt="Logo" src="logo.png"><div hidden>not shown</div>'
+        "<p>Fish &amp; chips</p></body></html>"
+    )

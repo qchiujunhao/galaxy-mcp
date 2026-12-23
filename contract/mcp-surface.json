@@ -1,7 +1,7 @@
 {
   "$comment": "Generated snapshot of the Galaxy MCP tool surface -- do not edit by hand. Regenerate with `uv run python -m tests.surface_manifest`.",
   "source": "python/src/galaxy_mcp/server.py",
-  "toolCount": 53,
+  "toolCount": 54,
   "tools": [
     {
       "name": "cancel_workflow_invocation",
@@ -1615,6 +1615,53 @@
             "description": "Skip this many workflows (default 0). Pass pagination.next_offset\n    to walk to the following page."
           }
         },
+        "type": "object"
+      }
+    },
+    {
+      "name": "read_dataset_report",
+      "tags": [
+        "core",
+        "datasets",
+        "read"
+      ],
+      "annotations": {},
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "description": "Encoded id of the dataset, from get_history_contents"
+          },
+          "page": {
+            "default": 1,
+            "type": "integer",
+            "description": "PDF page, from 1; leave it at 1 for anything else"
+          },
+          "offset": {
+            "default": 0,
+            "type": "integer",
+            "description": "Characters to skip: the last read's next_offset, or 0 on a new page"
+          },
+          "max_chars": {
+            "default": 20000,
+            "type": "integer",
+            "description": "Most characters to return, 1 to 50000"
+          },
+          "include_image": {
+            "default": false,
+            "type": "boolean",
+            "description": "Also return the PDF page, the image, or the HTML figure at\n           image_index as a picture"
+          },
+          "image_index": {
+            "default": 0,
+            "type": "integer",
+            "description": "Which HTML figure include_image returns, by its index in figures"
+          }
+        },
+        "required": [
+          "dataset_id"
+        ],
         "type": "object"
       }
     },

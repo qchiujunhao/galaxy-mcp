@@ -1,0 +1,368 @@
+"""A dataset's bytes as text and pictures a model can read: the work behind read_dataset_report.
+
+Nothing here reaches Galaxy. The other server does the same in dataset-report.ts, and the two
+are held to one envelope by the golden cases, so a sentence or a rule changed here changes there.
+
+What a model takes in is text and PNG, JPEG, GIF or WebP pictures, so every format ends as one
+of those: HTML as its visible text plus a list of its figures, a PDF as one page's text and,
+on request, that page drawn, a raster image as a picture fitted to IMAGE_BYTES.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import gzip
+import io
+import re
+import threading
+from dataclasses import dataclass
+from html.parser import HTMLParser
+from typing import Any
+
+import pypdfium2 as pdfium
+from PIL import Image
+
+MAX_DATASET_BYTES = 20_000_000
+MAX_CHARS = 50_000
+# A picture travels base64-encoded in the same tool result as the text, and clients cap a
+# result near 150,000 characters: 75,000 bytes is 100,000 characters of base64.
+IMAGE_BYTES = 75_000
+# The longest side a model looks at; anything larger is scaled down before it sees it.
+IMAGE_EDGE = 1568
+MAX_FIGURES = 100
+JPEG_QUALITIES = (85, 70, 55, 40)
+
+# Formats whose bytes are text even where they are not valid UTF-8 (a table written in
+# Latin-1, say), so they are read with replacement characters instead of refused.
+LENIENT_TEXT = {"txt", "tabular", "csv", "tsv"}
+IMAGE_FORMATS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff"}
+
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param"}
+VOID |= {"source", "track", "wbr"}
+HIDDEN = {"head", "script", "style", "noscript", "iframe", "object", "embed", "form", "template"}
+HIDDEN |= {"svg", "math", "canvas", "audio", "video"}
+BLOCKS = {"div", "p", "section", "article", "header", "footer", "ul", "ol", "li", "dl", "dt"}
+BLOCKS |= {"dd", "blockquote", "pre", "table", "caption", "tr", "br", "hr"}
+BLOCKS |= {f"h{level}" for level in range(1, 7)}
+_DATA_IMAGE = re.compile(r"data:image/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/=\s]+)", re.I)
+_BLANK_LINES = re.compile(r"\n[ \t]*\n(?:[ \t]*\n)+")
+
+USE_DETAILS = "use get_dataset_details for Galaxy's summary of it"
+BINARY = f"This dataset is binary, not text, a PDF or an image; {USE_DETAILS}."
+NOT_UTF8 = f"This dataset is not UTF-8 text; {USE_DETAILS}."
+NOT_A_PDF = f"This dataset could not be opened as a PDF; {USE_DETAILS}."
+UNREADABLE_IMAGE = (
+    f"Only PNG and JPEG images, and GIF or WebP images up to {IMAGE_BYTES} bytes, can be "
+    f"read; {USE_DETAILS}."
+)
+ONLY_PDF_PAGES = "Only a PDF has pages; leave page at 1."
+
+PDF_LAYOUT = (
+    "PDF text follows the page layout only roughly; look at the page image (include_image) "
+    "for tables, columns and figures."
+)
+PDF_NO_TEXT = "This page has no text to extract; look at its image (include_image)."
+PICTURE_FITTED = (
+    f"A picture over {IMAGE_EDGE} pixels a side or {IMAGE_BYTES} bytes is scaled down and "
+    "compressed to fit, so its pixels may not be the original ones."
+)
+IMAGE_NOT_ASKED = "Pass include_image to see the picture."
+TEXT_HAS_NO_IMAGE = "A text dataset has no image to return."
+GZIP_CUT = f"Only the first {MAX_DATASET_BYTES} bytes of the decompressed content were read."
+REPLACED = "The text is not valid UTF-8; replacement characters may hide some of it."
+HTML_STATIC = (
+    "Only the HTML's own text is read: scripts, styles, external files and SVG, canvas or "
+    "interactive charts are not."
+)
+HTML_MERGED = "Tables with merged cells are flattened to tab-separated rows."
+HTML_FIGURE_CAP = f"Only the first {MAX_FIGURES} figures are listed."
+HTML_FIGURES = (
+    "A figure's label is only its alt text; look at the figure (include_image with its "
+    "image_index) before describing it."
+)
+
+# PDFium is not thread-safe, and the server runs tools on worker threads.
+_PDFIUM = threading.Lock()
+
+
+@dataclass
+class Picture:
+    mime_type: str
+    data: bytes
+
+
+def check_request(page: int, offset: int, max_chars: int, image_index: int) -> None:
+    """Refuse a window nobody should ask for, before anything is sent to Galaxy."""
+    if page < 1:
+        raise ValueError(f"page must be 1 or greater (got {page})")
+    if offset < 0:
+        raise ValueError(f"offset must be 0 or greater (got {offset})")
+    if not 1 <= max_chars <= MAX_CHARS:
+        raise ValueError(f"max_chars must be between 1 and {MAX_CHARS} (got {max_chars})")
+    if image_index < 0:
+        raise ValueError(f"image_index must be 0 or greater (got {image_index})")
+
+
+def sniff(raw: bytes) -> str | None:
+    """The picture type these bytes start like, of the four a model takes."""
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if raw.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if raw[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def readable_picture(raw: bytes) -> bool:
+    """Whether picture() can send these bytes: PNG or JPEG of any size, small GIF or WebP."""
+    kind = sniff(raw)
+    return kind in ("image/png", "image/jpeg") or (kind is not None and len(raw) <= IMAGE_BYTES)
+
+
+def picture(raw: bytes) -> Picture:
+    """The picture to send for bytes readable_picture accepts.
+
+    GIF and WebP go as they are, because nothing here decodes them; PNG and JPEG are fitted.
+    """
+    kind = sniff(raw)
+    assert kind is not None
+    if kind in ("image/gif", "image/webp"):
+        return Picture(kind, raw)
+    with Image.open(io.BytesIO(raw)) as source:
+        return fit(source)
+
+
+def fit(image: Image.Image) -> Picture:
+    """At most IMAGE_EDGE pixels a side and IMAGE_BYTES encoded.
+
+    PNG when it fits, because it keeps text and lines sharp; otherwise JPEG at falling
+    quality, and then half the size again until something fits.
+    """
+    rgba = image.convert("RGBA")
+    scale = min(1.0, IMAGE_EDGE / max(rgba.size))
+    width, height = (max(1, int(side * scale)) for side in rgba.size)
+    while True:
+        if (width, height) != rgba.size:
+            rgba = rgba.resize((width, height), Image.Resampling.BOX)
+        encoded = io.BytesIO()
+        rgba.save(encoded, format="PNG")
+        if encoded.tell() <= IMAGE_BYTES:
+            return Picture("image/png", encoded.getvalue())
+        # JPEG has no transparency, so the picture is laid on white first.
+        flat = Image.new("RGB", rgba.size, (255, 255, 255))
+        flat.paste(rgba, mask=rgba.getchannel("A"))
+        for quality in JPEG_QUALITIES:
+            encoded = io.BytesIO()
+            flat.save(encoded, format="JPEG", quality=quality)
+            if encoded.tell() <= IMAGE_BYTES:
+                return Picture("image/jpeg", encoded.getvalue())
+        width, height = max(1, width // 2), max(1, height // 2)
+
+
+def _data_image(src: str) -> bytes | None:
+    """An embedded figure's bytes, when src is a data: URI of a picture readable_picture takes."""
+    match = _DATA_IMAGE.fullmatch(src)
+    if match is None:
+        return None
+    try:
+        raw = base64.b64decode(re.sub(r"\s", "", match[2]), validate=True)
+    except binascii.Error:
+        return None
+    declared = "image/" + match[1].lower()
+    return raw if sniff(raw) == declared and readable_picture(raw) else None
+
+
+class _ReportHTML(HTMLParser):
+    """An HTML report's visible text, with block breaks, headings and table cells kept."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        # (tag, hidden) for every open element: text inside a hidden one is not read.
+        self.stack: list[tuple[str, bool]] = []
+        self.parts: list[str] = []
+        self.figures: list[dict[str, Any]] = []
+        self.sources: dict[int, bytes] = {}
+        self.figure_count = 0
+        self.merged_cells = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        hidden = bool(self.stack) and self.stack[-1][1] or tag in HIDDEN or "hidden" in attributes
+        if tag not in VOID:
+            self.stack.append((tag, hidden))
+        if hidden:
+            return
+        if tag in BLOCKS:
+            self.parts.append("\n")
+        if re.fullmatch(r"h[1-6]", tag):
+            self.parts.append("#" * int(tag[1]) + " ")
+        if tag == "li":
+            self.parts.append("- ")
+        if tag in ("td", "th"):
+            self.parts.append("\t")
+            spans = (attributes.get(key, "1") for key in ("colspan", "rowspan"))
+            self.merged_cells |= any(span != "1" for span in spans)
+        if tag == "img":
+            index = self.figure_count
+            self.figure_count += 1
+            if index >= MAX_FIGURES:
+                return
+            label = (attributes.get("alt") or "Figure")[:500]
+            self.parts.append(f" [Figure {index}: {label}] ")
+            source = _data_image(attributes.get("src") or "")
+            if source is not None:
+                self.sources[index] = source
+            self.figures.append({"index": index, "label": label, "available": source is not None})
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.handle_starttag(tag, attrs)
+        if tag not in VOID:
+            self.handle_endtag(tag)
+
+    def handle_endtag(self, tag: str) -> None:
+        if (not self.stack or not self.stack[-1][1]) and tag in BLOCKS:
+            self.parts.append("\n")
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index][0] == tag:
+                del self.stack[index:]
+                break
+
+    def handle_data(self, data: str) -> None:
+        if not self.stack or not self.stack[-1][1]:
+            self.parts.append(data)
+
+
+def _gunzip(raw: bytes) -> tuple[bytes, bool]:
+    """The decompressed bytes, at most MAX_DATASET_BYTES, and whether there were more."""
+    with gzip.GzipFile(fileobj=io.BytesIO(raw)) as source:
+        data = source.read(MAX_DATASET_BYTES + 1)
+    return data[:MAX_DATASET_BYTES], len(data) > MAX_DATASET_BYTES
+
+
+def _pdf(raw: bytes, page: int, include_image: bool) -> tuple[str, int, Picture | None]:
+    """One page's text, the page count, and the page drawn when asked for."""
+    with _PDFIUM:
+        try:
+            document = pdfium.PdfDocument(raw)
+        except pdfium.PdfiumError:
+            raise ValueError(NOT_A_PDF) from None
+        try:
+            page_count = len(document)
+            if page > page_count:
+                raise ValueError(f"page {page} is past the end: this PDF has {page_count} pages.")
+            sheet = document[page - 1]
+            text = sheet.get_textpage().get_text_range()
+            shown = None
+            if include_image:
+                width, height = sheet.get_size()
+                drawn = sheet.render(scale=IMAGE_EDGE / max(int(width), int(height)))
+                shown = fit(drawn.to_pil())
+        finally:
+            document.close()
+    return text.replace("\r\n", "\n").strip(), page_count, shown
+
+
+def read_report(
+    raw: bytes,
+    extension: str,
+    *,
+    page: int,
+    offset: int,
+    max_chars: int,
+    include_image: bool,
+    image_index: int,
+) -> tuple[dict[str, Any], Picture | None]:
+    """What the tool answers about these bytes, and the picture to send beside it, if any.
+
+    ``extension`` is Galaxy's, lowercased. Raises ValueError with the whole sentence when the
+    bytes cannot be read or the window asked for is not there.
+    """
+    limitations: list[str] = []
+    figures: list[dict[str, Any]] = []
+    shown: Picture | None = None
+    page_count = 1
+    if extension == "pdf" or raw.startswith(b"%PDF-"):
+        kind = "pdf"
+        text, page_count, shown = _pdf(raw, page, include_image)
+        limitations.append(PDF_LAYOUT)
+        if not text:
+            limitations.append(PDF_NO_TEXT)
+    elif page != 1:
+        raise ValueError(ONLY_PDF_PAGES)
+    elif extension in IMAGE_FORMATS or sniff(raw) is not None:
+        if not readable_picture(raw):
+            raise ValueError(UNREADABLE_IMAGE)
+        kind, text = "image", ""
+        if include_image:
+            shown = picture(raw)
+            limitations.append(PICTURE_FITTED)
+        else:
+            limitations.append(IMAGE_NOT_ASKED)
+    else:
+        if raw.startswith(b"\x1f\x8b"):
+            raw, cut = _gunzip(raw)
+            if cut:
+                limitations.append(GZIP_CUT)
+        if any(byte < 32 and byte not in (9, 10, 13) for byte in raw[:65536]):
+            raise ValueError(BINARY)
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            if extension not in LENIENT_TEXT:
+                raise ValueError(NOT_UTF8) from None
+            text = raw.decode("utf-8-sig", errors="replace")
+            limitations.append(REPLACED)
+        if extension == "html":
+            kind = "html"
+            parser = _ReportHTML()
+            parser.feed(text)
+            parser.close()
+            text = _BLANK_LINES.sub("\n\n", "".join(parser.parts)).strip()
+            figures = parser.figures
+            limitations.append(HTML_STATIC)
+            if parser.merged_cells:
+                limitations.append(HTML_MERGED)
+            if parser.figure_count > MAX_FIGURES:
+                limitations.append(HTML_FIGURE_CAP)
+            if figures:
+                limitations.append(HTML_FIGURES)
+            if include_image:
+                source = parser.sources.get(image_index)
+                if source is None:
+                    limitations.append(
+                        f"Figure {image_index} cannot be returned: only a figure listed as "
+                        "available can."
+                    )
+                else:
+                    shown = picture(source)
+                    limitations.append(PICTURE_FITTED)
+        else:
+            kind = "text"
+            if include_image:
+                limitations.append(TEXT_HAS_NO_IMAGE)
+
+    total = len(text)
+    if offset > total:
+        raise ValueError(
+            f"offset {offset} is past the end of the text, which has {total} characters."
+        )
+    excerpt = text[offset : offset + max_chars]
+    end = offset + len(excerpt)
+    return {
+        "kind": kind,
+        "text": excerpt,
+        "offset": offset,
+        "characters_returned": len(excerpt),
+        "total_characters": total,
+        "next_offset": end if end < total else None,
+        "page": page,
+        "page_count": page_count,
+        "next_page": page + 1 if page < page_count else None,
+        "figures": figures,
+        "image_returned": shown is not None,
+        "limitations": limitations,
+    }, shown

@@ -29,6 +29,8 @@ dependencies = [
     "bioblend>=1.9.0,<2",
     "cryptography>=41.0.0,<51",
     "fastmcp>=4.1.8,<5",
+    "pillow>=11.0.0,<14",
+    "pypdfium2>=4.30.0,<6",
     "requests>=2.32.3,<3",
     "python-dotenv>=1.0.0,<2",
     "rank-bm25>=0.2.2,<1",
@@ -91,6 +93,10 @@ python_functions = ["test_*"]
 [tool.mypy]
 [[tool.mypy.overrides]]
 module = "rank_bm25"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "pypdfium2"
 ignore_missing_imports = true
 
 # Optional, lazily imported by the recommend_biocontainer tool; provided by
