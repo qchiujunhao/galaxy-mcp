@@ -54,6 +54,8 @@ interface Route {
   body?: unknown;
   /** The reply as bytes, for a route that feeds a sentence quoting the body. */
   bodyText?: string;
+  /** The reply as bytes that are not text -- a PDF, a picture, a gzip -- base64-encoded. */
+  bodyBase64?: string;
 }
 
 interface CaseEntry {
@@ -122,7 +124,11 @@ function replier(baseUrl: string, routes: Route[]): typeof fetch {
     // reply that has both: an empty string is still a body. A route that answers one of
     // them is answered with no body at all, which is also what Galaxy sends.
     const noBody = target.status === 204 || target.status === 205 || target.status === 304;
-    return new Response(noBody ? null : (target.bodyText ?? JSON.stringify(target.body)), {
+    const body =
+      target.bodyBase64 !== undefined
+        ? Buffer.from(target.bodyBase64, "base64")
+        : (target.bodyText ?? JSON.stringify(target.body));
+    return new Response(noBody ? null : body, {
       status: target.status,
       headers: { "content-type": "application/json", ...target.headers },
     });
@@ -282,6 +288,12 @@ const EXIT_CODES: Record<string, number> = {
   "create_history/refused_by_galaxy": 64,
   "create_user_tool/refused_by_galaxy": 64,
   "get_dataset_details/is_a_collection": 64,
+  "read_dataset_report/binary": 64,
+  "read_dataset_report/max_chars_out_of_range": 64,
+  "read_dataset_report/not_finished": 64,
+  "read_dataset_report/offset_past_the_end": 64,
+  "read_dataset_report/redirected": 64,
+  "read_dataset_report/too_large": 64,
   "create_collection/pair_without_a_reverse": 64,
   "create_collection/unknown_element_key": 64,
   "extract_workflow_from_history/encoded_id_where_a_hid_belongs": 64,
@@ -326,6 +338,7 @@ const EXIT_CODES: Record<string, number> = {
   "cancel_workflow_invocation/not_found": 66,
   "create_collection/dataset_not_found": 66,
   "delete_user_tool/not_found": 66,
+  "read_dataset_report/dataset_not_found": 66,
   "delete_user_tool/not_found_with_an_empty_body": 66,
   "get_collection_details/not_found": 66,
   "get_history_details/not_found": 66,
@@ -340,6 +353,9 @@ const EXIT_CODES: Record<string, number> = {
   "get_job_details/no_job_made_this_dataset": 66,
   "get_job_logs/job_id_malformed": 66,
   "get_job_logs/not_found": 66,
+  "read_dataset_report/dataset_id_dot": 66,
+  "read_dataset_report/dataset_id_with_a_path": 66,
+  "read_dataset_report/empty_dataset_id": 66,
   "get_page/not_found": 66,
   "get_page_revision/not_found": 66,
   "get_tool_citations/error_entry": 66,

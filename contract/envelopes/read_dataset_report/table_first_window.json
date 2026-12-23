@@ -1,0 +1,20 @@
+{
+  "data": {
+    "dataset_id": "d0000101",
+    "name": "peaks.tabular",
+    "extension": "tabular",
+    "source_sha256": "8bc11c706fafa43d74a8c8cb5bacb174ce5b22d9416acd501eb51377ab9321d6",
+    "kind": "text",
+    "text": "chr1\t100\t150\tgène α𝛃 1\nchr2\t200\t250\tgène",
+    "offset": 0,
+    "characters_returned": 40,
+    "total_characters": 184,
+    "next_offset": 40,
+    "figures": [],
+    "limitations": []
+  },
+  "success": true,
+  "message": "Read text dataset 'peaks.tabular': characters 0 to 40 of 184",
+  "count": null,
+  "pagination": null
+}

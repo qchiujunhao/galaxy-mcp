@@ -1,0 +1,20 @@
+{
+  "data": {
+    "dataset_id": "d0000111",
+    "name": "stderr.txt",
+    "extension": "txt",
+    "source_sha256": "818065325514b5e7f39540a5567c97451c6cce4f6bee0d3608fc39c900046ff1",
+    "kind": "text",
+    "text": "ERROR sample 3 failed\f\nretrying\n",
+    "offset": 0,
+    "characters_returned": 32,
+    "total_characters": 32,
+    "next_offset": null,
+    "figures": [],
+    "limitations": []
+  },
+  "success": true,
+  "message": "Read text dataset 'stderr.txt': characters 0 to 32 of 32",
+  "count": null,
+  "pagination": null
+}

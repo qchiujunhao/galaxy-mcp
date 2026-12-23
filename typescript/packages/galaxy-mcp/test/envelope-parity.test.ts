@@ -42,6 +42,7 @@ import { buildServer } from "../src/server";
 // they are test hooks and not part of the package's public surface.
 import { __resetIwcCacheForTest } from "../../galaxy-ops/src/iwc-manifest";
 import { __clearRecommendationCacheForTest } from "../../galaxy-ops/src/mulled";
+import { RESULT_BUDGET } from "../../galaxy-ops/src/dataset-report";
 
 const FIXTURES = new URL(
   "../../../../contract/envelopes/",
@@ -67,6 +68,8 @@ interface Route {
    * answer both sides with the same bytes and not merely with the same value.
    */
   bodyText?: string;
+  /** The reply as bytes that are not text -- a PDF, a picture, a gzip -- base64-encoded. */
+  bodyBase64?: string;
 }
 
 interface CaseEntry {
@@ -140,7 +143,11 @@ function replier(baseUrl: string, routes: Route[]): typeof fetch {
     // reply that has both: an empty string is still a body. A route that answers one of
     // them is answered with no body at all, which is also what Galaxy sends.
     const noBody = target.status === 204 || target.status === 205 || target.status === 304;
-    return new Response(noBody ? null : (target.bodyText ?? JSON.stringify(target.body)), {
+    const body =
+      target.bodyBase64 !== undefined
+        ? Buffer.from(target.bodyBase64, "base64")
+        : (target.bodyText ?? JSON.stringify(target.body));
+    return new Response(noBody ? null : body, {
       status: target.status,
       headers: { "content-type": "application/json", ...target.headers },
     });
@@ -258,6 +265,64 @@ describe("a json route answers only a body that carries it", () => {
     const text = content.map((c) => c.text ?? "").join("");
     expect(isError, text).toBe(true);
     expect(text).toContain("no canned reply for POST");
+  });
+});
+
+describe("a whole result stays within what a client takes", () => {
+  const baseUrl = "https://galaxy.example/";
+  const html = (rows: string) =>
+    Buffer.from(`<html><body><h1>Report</h1><img alt="Plot" src="plot.png"><table>${rows}</table></body></html>`);
+  const repeat = (count: number, row: (i: number) => string) => Array.from({ length: count }, (_, i) => row(i)).join("");
+  const cases: [string, Buffer, string][] = [
+    ["a table of short cells", html(repeat(12500, () => "<tr><td>1</td><td>2</td></tr>")), "html"],
+    [
+      "a MultiQC-like table",
+      html(
+        repeat(
+          5000,
+          (i) =>
+            `<tr><th>S${i}_R1</th><td>${i % 50}.${i % 10}%</td><td>${40 + (i % 9)}%</td>` +
+            `<td>${(i * 3) % 70}.${i % 10}</td><td>${i % 30}.1</td></tr>`,
+        ),
+      ),
+      "html",
+    ],
+    ["cells JSON escapes heavily", html(repeat(12500, () => '<tr><td>"</td><td>\\</td></tr>')), "html"],
+    ["characters outside the Basic Multilingual Plane", Buffer.from("\u{1F9EC}".repeat(50000)), "txt"],
+    ["text JSON escapes heavily", Buffer.from('"quoted\\"\t'.repeat(20000)), "tabular"],
+  ];
+  it.each(cases)("%s", async (_label, body, extension) => {
+    arrange({
+      baseUrl,
+      routes: [
+        {
+          method: "GET",
+          path: "/api/datasets/d1",
+          query: {},
+          status: 200,
+          headers: {},
+          body: { name: "report", state: "ok", file_ext: extension, file_size: body.length },
+        },
+        { method: "GET", path: "/api/datasets/d1/display", query: {}, status: 200, headers: {}, bodyBase64: body.toString("base64") },
+        { method: "GET", path: "/api/datatypes/types_and_mapping", query: {}, status: 200, headers: {}, body: {} },
+      ],
+    });
+    const result = await callThroughMcp(baseUrl, "read_dataset_report", { dataset_id: "d1", max_chars: 50000 });
+    expect(result.isError).toBe(false);
+    expect(result.content.map((block) => block.type)).toEqual(["text"]);
+    // The whole result as the wire carries it, in UTF-16 code units.
+    const size = JSON.stringify(result).length;
+    expect(size).toBeLessThanOrEqual(RESULT_BUDGET);
+    const { data } = JSON.parse(result.content[0]!.text!) as {
+      data: { characters_returned: number; total_characters: number; next_offset: number | null };
+    };
+    // The text moves on, and is as long as fits: all that was asked for or is left, or so much
+    // that one character more would pass the budget.
+    expect(data.characters_returned).toBeGreaterThan(0);
+    expect(data.next_offset ?? data.total_characters).toBe(data.characters_returned);
+    if (data.characters_returned < Math.min(50000, data.total_characters)) {
+      expect(size).toBeGreaterThan(RESULT_BUDGET - 50);
+    }
   });
 });
 

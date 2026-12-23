@@ -1,0 +1,20 @@
+{
+  "data": {
+    "dataset_id": "d0000110",
+    "name": "empty.txt",
+    "extension": "txt",
+    "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "kind": "text",
+    "text": "",
+    "offset": 0,
+    "characters_returned": 0,
+    "total_characters": 0,
+    "next_offset": null,
+    "figures": [],
+    "limitations": []
+  },
+  "success": true,
+  "message": "Read text dataset 'empty.txt': characters 0 to 0 of 0",
+  "count": null,
+  "pagination": null
+}

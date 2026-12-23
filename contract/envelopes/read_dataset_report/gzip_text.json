@@ -1,0 +1,20 @@
+{
+  "data": {
+    "dataset_id": "d0000104",
+    "name": "reads.fastq.gz",
+    "extension": "fastqsanger.gz",
+    "source_sha256": "b98bb716046144451dbfe866f4c6ccc8dcd157f2479f62362432b39ac7b5ec60",
+    "kind": "text",
+    "text": "@r1\nACGT\n+\nIIII\n",
+    "offset": 0,
+    "characters_returned": 16,
+    "total_characters": 16,
+    "next_offset": null,
+    "figures": [],
+    "limitations": []
+  },
+  "success": true,
+  "message": "Read text dataset 'reads.fastq.gz': characters 0 to 16 of 16",
+  "count": null,
+  "pagination": null
+}

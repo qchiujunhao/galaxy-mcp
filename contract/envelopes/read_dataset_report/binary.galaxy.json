@@ -1,0 +1,102 @@
+{
+  "$comment": "Canned Galaxy replies -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. Matched by method and path; where a route declares a query, every declared parameter must match, and the most specific matching route wins.",
+  "baseUrl": "https://galaxy.example/",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/datasets/d0000108",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "id": "d0000108",
+        "name": "aligned.bam",
+        "state": "ok",
+        "file_ext": "bam",
+        "file_size": 2048,
+        "deleted": false,
+        "purged": false,
+        "model_class": "HistoryDatasetAssociation"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/datasets/d0000108/display",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "bodyBase64": "QkFNAQAAAGJpbmFyeQ=="
+    },
+    {
+      "method": "GET",
+      "path": "/api/datatypes/types_and_mapping",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "datatypes": [
+          "html",
+          "ludwig_report.html",
+          "immuneml_receptors.html",
+          "hocr",
+          "tabular",
+          "txt",
+          "fastqsanger.gz"
+        ],
+        "datatypes_mapping": {
+          "ext_to_class_name": {
+            "html": "galaxy.datatypes.text.Html",
+            "ludwig_report.html": "galaxy.datatypes.registry.Html",
+            "immuneml_receptors.html": "galaxy.datatypes.registry.Html",
+            "hocr": "galaxy.datatypes.text.Hocr",
+            "tabular": "galaxy.datatypes.tabular.Tabular",
+            "txt": "galaxy.datatypes.data.Text",
+            "fastqsanger.gz": "galaxy.datatypes.registry.FastqSangerGz"
+          },
+          "class_to_classes": {
+            "galaxy.datatypes.text.Html": {
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true,
+              "galaxy.datatypes.text.Html": true
+            },
+            "galaxy.datatypes.registry.Html": {
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true,
+              "galaxy.datatypes.registry.Html": true,
+              "galaxy.datatypes.text.Html": true
+            },
+            "galaxy.datatypes.text.Hocr": {
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true,
+              "galaxy.datatypes.text.Hocr": true,
+              "galaxy.datatypes.text.Html": true
+            },
+            "galaxy.datatypes.tabular.Tabular": {
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true,
+              "galaxy.datatypes.tabular.Tabular": true,
+              "galaxy.datatypes.tabular.TabularData": true
+            },
+            "galaxy.datatypes.data.Text": {
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true
+            },
+            "galaxy.datatypes.registry.FastqSangerGz": {
+              "galaxy.datatypes.binary.Binary": true,
+              "galaxy.datatypes.binary.CompressedArchive": true,
+              "galaxy.datatypes.binary.DynamicCompressedArchive": true,
+              "galaxy.datatypes.binary.GzDynamicCompressedArchive": true,
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true,
+              "galaxy.datatypes.registry.FastqSangerGz": true,
+              "galaxy.datatypes.sequence.BaseFastq": true,
+              "galaxy.datatypes.sequence.Fastq": true,
+              "galaxy.datatypes.sequence.FastqSanger": true,
+              "galaxy.datatypes.sequence.Sequence": true
+            }
+          }
+        }
+      }
+    }
+  ]
+}

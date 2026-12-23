@@ -1,0 +1,102 @@
+{
+  "$comment": "Canned Galaxy replies -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. Matched by method and path; where a route declares a query, every declared parameter must match, and the most specific matching route wins.",
+  "baseUrl": "https://galaxy.example/",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/datasets/d0000102",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "id": "d0000102",
+        "name": "reads_1_fastqc.html",
+        "state": "ok",
+        "file_ext": "html",
+        "file_size": 2048,
+        "deleted": false,
+        "purged": false,
+        "model_class": "HistoryDatasetAssociation"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/datasets/d0000102/display",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "bodyBase64": "PCFET0NUWVBFIGh0bWw+PGh0bWw+PGhlYWQ+PHRpdGxlPkZhc3RRQyBSZXBvcnQ8L3RpdGxlPjxzdHlsZT5ib2R5IHsgY29sb3I6IHJlZCB9PC9zdHlsZT48c2NyaXB0PnZhciBoaWRkZW4gPSAxOzwvc2NyaXB0PjwvaGVhZD48Ym9keT48aDE+RmFzdFFDIFJlcG9ydDwvaDE+PHA+cmVhZHNfMS5mYXN0cTwvcD48aDI+U3VtbWFyeTwvaDI+PHVsPjxsaT5bUEFTU10gQmFzaWMgU3RhdGlzdGljczwvbGk+PGxpPltXQVJOXSBQZXIgYmFzZSBzZXF1ZW5jZSBjb250ZW50PC9saT48L3VsPjx0YWJsZT48dHI+PHRoPk1lYXN1cmU8L3RoPjx0aD5WYWx1ZTwvdGg+PC90cj48dHI+PHRkPlRvdGFsIFNlcXVlbmNlczwvdGQ+PHRkPjEwMDA8L3RkPjwvdHI+PHRyPjx0ZD4lR0M8L3RkPjx0ZD40ODwvdGQ+PC90cj48L3RhYmxlPjxoMj5QZXIgYmFzZSBzZXF1ZW5jZSBxdWFsaXR5PC9oMj48aW1nIGFsdD0iUGVyIGJhc2UgcXVhbGl0eSBncmFwaCIgc3JjPSJkYXRhOmltYWdlL3BuZztiYXNlNjQsaVZCT1J3MEtHZ289Ij48aW1nIGFsdD0iTG9nbyIgc3JjPSJsb2dvLnBuZyI+PGRpdiBoaWRkZW4+bm90IHNob3duPC9kaXY+PHA+RmlzaCAmYW1wOyBjaGlwczwvcD48L2JvZHk+PC9odG1sPg=="
+    },
+    {
+      "method": "GET",
+      "path": "/api/datatypes/types_and_mapping",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "datatypes": [
+          "html",
+          "ludwig_report.html",
+          "immuneml_receptors.html",
+          "hocr",
+          "tabular",
+          "txt",
+          "fastqsanger.gz"
+        ],
+        "datatypes_mapping": {
+          "ext_to_class_name": {
+            "html": "galaxy.datatypes.text.Html",
+            "ludwig_report.html": "galaxy.datatypes.registry.Html",
+            "immuneml_receptors.html": "galaxy.datatypes.registry.Html",
+            "hocr": "galaxy.datatypes.text.Hocr",
+            "tabular": "galaxy.datatypes.tabular.Tabular",
+            "txt": "galaxy.datatypes.data.Text",
+            "fastqsanger.gz": "galaxy.datatypes.registry.FastqSangerGz"
+          },
+          "class_to_classes": {
+            "galaxy.datatypes.text.Html": {
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true,
+              "galaxy.datatypes.text.Html": true
+            },
+            "galaxy.datatypes.registry.Html": {
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true,
+              "galaxy.datatypes.registry.Html": true,
+              "galaxy.datatypes.text.Html": true
+            },
+            "galaxy.datatypes.text.Hocr": {
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true,
+              "galaxy.datatypes.text.Hocr": true,
+              "galaxy.datatypes.text.Html": true
+            },
+            "galaxy.datatypes.tabular.Tabular": {
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true,
+              "galaxy.datatypes.tabular.Tabular": true,
+              "galaxy.datatypes.tabular.TabularData": true
+            },
+            "galaxy.datatypes.data.Text": {
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true
+            },
+            "galaxy.datatypes.registry.FastqSangerGz": {
+              "galaxy.datatypes.binary.Binary": true,
+              "galaxy.datatypes.binary.CompressedArchive": true,
+              "galaxy.datatypes.binary.DynamicCompressedArchive": true,
+              "galaxy.datatypes.binary.GzDynamicCompressedArchive": true,
+              "galaxy.datatypes.data.Data": true,
+              "galaxy.datatypes.data.Text": true,
+              "galaxy.datatypes.registry.FastqSangerGz": true,
+              "galaxy.datatypes.sequence.BaseFastq": true,
+              "galaxy.datatypes.sequence.Fastq": true,
+              "galaxy.datatypes.sequence.FastqSanger": true,
+              "galaxy.datatypes.sequence.Sequence": true
+            }
+          }
+        }
+      }
+    }
+  ]
+}
