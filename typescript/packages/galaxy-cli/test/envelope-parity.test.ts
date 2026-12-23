@@ -294,6 +294,7 @@ const EXIT_CODES: Record<string, number> = {
   "read_dataset_report/not_finished": 64,
   "read_dataset_report/offset_past_the_end": 64,
   "read_dataset_report/page_past_the_end": 64,
+  "read_dataset_report/redirected": 64,
   "read_dataset_report/too_large": 64,
   "read_dataset_report/unreadable_image": 64,
   "create_collection/pair_without_a_reverse": 64,

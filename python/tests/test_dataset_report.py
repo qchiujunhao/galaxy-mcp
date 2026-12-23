@@ -12,6 +12,7 @@ import io
 from unittest.mock import Mock
 
 import pytest
+import requests
 from fastmcp import Client
 from mcp.types import ImageContent, TextContent
 from PIL import Image
@@ -139,7 +140,7 @@ def galaxy(monkeypatch):
         "file_ext": "png",
         "file_size": 100,
     }
-    gi.make_get_request.return_value = Mock(content=report_samples.png(4, 3))
+    gi.make_get_request.return_value = Mock(content=report_samples.png(4, 3), status_code=200)
     monkeypatch.setattr(server, "ensure_connected", lambda: {"gi": gi})
     return gi
 
@@ -147,7 +148,9 @@ def galaxy(monkeypatch):
 def test_the_tool_asks_for_the_stored_bytes_and_sends_the_picture_beside_the_envelope(galaxy):
     result = read_dataset_report_fn("d1", include_image=True)
     galaxy.make_get_request.assert_called_once_with(
-        "https://galaxy.example/api/datasets/d1/display", params={"raw": "true"}
+        "https://galaxy.example/api/datasets/d1/display",
+        params={"raw": "true"},
+        allow_redirects=False,
     )
     text, image = result.content
     assert isinstance(text, TextContent)
@@ -165,3 +168,13 @@ async def test_the_picture_reaches_a_client_as_an_image_block(galaxy):
             "read_dataset_report", {"dataset_id": "d1", "include_image": True}
         )
     assert [block.type for block in result.content] == ["text", "image"]
+
+
+def test_a_redirect_is_refused_rather_than_read_as_the_dataset(galaxy):
+    login = requests.Response()
+    login.status_code = 302
+    login.headers["Location"] = "https://galaxy.example/login"
+    login._content = b"<html><body>Sign in</body></html>"
+    galaxy.make_get_request.return_value = login
+    with pytest.raises(ValueError, match="Galaxy answered 302 and redirects are not followed"):
+        read_dataset_report_fn("d1")

@@ -125,7 +125,7 @@ async def test_a_picture_stays_beside_the_envelope_that_names_its_galaxy(galaxie
         "file_ext": "png",
         "file_size": 100,
     }
-    eu.make_get_request.return_value = Mock(content=png(4, 3))
+    eu.make_get_request.return_value = Mock(content=png(4, 3), status_code=200)
     by_url = {US: _galaxy("us", galaxies), EU: eu}
     with patch.object(server, "GalaxyInstance", side_effect=lambda url, **_: by_url[url]):
         async with Client(server.mcp, mode="legacy") as client:

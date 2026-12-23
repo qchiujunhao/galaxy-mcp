@@ -4942,6 +4942,22 @@ def dataset_report_failure_cases(add: AddFailure) -> None:
     )
     add(
         "read_dataset_report",
+        "redirected",
+        "a redirect where the bytes should be, refused rather than read as the dataset",
+        {"dataset_id": "d0000101"},
+        [
+            route("/api/datasets/d0000101", report_record("d0000101", "peaks.tabular", "tabular")),
+            route(
+                "/api/datasets/d0000101/display",
+                None,
+                status=302,
+                headers={"Location": "https://galaxy.example/login"},
+                body_text="<html><body>Sign in</body></html>",
+            ),
+        ],
+    )
+    add(
+        "read_dataset_report",
         "page_past_the_end",
         "page 3 of a two-page PDF",
         {"dataset_id": "d0000103", "page": 3},

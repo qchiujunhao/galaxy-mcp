@@ -87,7 +87,7 @@ from galaxy_mcp.tool_inputs import (
     schema_has_inputs,
     summarize_tool_inputs,
 )
-from galaxy_mcp.tus_upload import upload_via_tus
+from galaxy_mcp.tus_upload import is_redirect_status, redirect_refusal, upload_via_tus
 from galaxy_mcp.version import (
     GalaxyVersion,
     GalaxyVersionError,
@@ -4267,9 +4267,15 @@ def read_dataset_report(
     try:
         # The stored bytes, as Galaxy keeps them: without raw, display renders some
         # datatypes (tables, HTML) for a browser rather than returning the file.
-        response = gi.make_get_request(
-            f"{gi.url}/datasets/{dataset_id}/display", params={"raw": "true"}
-        )
+        url = f"{gi.url}/datasets/{dataset_id}/display"
+        # The request carries the API key, so a redirect is refused rather than followed,
+        # and its body (a login page, say) is never read as the dataset.
+        response = gi.make_get_request(url, params={"raw": "true"}, allow_redirects=False)
+        if is_redirect_status(response.status_code):
+            raise requests.HTTPError(
+                redirect_refusal(response.status_code, response.headers.get("Location"), url),
+                response=response,
+            )
         response.raise_for_status()
     except Exception as e:
         raise failed(e) from e
