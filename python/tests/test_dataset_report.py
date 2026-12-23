@@ -1,0 +1,316 @@
+"""read_dataset_report: a window of a dataset's text, as a model reads it.
+
+The golden envelopes pin the answer against the other server; these pin what the envelope
+cannot show: the request that fetches the bytes, and the size of the whole result.
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+from unittest.mock import Mock
+
+import pytest
+import requests
+from fastmcp import Client
+
+from galaxy_mcp import server
+from galaxy_mcp.dataset_report import (
+    MAX_DATASET_BYTES,
+    RESULT_BUDGET,
+    TEXT_CUT,
+    read_report,
+    window,
+    wire_length,
+)
+
+from . import report_samples
+from .test_helpers import read_dataset_report_fn
+
+
+def read(raw: bytes, extension: str, *, max_chars: int = 20000, offset: int = 0):
+    """read_report and a window of max_chars, with HTML known by its extension alone."""
+    report = read_report(raw, extension, offset=offset, is_html=lambda: extension == "html")
+    return window(report, offset, max_chars, lambda _: 0)
+
+
+class TestHtml:
+    # Only listed, never read, so the start of a PNG stands in for one.
+    page = report_samples.fastqc_html(b"\x89PNG\r\n\x1a\n").encode()
+
+    def test_reads_the_visible_text_and_lists_the_figures(self):
+        window = read(self.page, "html")
+        assert window["text"].startswith("# FastQC Report")
+        assert "\nTotal Sequences\t1000\n" in window["text"]
+        assert "var hidden" not in window["text"]
+        assert "not shown" not in window["text"]
+        assert "Fish & chips" in window["text"]
+        assert window["figures"] == [
+            {"index": 0, "label": "Per base quality graph"},
+            {"index": 1, "label": "Logo"},
+        ]
+
+    def test_reads_each_table_row_as_one_line_and_folds_source_whitespace(self):
+        page = (
+            b"<p>General\n      statistics</p><table>\n <tr>\n  <td>A</td>\n  <td>97%</td>\n"
+            b" </tr>\n <tr><td><div>B</div><p>two</p></td><td>1</td></tr>\n</table>"
+        )
+        window = read(page, "html")
+        assert window["text"] == "General statistics\n\nA\t97%\nB two\t1"
+
+    def test_keeps_the_whitespace_of_preformatted_text(self):
+        page = (
+            b"<p>Counts</p>\n<pre>\ngene\tcount\nBRCA1\t  12\n\n\nTP53\t7\n</pre>"
+            b"<p>after   this</p><textarea>a  b</textarea>"
+        )
+        window = read(page, "html")
+        table = "gene\tcount\nBRCA1\t  12\n\n\nTP53\t7\n"
+        assert window["text"] == f"Counts\n\n{table}\n\nafter this\na  b"
+
+    def test_folds_the_whitespace_of_a_figures_alt_text(self):
+        page = b'<p>Plots</p><img alt="Per base\n      sequence   quality " src="plot.png">'
+        window = read(page, "html")
+        assert window["figures"] == [{"index": 0, "label": "Per base sequence quality"}]
+        assert window["text"] == "Plots\n[Figure 0: Per base sequence quality]"
+
+    def test_reads_the_body_after_a_head_left_open(self):
+        window = read(b"<html><head><title>T</title><body><p>Visible</p></body></html>", "html")
+        assert window["text"] == "Visible"
+
+
+class TestText:
+    def test_reads_gzip_decompressed(self):
+        window = read(gzip.compress(b"@r1\nACGT\n"), "fastqsanger.gz")
+        assert (window["kind"], window["text"]) == ("text", "@r1\nACGT\n")
+
+    def test_keeps_what_comes_before_a_cut_inside_a_character(self):
+        cut = MAX_DATASET_BYTES - 1
+        data = b"a" * cut + "µ more".encode()
+        window = read(gzip.compress(data), "tabular.gz", max_chars=10, offset=cut - 5)
+        assert window["text"] == "aaaaa"
+        assert window["total_characters"] == cut
+        assert window["limitations"] == [
+            f"Only the first {MAX_DATASET_BYTES} bytes of the decompressed content were read."
+        ]
+
+    def test_pages_through_a_table_by_characters(self):
+        table = "a\tα𝛃\nb\t𝛃𝛃\n".encode()
+        first = read(table, "tabular", max_chars=4)
+        assert (first["text"], first["total_characters"], first["next_offset"]) == ("a\tα𝛃", 10, 4)
+        rest = read(table, "tabular", offset=4, max_chars=4)
+        assert (rest["text"], rest["next_offset"]) == ("\nb\t𝛃", 8)
+
+    def test_reads_latin1_tables_with_replacement_characters(self):
+        window = read("gène\t1\n".encode("latin-1"), "tabular")
+        assert window["text"] == "g\ufffdne\t1\n"
+        assert window["limitations"] == [
+            "The text is not valid UTF-8; replacement characters may hide some of it."
+        ]
+
+    def test_reads_a_coloured_log_without_its_escape_codes(self):
+        log = b"\x1b[1;31mERROR\x1b[0m failed\x0cpage two\n\x1b7done\n"
+        window = read(log, "txt")
+        assert window["text"] == "ERROR failed\x0cpage two\ndone\n"
+
+    def test_refuses_binary_content(self):
+        with pytest.raises(ValueError, match="This dataset is binary"):
+            read(b"BAM\x01\x00\x00", "bam")
+
+
+@pytest.fixture
+def galaxy(monkeypatch):
+    """A connected Galaxy holding one HTML dataset."""
+    gi = Mock()
+    gi.url = "https://galaxy.example/api"
+    gi.datasets.show_dataset.return_value = {
+        "id": "d1",
+        "name": "report.html",
+        "state": "ok",
+        "file_ext": "html",
+        "file_size": 100,
+    }
+    gi.make_get_request.return_value = Mock(content=b"<p>accuracy 0.93</p>", status_code=200)
+    monkeypatch.setattr(server, "ensure_connected", lambda: {"gi": gi})
+    monkeypatch.setattr(server, "_DATATYPES_MAPPING_CACHE", {})
+    return gi
+
+
+@pytest.mark.parametrize("extension", ["ludwig_report.html", "immuneml_receptors.html", "hocr"])
+def test_a_datatype_built_on_html_is_read_as_html(galaxy, extension):
+    galaxy.datasets.show_dataset.return_value = {
+        "name": "model.html",
+        "state": "ok",
+        "file_ext": extension,
+        "file_size": 100,
+    }
+    page = b"<html><head><script>var x = 1;</script></head><body><p>accuracy 0.93</p></body></html>"
+    galaxy.make_get_request.side_effect = lambda url, **_: (
+        Mock(status_code=200, json=lambda: {"datatypes_mapping": report_samples.DATATYPES_MAPPING})
+        if "/datatypes/" in url
+        else Mock(status_code=200, content=page)
+    )
+    data = read_dataset_report_fn("d1").structured_content["data"]
+    assert (data["kind"], data["text"]) == ("html", "accuracy 0.93")
+
+
+def test_galaxys_datatype_classes_are_fetched_once_and_again_only_after_a_failure(galaxy):
+    galaxy.base_url = "https://galaxy.example"
+    galaxy.datasets.show_dataset.return_value = {
+        "name": "page.hocr",
+        "state": "ok",
+        "file_ext": "hocr",
+        "file_size": 100,
+    }
+    unavailable = requests.Response()
+    unavailable.status_code = 503
+    unavailable._content = b"<html><body>503 Service Unavailable</body></html>"
+    mapping = Mock(
+        status_code=200, json=lambda: {"datatypes_mapping": report_samples.DATATYPES_MAPPING}
+    )
+    answers = iter([unavailable, mapping])
+    asked = []
+
+    def reply(url, **_):
+        if "/datatypes/" in url:
+            asked.append(url)
+            return next(answers)
+        return Mock(status_code=200, content=b"<p>accuracy</p>")
+
+    galaxy.make_get_request.side_effect = reply
+    # Without the classes the datatype is not known to be HTML, so it is read as its markup.
+    reads = [read_dataset_report_fn("d1").structured_content["data"] for _ in range(3)]
+    assert [(data["kind"], data["text"]) for data in reads] == [
+        ("text", "<p>accuracy</p>"),
+        ("html", "accuracy"),
+        ("html", "accuracy"),
+    ]
+    assert len(asked) == 2
+
+
+def test_a_datatype_not_built_on_html_is_read_as_markup(galaxy):
+    galaxy.datasets.show_dataset.return_value = {
+        "name": "page.txt",
+        "state": "ok",
+        "file_ext": "txt",
+        "file_size": 100,
+    }
+    galaxy.make_get_request.side_effect = lambda url, **_: (
+        Mock(status_code=200, json=lambda: {"datatypes_mapping": report_samples.DATATYPES_MAPPING})
+        if "/datatypes/" in url
+        else Mock(status_code=200, content=b"<p>accuracy</p>")
+    )
+    data = read_dataset_report_fn("d1").structured_content["data"]
+    assert (data["kind"], data["text"]) == ("text", "<p>accuracy</p>")
+
+
+def test_the_tool_asks_for_the_stored_bytes(galaxy):
+    result = read_dataset_report_fn("d1")
+    galaxy.make_get_request.assert_called_once_with(
+        "https://galaxy.example/api/datasets/d1/display",
+        params={"raw": "true"},
+        allow_redirects=False,
+    )
+    assert result.structured_content["data"]["text"] == "accuracy 0.93"
+    assert (
+        result.structured_content["message"]
+        == "Read html dataset 'report.html': characters 0 to 13 of 13"
+    )
+
+
+def test_a_redirect_is_refused_rather_than_read_as_the_dataset(galaxy):
+    login = requests.Response()
+    login.status_code = 302
+    login.headers["Location"] = "https://galaxy.example/login"
+    login._content = b"<html><body>Sign in</body></html>"
+    galaxy.make_get_request.return_value = login
+    with pytest.raises(ValueError, match="Galaxy answered 302 and redirects are not followed"):
+        read_dataset_report_fn("d1")
+
+
+def _report(rows: str) -> bytes:
+    return (
+        f'<html><body><h1>Report</h1><img alt="Plot" src="plot.png">'
+        f"<table>{rows}</table></body></html>"
+    ).encode()
+
+
+MULTIQC_ROWS = "".join(
+    f"<tr><th>S{i}_R1</th><td>{i % 50}.{i % 10}%</td><td>{40 + i % 9}%</td>"
+    f"<td>{i * 3 % 70}.{i % 10}</td><td>{i % 30}.1</td></tr>"
+    for i in range(5000)
+)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("body", "extension"),
+    [
+        (_report("<tr><td>1</td><td>2</td></tr>" * 12500), "html"),
+        (_report(MULTIQC_ROWS), "html"),
+        (_report('<tr><td>"</td><td>\\</td></tr>' * 12500), "html"),
+        ("\U0001f9ec".encode() * 50000, "txt"),
+        (b'"quoted\\"\t' * 20000, "tabular"),
+    ],
+    ids=[
+        "table_of_short_cells",
+        "multiqc_like_table",
+        "cells_json_escapes_heavily",
+        "characters_outside_the_basic_multilingual_plane",
+        "text_json_escapes_heavily",
+    ],
+)
+async def test_a_whole_result_stays_within_what_a_client_takes(galaxy, body, extension):
+    galaxy.datasets.show_dataset.return_value = {
+        "name": "report",
+        "state": "ok",
+        "file_ext": extension,
+        "file_size": len(body),
+    }
+    galaxy.make_get_request.side_effect = lambda url, **_: (
+        Mock(status_code=200, json=lambda: {"datatypes_mapping": {}})
+        if "/datatypes/" in url
+        else Mock(status_code=200, content=body)
+    )
+    arguments = {"dataset_id": "d1", "max_chars": 50000}
+    async with Client(server.mcp, mode="legacy") as client:
+        result = await client.call_tool_mcp("read_dataset_report", arguments)
+    assert not result.is_error
+    assert [block.type for block in result.content] == ["text"]
+    # The whole result as the wire carries it, structured content included, in UTF-16 code
+    # units.
+    size = wire_length(result.model_dump_json(by_alias=True, exclude_none=True))
+    assert size <= RESULT_BUDGET
+    data = json.loads(result.content[0].text)["data"]
+    # The text moves on, and is as long as fits: all that was asked for or is left, or so much
+    # that one character more would pass the budget.
+    returned = data["characters_returned"]
+    assert returned > 0
+    assert (data["next_offset"] or data["total_characters"]) == returned
+    if returned < min(50000, data["total_characters"]):
+        assert size > RESULT_BUDGET - 50
+
+
+def test_a_window_drops_figures_before_its_last_character():
+    report = {
+        "kind": "html",
+        "text": "x" * 100,
+        "figures": [{"index": i, "label": "Figure"} for i in range(2)],
+        "limitations": [],
+    }
+    # A figure costs more than half the budget, and each character a thousandth of it.
+    data = window(
+        report, 0, 50000, lambda data: 100_000 * len(data["figures"]) + 1000 * len(data["text"])
+    )
+    assert (len(data["figures"]), data["characters_returned"], data["next_offset"]) == (1, 48, 48)
+    assert data["limitations"] == [
+        TEXT_CUT,
+        "Only the first 1 figures are listed, to keep the result within its size limit.",
+    ]
+
+
+@pytest.mark.parametrize("dataset_id", ["", ".", "../histories", "d1/display"])
+def test_an_id_that_is_not_hex_is_refused_before_anything_is_sent(galaxy, dataset_id):
+    with pytest.raises(ValueError, match="that is not a Galaxy id"):
+        read_dataset_report_fn(dataset_id)
+    galaxy.datasets.show_dataset.assert_not_called()
+    galaxy.make_get_request.assert_not_called()

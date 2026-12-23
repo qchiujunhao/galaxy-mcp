@@ -52,6 +52,7 @@ from galaxy_mcp.server import (
     list_pages,
     list_user_tools,
     list_workflows,
+    read_dataset_report,
     recommend_biocontainer,
     recommend_iwc_workflows,
     revert_page_revision,
@@ -108,6 +109,7 @@ list_jobs_fn = get_function(list_jobs)
 list_page_revisions_fn = get_function(list_page_revisions)
 list_pages_fn = get_function(list_pages)
 list_workflows_fn = get_function(list_workflows)
+read_dataset_report_fn = get_function(read_dataset_report)
 create_page_fn = get_function(create_page)
 get_page_fn = get_function(get_page)
 get_page_revision_fn = get_function(get_page_revision)
@@ -166,6 +168,7 @@ __all__ = [
     "list_page_revisions_fn",
     "list_pages_fn",
     "list_workflows_fn",
+    "read_dataset_report_fn",
     "create_page_fn",
     "get_page_fn",
     "get_page_revision_fn",

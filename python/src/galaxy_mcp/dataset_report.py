@@ -1,0 +1,360 @@
+"""A dataset's bytes as text a model can read: the work behind read_dataset_report.
+
+Nothing here reaches Galaxy. The other server does the same in dataset-report.ts, and the two
+are held to one envelope by the golden cases, so a sentence or a rule changed here changes there.
+
+What a model takes in is text, so every format ends as text: HTML as its visible text plus a
+list of its figures.
+"""
+
+from __future__ import annotations
+
+import gzip
+import io
+import re
+from collections.abc import Callable
+from html.parser import HTMLParser
+from typing import Any
+
+MAX_DATASET_BYTES = 20_000_000
+MAX_CHARS = 50_000
+# What a client takes in one tool result, in characters.
+RESULT_CHARS = 150_000
+# What a result's JSON may take, as wire_length counts it: the rest is left for the message
+# around it, and the name of the Galaxy that answered when there are several.
+RESULT_BUDGET = RESULT_CHARS - 2_000
+MAX_FIGURES = 100
+
+# Formats whose bytes are text even where they are not valid UTF-8 (a table written in
+# Latin-1, say), so they are read with replacement characters instead of refused.
+LENIENT_TEXT = {"txt", "tabular", "csv", "tsv"}
+
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param"}
+VOID |= {"source", "track", "wbr"}
+HIDDEN = {"head", "script", "style", "noscript", "iframe", "object", "embed", "form", "template"}
+HIDDEN |= {"svg", "math", "canvas", "audio", "video"}
+BLOCKS = {"div", "p", "section", "article", "header", "footer", "ul", "ol", "li", "dl", "dt"}
+BLOCKS |= {"dd", "blockquote", "pre", "table", "caption", "tr", "br", "hr"}
+BLOCKS |= {f"h{level}" for level in range(1, 7)}
+# Elements whose text a browser shows with its whitespace as it is.
+PREFORMATTED = {"pre", "textarea"}
+# Which open elements a start tag closes when their end tag was left out, as htmlparser2
+# (the TypeScript server's parser) closes them.
+_PARAGRAPH = {"p"}
+_HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6", "p"}
+_FORM = {"input", "option", "optgroup", "select", "button", "datalist", "textarea"}
+_CLOSE_A_PARAGRAPH = ["address", "article", "aside", "blockquote", "details", "div", "dl"]
+_CLOSE_A_PARAGRAPH += ["fieldset", "figcaption", "figure", "footer", "form", "header", "hr"]
+_CLOSE_A_PARAGRAPH += ["main", "nav", "ol", "pre", "section", "table", "ul"]
+IMPLIED_CLOSE: dict[str, set[str]] = {
+    "tr": {"tr", "th", "td"},
+    "th": {"th"},
+    "td": {"thead", "th", "td"},
+    "body": {"head", "link", "script"},
+    "a": {"a"},
+    "li": {"li"},
+    "p": _PARAGRAPH,
+    **dict.fromkeys(("h1", "h2", "h3", "h4", "h5", "h6"), _HEADINGS),
+    **dict.fromkeys(("select", "input", "output", "button", "datalist", "textarea"), _FORM),
+    "option": {"option"},
+    "optgroup": {"optgroup", "option"},
+    "dd": {"dd", "dt"},
+    "dt": {"dd", "dt"},
+    **dict.fromkeys(_CLOSE_A_PARAGRAPH, _PARAGRAPH),
+    "rt": {"rt", "rp"},
+    "rp": {"rt", "rp"},
+    "tbody": {"thead", "tbody"},
+    "tfoot": {"thead", "tbody"},
+}
+# The control bytes text has: tab, newline, form feed, carriage return, and the escape that
+# starts a terminal colour code in a tool's log.
+TEXT_CONTROLS = (9, 10, 12, 13, 27)
+# A terminal escape sequence (a CSI one such as a colour, or a two-character one), which says
+# how to show text and is not text itself.
+_ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|[0-~])")
+# HTML's whitespace, which a browser shows as one space wherever it runs.
+_SPACE = re.compile(r"[ \t\n\r\f]+")
+
+USE_DETAILS = "use get_dataset_details for Galaxy's summary of it"
+BINARY = f"This dataset is binary, not text; {USE_DETAILS}."
+NOT_UTF8 = f"This dataset is not UTF-8 text; {USE_DETAILS}."
+
+GZIP_CUT = f"Only the first {MAX_DATASET_BYTES} bytes of the decompressed content were read."
+REPLACED = "The text is not valid UTF-8; replacement characters may hide some of it."
+TEXT_CUT = (
+    f"The text stops before max_chars to keep the result within {RESULT_CHARS} characters; "
+    "read on from next_offset."
+)
+HTML_STATIC = (
+    "Only the HTML's own text is read: scripts, styles, external files and SVG, canvas or "
+    "interactive charts are not."
+)
+HTML_MERGED = "Tables with merged cells are flattened to tab-separated rows."
+HTML_FIGURE_CAP = f"Only the first {MAX_FIGURES} figures are listed."
+HTML_FIGURES = "A figure's label is only its alt text; the figure itself is not read."
+
+
+class _Preformatted(str):
+    """Text inside a PREFORMATTED element, read with its whitespace as it is."""
+
+
+def _fold(text: str) -> str:
+    """Spaces run together, none beside a tab or a line break, and at most one blank line."""
+    text = re.sub(r" {2,}", " ", text)
+    text = re.sub(r" *([\t\n]) *", r"\1", text)
+    return re.sub(r"\n{3,}", "\n\n", text)
+
+
+def check_request(offset: int, max_chars: int) -> None:
+    """Refuse a window nobody should ask for, before anything is sent to Galaxy."""
+    if offset < 0:
+        raise ValueError(f"offset must be 0 or greater (got {offset})")
+    if not 1 <= max_chars <= MAX_CHARS:
+        raise ValueError(f"max_chars must be between 1 and {MAX_CHARS} (got {max_chars})")
+
+
+class _ReportHTML(HTMLParser):
+    """An HTML report's visible text, with block breaks, headings and table cells kept."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        # (tag, hidden) for every open element: text inside a hidden one is not read.
+        self.stack: list[tuple[str, bool]] = []
+        self.parts: list[str] = []
+        # Whether the last thing read was a PREFORMATTED start tag, whose line break right
+        # after it HTML drops.
+        self.preformatted_start = False
+        self.figures: list[dict[str, Any]] = []
+        self.figure_count = 0
+        self.merged_cells = False
+        # Cells started in the current row, so each but the first is set off by a tab.
+        self.cells = 0
+
+    def in_cell(self) -> bool:
+        return any(tag in ("td", "th") for tag, _ in self.stack)
+
+    def text(self) -> str:
+        """The text read, one line per block and per table row, cells split by tabs.
+
+        Preformatted text is kept as it is; everything around it is folded.
+        """
+        pieces: list[str] = []
+        loose: list[str] = []
+        for part in self.parts:
+            if isinstance(part, _Preformatted):
+                pieces += [_fold("".join(loose)), part]
+                loose = []
+            else:
+                loose.append(part)
+        return ("".join(pieces) + _fold("".join(loose))).strip()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.preformatted_start = tag in PREFORMATTED
+        attributes = dict(attrs)
+        # An end tag HTML lets an author leave out, closed as the other server's parser
+        # closes it: without this a <body> after an unclosed <head> stayed hidden.
+        while self.stack and self.stack[-1][0] in IMPLIED_CLOSE.get(tag, ()):
+            self.stack.pop()
+        hidden = bool(self.stack) and self.stack[-1][1] or tag in HIDDEN or "hidden" in attributes
+        # A block inside a table cell is only a space, so its row stays on one line.
+        within_cell = self.in_cell()
+        if tag not in VOID:
+            self.stack.append((tag, hidden))
+        if hidden:
+            return
+        if tag in BLOCKS:
+            self.parts.append(" " if within_cell else "\n")
+        if tag == "tr":
+            self.cells = 0
+        if re.fullmatch(r"h[1-6]", tag):
+            self.parts.append("#" * int(tag[1]) + " ")
+        if tag == "li":
+            self.parts.append("- ")
+        if tag in ("td", "th"):
+            if self.cells:
+                self.parts.append("\t")
+            self.cells += 1
+            spans = (attributes.get(key, "1") for key in ("colspan", "rowspan"))
+            self.merged_cells |= any(span != "1" for span in spans)
+        if tag == "img":
+            index = self.figure_count
+            self.figure_count += 1
+            if index >= MAX_FIGURES:
+                return
+            label = _SPACE.sub(" ", attributes.get("alt") or "Figure").strip()[:500]
+            self.parts.append(f" [Figure {index}: {label}] ")
+            self.figures.append({"index": index, "label": label})
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.handle_starttag(tag, attrs)
+        if tag not in VOID:
+            self.handle_endtag(tag)
+
+    def handle_endtag(self, tag: str) -> None:
+        self.preformatted_start = False
+        shown = not self.stack or not self.stack[-1][1]
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index][0] == tag:
+                del self.stack[index:]
+                break
+        # Rows are set apart by their start tags alone, so a table has no blank lines in it.
+        if shown and tag in BLOCKS and tag != "tr":
+            self.parts.append(" " if self.in_cell() else "\n")
+
+    def handle_data(self, data: str) -> None:
+        start, self.preformatted_start = self.preformatted_start, False
+        if self.stack and self.stack[-1][1]:
+            return
+        if any(tag in PREFORMATTED for tag, _ in self.stack):
+            self.parts.append(_Preformatted(data[1:] if start and data[:1] == "\n" else data))
+        else:
+            self.parts.append(_SPACE.sub(" ", data))
+
+
+def _gunzip(raw: bytes) -> tuple[bytes, bool]:
+    """The decompressed bytes, at most MAX_DATASET_BYTES, and whether there were more.
+
+    A cut that falls inside a UTF-8 character leaves that character out, so the text before
+    it still decodes.
+    """
+    with gzip.GzipFile(fileobj=io.BytesIO(raw)) as source:
+        data = source.read(MAX_DATASET_BYTES + 1)
+    if len(data) <= MAX_DATASET_BYTES:
+        return data, False
+    return _whole_characters(data[:MAX_DATASET_BYTES]), True
+
+
+def _whole_characters(data: bytes) -> bytes:
+    """data without a UTF-8 character its end cuts short."""
+    start = len(data)
+    # A character is at most four bytes: a lead byte and up to three continuation bytes.
+    while start > 0 and len(data) - start < 4 and data[start - 1] & 0xC0 == 0x80:
+        start -= 1
+    if start == 0:
+        return data
+    lead = data[start - 1]
+    needs = (
+        2 if lead >> 5 == 0b110 else 3 if lead >> 4 == 0b1110 else 4 if lead >> 3 == 0b11110 else 1
+    )
+    return data[: start - 1] if len(data) - (start - 1) < needs else data
+
+
+def read_report(
+    raw: bytes,
+    extension: str,
+    *,
+    offset: int,
+    is_html: Callable[[], bool],
+) -> dict[str, Any]:
+    """What these bytes read as, with the whole text.
+
+    ``window`` then takes the part of the text one result carries.
+
+    ``extension`` is Galaxy's. ``is_html`` says whether that datatype is HTML; it is asked
+    only of text, since it may cost a request. Raises ValueError with the whole sentence when
+    the bytes cannot be read or the window asked for is not there.
+    """
+    limitations: list[str] = []
+    figures: list[dict[str, Any]] = []
+    if raw.startswith(b"\x1f\x8b"):
+        raw, cut = _gunzip(raw)
+        if cut:
+            limitations.append(GZIP_CUT)
+    if any(byte < 32 and byte not in TEXT_CONTROLS for byte in raw[:65536]):
+        raise ValueError(BINARY)
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        if extension not in LENIENT_TEXT:
+            raise ValueError(NOT_UTF8) from None
+        text = raw.decode("utf-8-sig", errors="replace")
+        limitations.append(REPLACED)
+    text = _ANSI.sub("", text)
+    if is_html():
+        kind = "html"
+        parser = _ReportHTML()
+        parser.feed(text)
+        parser.close()
+        text = parser.text()
+        figures = parser.figures
+        limitations.append(HTML_STATIC)
+        if parser.merged_cells:
+            limitations.append(HTML_MERGED)
+        if parser.figure_count > MAX_FIGURES:
+            limitations.append(HTML_FIGURE_CAP)
+        if figures:
+            limitations.append(HTML_FIGURES)
+    else:
+        kind = "text"
+
+    if offset > len(text):
+        raise ValueError(
+            f"offset {offset} is past the end of the text, which has {len(text)} characters."
+        )
+    return {"kind": kind, "text": text, "figures": figures, "limitations": limitations}
+
+
+def wire_length(sent: str) -> int:
+    """How many characters a client counts in a result sent as this JSON.
+
+    UTF-16 code units, as a client written in JavaScript counts a string: a character outside
+    the Basic Multilingual Plane, an emoji say, counts two.
+    """
+    return len(sent.encode("utf-16-le")) // 2
+
+
+def window(
+    report: dict[str, Any], offset: int, max_chars: int, size: Callable[[dict[str, Any]], int]
+) -> dict[str, Any]:
+    """The data to send: report's text from offset, as much of max_chars as fits.
+
+    ``size`` measures the whole result carrying the data, and the text is the longest that
+    keeps it within RESULT_BUDGET, found by halving, since what a character costs depends on
+    the character. At least one character comes back while any is left, so next_offset always
+    moves on; figures are dropped from the end of the list only when even that one would not
+    fit.
+    """
+    text = report["text"]
+    total = len(text)
+    figures = report["figures"]
+
+    def data(count: int, listed: int) -> dict[str, Any]:
+        excerpt = text[offset : offset + count]
+        end = offset + len(excerpt)
+        limitations = list(report["limitations"])
+        if end < total and count < max_chars:
+            limitations.append(TEXT_CUT)
+        if listed < len(figures):
+            limitations.append(
+                f"Only the first {listed} figures are listed, to keep the result within its "
+                "size limit."
+            )
+        return {
+            "kind": report["kind"],
+            "text": excerpt,
+            "offset": offset,
+            "characters_returned": len(excerpt),
+            "total_characters": total,
+            "next_offset": end if end < total else None,
+            "figures": figures[:listed],
+            "limitations": limitations,
+        }
+
+    def fits(count: int, listed: int) -> bool:
+        return size(data(count, listed)) <= RESULT_BUDGET
+
+    least = min(1, total - offset)
+    listed = len(figures)
+    while listed > 0 and not fits(least, listed):
+        listed -= 1
+    if fits(max_chars, listed):
+        return data(max_chars, listed)
+    # least fits, or nothing does; max_chars does not.
+    low, high = least, max_chars
+    while high - low > 1:
+        middle = (low + high) // 2
+        if fits(middle, listed):
+            low = middle
+        else:
+            high = middle
+    return data(low, listed)
