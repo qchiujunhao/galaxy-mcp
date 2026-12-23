@@ -188,9 +188,14 @@ class ServerSelectionMiddleware(Middleware):
         structured = result.structured_content
         if not isinstance(structured, dict) or structured.get("success") is False:
             return result
-        return ToolResult(
+        tagged = ToolResult(
             structured_content={**structured, SERVER_PARAMETER: call.picked}, meta=result.meta
         )
+        # A picture rides beside the envelope's text (read_dataset_report) and stays there.
+        tagged.content.extend(
+            block for block in result.content if not isinstance(block, mt.TextContent)
+        )
+        return tagged
 
 
 def _with_server_parameter(tool: Tool, description: str) -> Tool:
