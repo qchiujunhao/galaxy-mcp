@@ -117,6 +117,14 @@ class TestHtml:
         table = "gene\tcount\nBRCA1\t  12\n\n\nTP53\t7\n"
         assert window["text"] == f"Counts\n\n{table}\n\nafter this\na  b"
 
+    def test_folds_the_whitespace_of_a_figures_alt_text(self):
+        page = b'<p>Plots</p><img alt="Per base\n      sequence   quality " src="plot.png">'
+        window, _ = read(page, "html")
+        assert window["figures"] == [
+            {"index": 0, "label": "Per base sequence quality", "available": False}
+        ]
+        assert window["text"] == "Plots\n[Figure 0: Per base sequence quality]"
+
     def test_reads_the_body_after_a_head_left_open(self):
         window, _ = read(b"<html><head><title>T</title><body><p>Visible</p></body></html>", "html")
         assert window["text"] == "Visible"
@@ -147,6 +155,19 @@ class TestPictures:
         _, picture = read(encoded.getvalue(), "png", include_image=True)
         shown = opened(picture.data).convert("L")
         assert [shown.getpixel((x, 0)) for x in range(3)] == [1, 64, 128]
+
+    def test_sends_a_picture_without_colour_as_one_grey_channel(self):
+        def encoded(image: Image.Image) -> bytes:
+            out = io.BytesIO()
+            image.save(out, format="PNG")
+            return out.getvalue()
+
+        grey = Image.linear_gradient("L").resize((64, 48)).convert("RGB")
+        _, picture = read(encoded(grey), "png", include_image=True)
+        assert (picture.mime_type, opened(picture.data).mode) == ("image/png", "L")
+        assert opened(picture.data).tobytes() == grey.convert("L").tobytes()
+        _, picture = read(report_samples.png(64, 48), "png", include_image=True)
+        assert opened(picture.data).mode == "RGBA"
 
     def test_passes_a_small_gif_through_and_refuses_a_large_one(self):
         gif = b"GIF89a" + bytes(40)

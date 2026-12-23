@@ -195,6 +195,13 @@ describe("read_dataset_report on HTML", () => {
     expect(window.text).toBe("Counts\n\ngene\tcount\nBRCA1\t  12\n\n\nTP53\t7\n\n\nafter this\na  b");
   });
 
+  it("folds the whitespace of a figure's alt text", async () => {
+    const page = '<p>Plots</p><img alt="Per base\n      sequence   quality " src="plot.png">';
+    const { window } = await read(new TextEncoder().encode(page), "html", ask());
+    expect(window.figures).toEqual([{ index: 0, label: "Per base sequence quality", available: false }]);
+    expect(window.text).toBe("Plots\n[Figure 0: Per base sequence quality]");
+  });
+
   it("returns the embedded figure asked for as a PNG", async () => {
     const { picture } = await read(fastqcHtml(tinyPng()), "html", ask({ includeImage: true }));
     expect(picture!.mimeType).toBe("image/png");
@@ -212,6 +219,17 @@ describe("read_dataset_report on pictures", () => {
     const { width, height } = jpeg.decode(picture!.data);
     expect(width).toBeLessThanOrEqual(IMAGE_EDGE);
     expect(width / height).toBeCloseTo(2000 / 1500, 1);
+  });
+
+  it("sends a picture without colour as one grey channel", async () => {
+    const levels = Array.from({ length: 64 * 48 }, (_, i) => (i * 7) % 256);
+    const grey = encodePng({ width: 64, height: 48, data: new Uint8Array(levels.flatMap((v) => [v, v, v])), channels: 3 });
+    const { picture } = await read(grey, "png", ask({ includeImage: true }));
+    const shown = decodePng(picture!.data);
+    expect([picture!.mimeType, shown.channels]).toEqual(["image/png", 1]);
+    expect([...shown.data]).toEqual(levels);
+    const colour = await read(noisyPng(64, 48), "png", ask({ includeImage: true }));
+    expect(decodePng(colour.picture!.data).channels).toBe(4);
   });
 
   it("passes a small GIF through and refuses a large one", async () => {
