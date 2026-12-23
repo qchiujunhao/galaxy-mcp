@@ -107,10 +107,24 @@ describe("read_dataset_report on a PDF", () => {
     const { width, height } =
       picture!.mimeType === "image/png" ? decodePng(picture!.data) : jpeg.decode(picture!.data);
     expect(Math.max(width, height)).toBeLessThanOrEqual(IMAGE_EDGE);
-    // The blue line and the red box are drawn, not only the white page.
-    const pixels =
-      picture!.mimeType === "image/png" ? decodePng(picture!.data).data : jpeg.decode(picture!.data).data;
-    expect(pixels.some((v, i) => i % 4 === 0 && v > 150 && pixels[i + 2]! < 100)).toBe(true);
+    // The red box and the blue line, each where the page puts it and in its own colour, so a
+    // swap of the red and blue channels would show.
+    const decoded = picture!.mimeType === "image/png" ? decodePng(picture!.data) : jpeg.decode(picture!.data);
+    const channels = "channels" in decoded ? decoded.channels : 4;
+    const near = (pointX: number, pointY: number) => {
+      const x = Math.round((pointX / 612) * width);
+      const y = Math.round(((792 - pointY) / 792) * height);
+      const around: number[][] = [];
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const i = ((y + dy) * width + x + dx) * channels;
+          around.push([decoded.data[i]!, decoded.data[i + 1]!, decoded.data[i + 2]!]);
+        }
+      }
+      return around;
+    };
+    expect(near(175, 440).every(([r, g, b]) => r! > 150 && g! < 100 && b! < 100), "the red box").toBe(true);
+    expect(near(186, 575).some(([r, g, b]) => b! > 150 && r! < 100 && g! < 100), "the blue line").toBe(true);
   });
 
   it("keeps a dense page legible when it has to shrink", async () => {

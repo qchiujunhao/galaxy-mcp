@@ -48,9 +48,16 @@ class TestPdf:
         assert len(picture.data) <= IMAGE_BYTES
         image = opened(picture.data).convert("RGB")
         assert max(image.size) <= IMAGE_EDGE
-        # The blue line and the red box are drawn, not only the white page.
-        colours = {colour for _, colour in image.getcolors(maxcolors=1 << 20)}
-        assert any(r > 150 and b < 100 for r, _, b in colours)
+
+        # The red box and the blue line, each where the page puts it and in its own colour, so
+        # a swap of the red and blue channels would show.
+        def near(point_x: float, point_y: float) -> list[tuple[int, int, int]]:
+            x = round(point_x / 612 * image.width)
+            y = round((792 - point_y) / 792 * image.height)
+            return [image.getpixel((x + dx, y + dy)) for dx in range(-2, 3) for dy in range(-2, 3)]
+
+        assert all(r > 150 and g < 100 and b < 100 for r, g, b in near(175, 440))
+        assert any(b > 150 and r < 100 and g < 100 for r, g, b in near(186, 575))
 
     def test_keeps_a_dense_page_legible_when_it_has_to_shrink(self):
         _, picture = read(report_samples.paper_pdf(), "pdf", include_image=True)
