@@ -16,9 +16,10 @@ to a line, with their figures listed; PDFs a page at a time. Text comes up to `m
 50,000) characters at a time from `offset`, counted in code points as the Python server counts
 them and fewer where the whole result would pass 150,000 characters, with `next_offset`, and for a
 PDF `next_page`, to read on; `source_sha256` says whether the dataset changed between reads.
-`includeImage` adds the PDF page as a picture, scaled to at most 1568 pixels and 75,000 bytes.
-Binary datasets are refused with a pointer to `get_dataset_details`, as a `validation` failure
-(exit 64).
+`includeImage` adds a picture: the PDF page, a PNG or JPEG dataset, or the HTML figure at
+`imageIndex`, scaled to at most 1568 pixels and 75,000 bytes; small GIF and WebP pictures go as
+they are. Binary datasets and other image formats are refused with a pointer to
+`get_dataset_details`, as a `validation` failure (exit 64).
 
 The MCP server sends a picture as an image content block after the envelope's text block; the CLI
 prints it base64-encoded under `images` in `--format json`. Library callers find it in
