@@ -1,0 +1,31 @@
+{
+  "$comment": "Canned Galaxy replies -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. Matched by method and path; where a route declares a query, every declared parameter must match, and the most specific matching route wins.",
+  "baseUrl": "https://galaxy.example/",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/datasets/d0000108",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "id": "d0000108",
+        "name": "aligned.bam",
+        "state": "ok",
+        "file_ext": "bam",
+        "file_size": 2048,
+        "deleted": false,
+        "purged": false,
+        "model_class": "HistoryDatasetAssociation"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/datasets/d0000108/display",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "bodyBase64": "QkFNAQAAAGJpbmFyeQ=="
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 317,
-  "failureCaseCount": 114,
+  "caseCount": 333,
+  "failureCaseCount": 122,
   "cases": [
     {
       "tool": "search_tools_by_name",
@@ -1520,6 +1520,103 @@
       },
       "envelope": "get_dataset_details/state_not_ok.json",
       "replies": "get_dataset_details/state_not_ok.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "table_first_window",
+      "note": "a tabular dataset read 40 characters at a time, with the next offset to follow",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000101",
+        "max_chars": 40
+      },
+      "envelope": "read_dataset_report/table_first_window.json",
+      "replies": "read_dataset_report/table_first_window.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "table_next_window",
+      "note": "the window that offset gives, past the four-byte characters",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000101",
+        "offset": 40,
+        "max_chars": 40
+      },
+      "envelope": "read_dataset_report/table_next_window.json",
+      "replies": "read_dataset_report/table_first_window.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "html_report",
+      "note": "a FastQC-like page as text, its table as tab-separated rows, and its figures listed",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000102"
+      },
+      "envelope": "read_dataset_report/html_report.json",
+      "replies": "read_dataset_report/html_report.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "html_figure",
+      "note": "the embedded figure asked for, which goes out as a picture beside the envelope",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000102",
+        "include_image": true,
+        "image_index": 0
+      },
+      "envelope": "read_dataset_report/html_figure.json",
+      "replies": "read_dataset_report/html_report.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "html_figure_not_embedded",
+      "note": "a figure that links to a file rather than embedding it, which cannot be returned",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000102",
+        "include_image": true,
+        "image_index": 1
+      },
+      "envelope": "read_dataset_report/html_figure_not_embedded.json",
+      "replies": "read_dataset_report/html_report.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "pdf_page",
+      "note": "the second page of two, its text, and no page after it",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000103",
+        "page": 2
+      },
+      "envelope": "read_dataset_report/pdf_page.json",
+      "replies": "read_dataset_report/pdf_page.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "gzip_text",
+      "note": "gzipped reads, read decompressed",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000104"
+      },
+      "envelope": "read_dataset_report/gzip_text.json",
+      "replies": "read_dataset_report/gzip_text.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "picture",
+      "note": "a PNG dataset returned as a picture",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000105",
+        "include_image": true
+      },
+      "envelope": "read_dataset_report/picture.json",
+      "replies": "read_dataset_report/picture.galaxy.json"
     },
     {
       "tool": "get_tool_details",
@@ -4005,6 +4102,97 @@
       },
       "envelope": "create_page/galaxy_too_old.json",
       "replies": "create_page/galaxy_too_old.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "max_chars_out_of_range",
+      "note": "a window wider than the tool returns, refused before anything is sent",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "d0000101",
+        "max_chars": 60000
+      },
+      "envelope": "read_dataset_report/max_chars_out_of_range.json",
+      "replies": "get_invocations/malformed_id.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "dataset_not_found",
+      "note": "Galaxy's 404 for the record, said as get_dataset_details says it",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "d0000404"
+      },
+      "envelope": "read_dataset_report/dataset_not_found.json",
+      "replies": "read_dataset_report/dataset_not_found.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "not_finished",
+      "note": "a dataset still running, which has nothing final to read",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "d0000106"
+      },
+      "envelope": "read_dataset_report/not_finished.json",
+      "replies": "read_dataset_report/not_finished.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "too_large",
+      "note": "a dataset over 20 MB, refused before its bytes are fetched",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "d0000107"
+      },
+      "envelope": "read_dataset_report/too_large.json",
+      "replies": "read_dataset_report/too_large.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "binary",
+      "note": "bytes no text has, so the dataset is not read as text",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "d0000108"
+      },
+      "envelope": "read_dataset_report/binary.json",
+      "replies": "read_dataset_report/binary.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "unreadable_image",
+      "note": "a BMP, which nothing here decodes",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "d0000109"
+      },
+      "envelope": "read_dataset_report/unreadable_image.json",
+      "replies": "read_dataset_report/unreadable_image.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "page_past_the_end",
+      "note": "page 3 of a two-page PDF",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "d0000103",
+        "page": 3
+      },
+      "envelope": "read_dataset_report/page_past_the_end.json",
+      "replies": "read_dataset_report/pdf_page.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "offset_past_the_end",
+      "note": "an offset beyond the text",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "d0000101",
+        "offset": 1000
+      },
+      "envelope": "read_dataset_report/offset_past_the_end.json",
+      "replies": "read_dataset_report/table_first_window.galaxy.json"
     },
     {
       "tool": "get_galaxy_connections",

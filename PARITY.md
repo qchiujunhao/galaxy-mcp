@@ -28,13 +28,13 @@ Two differences with that server are recorded once here rather than as a row per
 
 | Status | Differences |
 | --- | --- |
-| `intentional` | `14` |
+| `intentional` | `15` |
 | `pending-port` | `0` |
 | `pending-decision` | `4` |
 | `unreviewed-gap` | `57` |
-| **total** | `75` |
+| **total** | `76` |
 
-These are counted apart and ratcheted apart -- at 57 -- because they are not this repository's to close on its own: each one is a rename, an addition or a removal somebody has to agree with galaxyproject/galaxy. 18 have been ruled on so far; the rest have not.
+These are counted apart and ratcheted apart -- at 57 -- because they are not this repository's to close on its own: each one is a rename, an addition or a removal somebody has to agree with galaxyproject/galaxy. 19 have been ruled on so far; the rest have not.
 
 ## What each surface is missing
 
@@ -44,7 +44,7 @@ Every tool any surface has, against the surfaces that do not have it. A name her
 
 **Missing from TypeScript** (5): `connect`, `get_invocation_details`, `get_job_status`, `list_file_source_templates`, `list_user_file_sources`
 
-**Missing from Built-in** (13): `create_collection`, `extract_workflow_from_history`, `get_galaxy_connections`, `get_iwc_workflows`, `get_job_logs`, `get_tool_input_template`, `get_user_tool`, `get_workflow_input_template`, `import_workflow`, `list_jobs`, `recommend_iwc_workflows`, `update_history`, `upload_file`
+**Missing from Built-in** (14): `create_collection`, `extract_workflow_from_history`, `get_galaxy_connections`, `get_iwc_workflows`, `get_job_logs`, `get_tool_input_template`, `get_user_tool`, `get_workflow_input_template`, `import_workflow`, `list_jobs`, `read_dataset_report`, `recommend_iwc_workflows`, `update_history`, `upload_file`
 
 ## Tools
 
@@ -145,6 +145,7 @@ A row per tool, then a row per parameter the surfaces disagree about. `--` means
 | `list_workflows` | `search` |  | -- | -- | `type=string required=false default=none` | `vs built-in: missing-py-param` | `unreviewed-gap` | Galaxy's hands the term to WorkflowManager.index_query, which parses it: a bare word matches the name, a tag or the owner, and `name:`/`tag:`/`user:`/`is:` narrow it. A word that appears only in a workflow's annotation is not found. Ours filters name only, through `name`. |
 | `list_workflows` | `show_published` |  | -- | -- | `type=boolean required=false default=false` | `vs built-in: missing-py-param` | `unreviewed-gap` | One flag under two names: `show_published` there, `published` here, same default. |
 | `list_workflows` | `show_shared` |  | -- | -- | `type=boolean required=false default=true` | `vs built-in: missing-py-param` | `unreviewed-gap` | Galaxy's can leave out workflows shared with the user; ours always includes them. |
+| `read_dataset_report` |  | `16` | `read (tag)` | `read (hint)` | -- | `vs built-in: missing-builtin-tool` | `intentional` | Only here, and on purpose: GET /api/datasets/{id}/display?raw=true read on the server, so a client that cannot fetch Galaxy files with the user's credentials can still read a finished result. Galaxy's server answers metadata and a text peek (get_dataset_details), which covers neither an HTML report's figures, a PDF page, nor a picture. This tool returns the text a window at a time with offsets to page on, a PDF one page at a time, HTML as its visible text with its embedded figures listed, and a page, figure or image as an MCP image content block a model can look at. |
 | `recommend_biocontainer` |  | `6` | `read (tag)` | `read (hint)` | `write (mcp default)` |  |  |  |
 | `recommend_iwc_workflows` |  | `9` | `read (tag)` | `read (hint)` | -- | `vs built-in: missing-builtin-tool` | `unreviewed-gap` | Only here, and what Galaxy's server is missing is BM25, not free-text ranking as such: its search_iwc_workflows takes a natural-language query -- its own examples are sentences -- and ranks the manifest through iwc.search_workflows. That score is a count (lib/galaxy/agents/iwc.py:155): one point per query token found anywhere in name, annotation, tags, the 300-character readme summary and tool names, with no IDF, no term frequency and no length normalisation, so a common word weighs as much as a rare one and integer ties are ordinary. Ours scores with rank_bm25's Okapi over name (counted twice, to weight it), annotation, tags, the whole readme and tool names, minus a stop-word list, so a rare term separates workflows a token count ties and a long readme does not win for being long. It is not one-way: ours tokenises runs of two or more letters, so a term like hg38 tokenises to nothing, where Galaxy's alphanumeric tokeniser keeps it. Both drop zero scores and return match_score. |
 | `revert_page_revision` |  | `2` | `write (tag), requires >=26.1` | `write (hint), requires >=26.1` | `write (mcp default)` |  |  |  |

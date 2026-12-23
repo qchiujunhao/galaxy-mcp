@@ -1,0 +1,24 @@
+{
+  "data": {
+    "dataset_id": "d0000101",
+    "name": "peaks.tabular",
+    "extension": "tabular",
+    "source_sha256": "8bc11c706fafa43d74a8c8cb5bacb174ce5b22d9416acd501eb51377ab9321d6",
+    "kind": "text",
+    "text": " α𝛃 2\nchr3\t300\t350\tgène α𝛃 3\nchr4\t400\t45",
+    "offset": 40,
+    "characters_returned": 40,
+    "total_characters": 184,
+    "next_offset": 80,
+    "page": 1,
+    "page_count": 1,
+    "next_page": null,
+    "figures": [],
+    "image_returned": false,
+    "limitations": []
+  },
+  "success": true,
+  "message": "Read text dataset 'peaks.tabular': characters 40 to 80 of 184",
+  "count": null,
+  "pagination": null
+}

@@ -67,6 +67,8 @@ interface Route {
    * answer both sides with the same bytes and not merely with the same value.
    */
   bodyText?: string;
+  /** The reply as bytes that are not text -- a PDF, a picture, a gzip -- base64-encoded. */
+  bodyBase64?: string;
 }
 
 interface CaseEntry {
@@ -140,7 +142,11 @@ function replier(baseUrl: string, routes: Route[]): typeof fetch {
     // reply that has both: an empty string is still a body. A route that answers one of
     // them is answered with no body at all, which is also what Galaxy sends.
     const noBody = target.status === 204 || target.status === 205 || target.status === 304;
-    return new Response(noBody ? null : (target.bodyText ?? JSON.stringify(target.body)), {
+    const body =
+      target.bodyBase64 !== undefined
+        ? Buffer.from(target.bodyBase64, "base64")
+        : (target.bodyText ?? JSON.stringify(target.body));
+    return new Response(noBody ? null : body, {
       status: target.status,
       headers: { "content-type": "application/json", ...target.headers },
     });
@@ -258,6 +264,24 @@ describe("a json route answers only a body that carries it", () => {
     const text = content.map((c) => c.text ?? "").join("");
     expect(isError, text).toBe(true);
     expect(text).toContain("no canned reply for POST");
+  });
+});
+
+// The envelope comparison above joins the text blocks, so it cannot see a picture at all.
+describe("a picture follows the envelope", () => {
+  it("as an image block, out of the envelope's JSON", async () => {
+    const entry = index.cases.find((c) => c.tool === "read_dataset_report" && c.case === "html_figure");
+    expect(entry, "read_dataset_report/html_figure").toBeDefined();
+    const replies = readJson<{ baseUrl: string; routes: Route[] }>(entry!.replies);
+    arrange(replies);
+
+    const { content, isError } = await callThroughMcp(replies.baseUrl, entry!.tool, entry!.input);
+    expect(isError).toBe(false);
+    expect(content.map((c) => c.type)).toEqual(["text", "image"]);
+    const image = content[1] as unknown as { data: string; mimeType: string };
+    expect(image.mimeType).toBe("image/png");
+    expect(Buffer.from(image.data, "base64").subarray(1, 4).toString()).toBe("PNG");
+    expect(content[0]!.text).not.toContain(image.data);
   });
 });
 

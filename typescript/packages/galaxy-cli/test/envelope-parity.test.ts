@@ -54,6 +54,8 @@ interface Route {
   body?: unknown;
   /** The reply as bytes, for a route that feeds a sentence quoting the body. */
   bodyText?: string;
+  /** The reply as bytes that are not text -- a PDF, a picture, a gzip -- base64-encoded. */
+  bodyBase64?: string;
 }
 
 interface CaseEntry {
@@ -122,7 +124,11 @@ function replier(baseUrl: string, routes: Route[]): typeof fetch {
     // reply that has both: an empty string is still a body. A route that answers one of
     // them is answered with no body at all, which is also what Galaxy sends.
     const noBody = target.status === 204 || target.status === 205 || target.status === 304;
-    return new Response(noBody ? null : (target.bodyText ?? JSON.stringify(target.body)), {
+    const body =
+      target.bodyBase64 !== undefined
+        ? Buffer.from(target.bodyBase64, "base64")
+        : (target.bodyText ?? JSON.stringify(target.body));
+    return new Response(noBody ? null : body, {
       status: target.status,
       headers: { "content-type": "application/json", ...target.headers },
     });
@@ -242,7 +248,8 @@ describe("the CLI's json envelope is the Python server's", () => {
         replier(replies.baseUrl, replies.routes),
       );
       expect(run.exitCode, run.stderr || run.stdout).toBe(0);
-      const printed = JSON.parse(run.stdout) as Record<string, unknown>;
+      // Pictures are this surface's own, printed beside the envelope rather than in it.
+      const { images: _images, ...printed } = JSON.parse(run.stdout) as Record<string, unknown>;
 
       expect(Object.keys(printed).sort(), "the envelope's keys").toEqual(
         Object.keys(expected).sort(),
@@ -282,6 +289,13 @@ const EXIT_CODES: Record<string, number> = {
   "create_history/refused_by_galaxy": 64,
   "create_user_tool/refused_by_galaxy": 64,
   "get_dataset_details/is_a_collection": 64,
+  "read_dataset_report/binary": 64,
+  "read_dataset_report/max_chars_out_of_range": 64,
+  "read_dataset_report/not_finished": 64,
+  "read_dataset_report/offset_past_the_end": 64,
+  "read_dataset_report/page_past_the_end": 64,
+  "read_dataset_report/too_large": 64,
+  "read_dataset_report/unreadable_image": 64,
   "create_collection/pair_without_a_reverse": 64,
   "create_collection/unknown_element_key": 64,
   "extract_workflow_from_history/encoded_id_where_a_hid_belongs": 64,
@@ -326,6 +340,7 @@ const EXIT_CODES: Record<string, number> = {
   "cancel_workflow_invocation/not_found": 66,
   "create_collection/dataset_not_found": 66,
   "delete_user_tool/not_found": 66,
+  "read_dataset_report/dataset_not_found": 66,
   "delete_user_tool/not_found_with_an_empty_body": 66,
   "get_collection_details/not_found": 66,
   "get_history_details/not_found": 66,

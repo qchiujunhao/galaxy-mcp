@@ -1,0 +1,31 @@
+{
+  "$comment": "Canned Galaxy replies -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. Matched by method and path; where a route declares a query, every declared parameter must match, and the most specific matching route wins.",
+  "baseUrl": "https://galaxy.example/",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/datasets/d0000103",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "id": "d0000103",
+        "name": "qc.pdf",
+        "state": "ok",
+        "file_ext": "pdf",
+        "file_size": 2048,
+        "deleted": false,
+        "purged": false,
+        "model_class": "HistoryDatasetAssociation"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/datasets/d0000103/display",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "bodyBase64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFs0IDAgUiA2IDAgUl0gL0NvdW50IDIgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iago0IDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgNjEyIDc5Ml0gL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgMyAwIFIgPj4gPj4gL0NvbnRlbnRzIDUgMCBSID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggMTE0ID4+CnN0cmVhbQpCVCAvRjEgMTggVGYgNzIgNzIwIFRkIChRdWFsaXR5IHJlcG9ydCkgVGogRVQgMCAwIDEgUkcgNCB3IDcyIDUwMCBtIDMwMCA2NTAgbCBTIDAuOCAwLjIgMC4yIHJnIDEwMCA0MDAgMTUwIDgwIHJlIGYKZW5kc3RyZWFtCmVuZG9iago2IDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgNjEyIDc5Ml0gL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgMyAwIFIgPj4gPj4gL0NvbnRlbnRzIDcgMCBSID4+CmVuZG9iago3IDAgb2JqCjw8IC9MZW5ndGggMTIzID4+CnN0cmVhbQpCVCAvRjEgMTggVGYgNzIgNzIwIFRkIChNYXBwaW5nIHJhdGUgOTcgcGVyY2VudCkgVGogRVQgMCAwIDEgUkcgNCB3IDcyIDUwMCBtIDMwMCA2NTAgbCBTIDAuOCAwLjIgMC4yIHJnIDEwMCA0MDAgMTUwIDgwIHJlIGYKZW5kc3RyZWFtCmVuZG9iagp4cmVmCjAgOAowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTIxIDAwMDAwIG4gCjAwMDAwMDAxOTEgMDAwMDAgbiAKMDAwMDAwMDMxNyAwMDAwMCBuIAowMDAwMDAwNDgyIDAwMDAwIG4gCjAwMDAwMDA2MDggMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA4IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo3ODIKJSVFT0YK"
+    }
+  ]
+}

@@ -32,6 +32,8 @@ Regenerate with ``uv run python -m tests.envelope_fixtures``;
 
 from __future__ import annotations
 
+import base64
+import gzip
 import json
 from collections.abc import Callable
 from contextlib import ExitStack
@@ -47,6 +49,7 @@ from galaxy_mcp import server
 from galaxy_mcp.server import GalaxyResult, galaxy_state
 from galaxy_mcp.version import clear_version_cache
 
+from . import report_samples
 from .mcp_session import LiveMCPSession
 from .test_helpers import (
     cancel_workflow_invocation_fn,
@@ -88,6 +91,7 @@ from .test_helpers import (
     list_pages_fn,
     list_user_tools_fn,
     list_workflows_fn,
+    read_dataset_report_fn,
     recommend_biocontainer_fn,
     recommend_iwc_workflows_fn,
     revert_page_revision_fn,
@@ -131,6 +135,7 @@ def route(
     status: int = 200,
     method: str = "GET",
     body_text: str | None = None,
+    body_bytes: bytes | None = None,
 ) -> dict[str, Any]:
     """One canned Galaxy reply.
 
@@ -150,7 +155,16 @@ def route(
     same value. ``json.dumps`` writes ``{"a": 1}`` and ``JSON.stringify`` writes
     ``{"a":1}``, which is a sentence two bytes apart for a reason that has nothing to do
     with either server.
+
+    ``body_bytes`` is for a reply that is not text at all -- a PDF, a picture, a gzip -- and
+    is written down base64-encoded.
     """
+    if body_bytes is not None:
+        reply: dict[str, Any] = {"bodyBase64": base64.b64encode(body_bytes).decode()}
+    elif body_text is not None:
+        reply = {"bodyText": body_text}
+    else:
+        reply = {"body": body}
     return {
         "method": method,
         "path": path,
@@ -158,9 +172,9 @@ def route(
         **({"json": json_body} if json_body is not None else {}),
         "status": status,
         "headers": headers or {},
-        # One or the other, never both: a route whose bytes matter says so, and a reader
+        # One of the three, never two: a route whose bytes matter says so, and a reader
         # cannot then wonder which of two spellings of the same reply was served.
-        **({"body": body} if body_text is None else {"bodyText": body_text}),
+        **reply,
     }
 
 
@@ -2288,6 +2302,7 @@ def single_record_cases(add: AddCase) -> None:
     server_info_cases(add)
     user_cases(add)
     dataset_details_cases(add)
+    dataset_report_cases(add)
     tool_details_cases(add)
     tool_input_template_cases(add)
     workflow_details_cases(add)
@@ -2549,6 +2564,122 @@ def dataset_details_cases(add: AddCase) -> None:
                 {**record, "id": "d0000003", "name": "half.txt", "state": "running"},
             )
         ],
+    )
+
+
+def report_record(dataset_id: str, name: str, extension: str, **over: Any) -> dict[str, Any]:
+    """A finished dataset's record, as read_dataset_report reads it before the bytes."""
+    return {
+        "id": dataset_id,
+        "name": name,
+        "state": "ok",
+        "file_ext": extension,
+        "file_size": 2048,
+        "deleted": False,
+        "purged": False,
+        "model_class": "HistoryDatasetAssociation",
+        **over,
+    }
+
+
+def report_routes(record: dict[str, Any], body: bytes) -> list[dict[str, Any]]:
+    """The record, and the stored bytes the display route answers with."""
+    dataset_id = record["id"]
+    return [
+        route(f"/api/datasets/{dataset_id}", record),
+        route(f"/api/datasets/{dataset_id}/display", None, body_bytes=body),
+    ]
+
+
+def report(**arguments: Any) -> GalaxyResult:
+    """read_dataset_report's envelope: the text block of its result, without any picture."""
+    return GalaxyResult.model_validate(read_dataset_report_fn(**arguments).structured_content)
+
+
+# Two- and four-byte characters before the cut, so a window is counted in code points.
+REPORT_TABLE = "".join(
+    f"chr{n}\t{n * 100}\t{n * 100 + 50}\tgène α𝛃 {n}\n" for n in range(1, 9)
+).encode()
+
+
+def dataset_report_cases(add: AddCase) -> None:
+    """A dataset read as evidence: a window of its text, and what the read could not cover.
+
+    One case per kind of content, plus a second window, because the windows are counted in
+    code points on both sides and a four-byte character is where that would show.
+    """
+    table = report_record("d0000101", "peaks.tabular", "tabular")
+    add(
+        "read_dataset_report",
+        "table_first_window",
+        "a tabular dataset read 40 characters at a time, with the next offset to follow",
+        {"dataset_id": "d0000101", "max_chars": 40},
+        lambda: report(dataset_id="d0000101", max_chars=40),
+        report_routes(table, REPORT_TABLE),
+    )
+    add(
+        "read_dataset_report",
+        "table_next_window",
+        "the window that offset gives, past the four-byte characters",
+        {"dataset_id": "d0000101", "offset": 40, "max_chars": 40},
+        lambda: report(dataset_id="d0000101", offset=40, max_chars=40),
+        report_routes(table, REPORT_TABLE),
+    )
+    html = report_record("d0000102", "reads_1_fastqc.html", "html")
+    page = report_samples.fastqc_html(report_samples.png(40, 30)).encode()
+    add(
+        "read_dataset_report",
+        "html_report",
+        "a FastQC-like page as text, its table as tab-separated rows, and its figures listed",
+        {"dataset_id": "d0000102"},
+        lambda: report(dataset_id="d0000102"),
+        report_routes(html, page),
+    )
+    add(
+        "read_dataset_report",
+        "html_figure",
+        "the embedded figure asked for, which goes out as a picture beside the envelope",
+        {"dataset_id": "d0000102", "include_image": True, "image_index": 0},
+        lambda: report(dataset_id="d0000102", include_image=True, image_index=0),
+        report_routes(html, page),
+    )
+    add(
+        "read_dataset_report",
+        "html_figure_not_embedded",
+        "a figure that links to a file rather than embedding it, which cannot be returned",
+        {"dataset_id": "d0000102", "include_image": True, "image_index": 1},
+        lambda: report(dataset_id="d0000102", include_image=True, image_index=1),
+        report_routes(html, page),
+    )
+    add(
+        "read_dataset_report",
+        "pdf_page",
+        "the second page of two, its text, and no page after it",
+        {"dataset_id": "d0000103", "page": 2},
+        lambda: report(dataset_id="d0000103", page=2),
+        report_routes(
+            report_record("d0000103", "qc.pdf", "pdf"),
+            report_samples.pdf(["Quality report", "Mapping rate 97 percent"]),
+        ),
+    )
+    add(
+        "read_dataset_report",
+        "gzip_text",
+        "gzipped reads, read decompressed",
+        {"dataset_id": "d0000104"},
+        lambda: report(dataset_id="d0000104"),
+        report_routes(
+            report_record("d0000104", "reads.fastq.gz", "fastqsanger.gz"),
+            gzip.compress(b"@r1\nACGT\n+\nIIII\n", mtime=0),
+        ),
+    )
+    add(
+        "read_dataset_report",
+        "picture",
+        "a PNG dataset returned as a picture",
+        {"dataset_id": "d0000105", "include_image": True},
+        lambda: report(dataset_id="d0000105", include_image=True),
+        report_routes(report_record("d0000105", "coverage.png", "png"), report_samples.png(64, 48)),
     )
 
 
@@ -4744,6 +4875,88 @@ def failure_cases(add: AddFailure) -> None:
     refusal_cases(add)
     argument_refusal_cases(add)
     order_of_refusal_cases(add)
+    dataset_report_failure_cases(add)
+
+
+def dataset_report_failure_cases(add: AddFailure) -> None:
+    """What read_dataset_report refuses, in its own words, and a dataset Galaxy cannot find."""
+    add(
+        "read_dataset_report",
+        "max_chars_out_of_range",
+        "a window wider than the tool returns, refused before anything is sent",
+        {"dataset_id": "d0000101", "max_chars": 60000},
+        [],
+    )
+    add(
+        "read_dataset_report",
+        "dataset_not_found",
+        "Galaxy's 404 for the record, said as get_dataset_details says it",
+        {"dataset_id": "d0000404"},
+        [
+            fail(
+                "/api/datasets/d0000404",
+                404,
+                '{"err_msg": "No such object found.", "err_code": 404001}',
+            )
+        ],
+    )
+    add(
+        "read_dataset_report",
+        "not_finished",
+        "a dataset still running, which has nothing final to read",
+        {"dataset_id": "d0000106"},
+        [
+            route(
+                "/api/datasets/d0000106",
+                report_record("d0000106", "half.bam", "bam", state="running"),
+            )
+        ],
+    )
+    add(
+        "read_dataset_report",
+        "too_large",
+        "a dataset over 20 MB, refused before its bytes are fetched",
+        {"dataset_id": "d0000107"},
+        [
+            route(
+                "/api/datasets/d0000107",
+                report_record("d0000107", "big.txt", "txt", file_size=30_000_000),
+            )
+        ],
+    )
+    add(
+        "read_dataset_report",
+        "binary",
+        "bytes no text has, so the dataset is not read as text",
+        {"dataset_id": "d0000108"},
+        report_routes(
+            report_record("d0000108", "aligned.bam", "bam"), b"BAM\x01\x00\x00\x00binary"
+        ),
+    )
+    add(
+        "read_dataset_report",
+        "unreadable_image",
+        "a BMP, which nothing here decodes",
+        {"dataset_id": "d0000109"},
+        report_routes(report_record("d0000109", "plot.bmp", "bmp"), b"BM" + bytes(60)),
+    )
+    add(
+        "read_dataset_report",
+        "page_past_the_end",
+        "page 3 of a two-page PDF",
+        {"dataset_id": "d0000103", "page": 3},
+        report_routes(
+            report_record("d0000103", "qc.pdf", "pdf"),
+            report_samples.pdf(["Quality report", "Mapping rate 97 percent"]),
+        ),
+    )
+    add(
+        "read_dataset_report",
+        "offset_past_the_end",
+        "an offset beyond the text",
+        {"dataset_id": "d0000101", "offset": 1000},
+        report_routes(report_record("d0000101", "peaks.tabular", "tabular"), REPORT_TABLE),
+    )
 
 
 def http_failure_cases(add: AddFailure) -> None:
@@ -5952,7 +6165,9 @@ def run_case(case: Case, session: LiveMCPSession | None = None) -> GalaxyResult 
             # Most specific first: `responses` takes the first registration that matches,
             # and the TypeScript replay picks the same one by the same rule.
             for spec in sorted(case.routes, key=specificity):
-                body = spec.get("bodyText")
+                body: str | bytes | None = spec.get("bodyText")
+                if "bodyBase64" in spec:
+                    body = base64.b64decode(spec["bodyBase64"])
                 mock.add(
                     method=spec["method"],
                     url=absolute(spec["path"]),

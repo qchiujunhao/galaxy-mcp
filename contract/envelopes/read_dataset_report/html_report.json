@@ -1,0 +1,38 @@
+{
+  "data": {
+    "dataset_id": "d0000102",
+    "name": "reads_1_fastqc.html",
+    "extension": "html",
+    "source_sha256": "b9b63812a44761254c4abe021c139e469571bcf02a9c977026574e4b04c8d552",
+    "kind": "html",
+    "text": "# FastQC Report\n\nreads_1.fastq\n\n## Summary\n\n- [PASS] Basic Statistics\n\n- [WARN] Per base sequence content\n\n\tMeasure\tValue\n\n\tTotal Sequences\t1000\n\n\t%GC\t48\n\n## Per base sequence quality\n [Figure 0: Per base quality graph]  [Figure 1: Logo] \nFish & chips",
+    "offset": 0,
+    "characters_returned": 251,
+    "total_characters": 251,
+    "next_offset": null,
+    "page": 1,
+    "page_count": 1,
+    "next_page": null,
+    "figures": [
+      {
+        "index": 0,
+        "label": "Per base quality graph",
+        "available": true
+      },
+      {
+        "index": 1,
+        "label": "Logo",
+        "available": false
+      }
+    ],
+    "image_returned": false,
+    "limitations": [
+      "Only the HTML's own text is read: scripts, styles, external files and SVG, canvas or interactive charts are not.",
+      "A figure's label is only its alt text; look at the figure (include_image with its image_index) before describing it."
+    ]
+  },
+  "success": true,
+  "message": "Read html dataset 'reads_1_fastqc.html': characters 0 to 251 of 251",
+  "count": null,
+  "pagination": null
+}
