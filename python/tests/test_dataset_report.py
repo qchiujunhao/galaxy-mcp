@@ -371,7 +371,9 @@ def test_a_window_drops_figures_before_its_last_character():
     ]
 
 
-def test_the_id_stays_one_segment_of_the_display_path(galaxy):
-    read_dataset_report_fn("../histories", include_image=True)
-    url = galaxy.make_get_request.call_args.args[0]
-    assert url == "https://galaxy.example/api/datasets/..%2Fhistories/display"
+@pytest.mark.parametrize("dataset_id", ["", ".", "../histories", "d1/display"])
+def test_an_id_that_is_not_hex_is_refused_before_anything_is_sent(galaxy, dataset_id):
+    with pytest.raises(ValueError, match="that is not a Galaxy id"):
+        read_dataset_report_fn(dataset_id)
+    galaxy.datasets.show_dataset.assert_not_called()
+    galaxy.make_get_request.assert_not_called()

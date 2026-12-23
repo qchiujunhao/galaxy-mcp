@@ -14,7 +14,8 @@ import {
   type Picture,
   type ReportWindow,
 } from "../dataset-report";
-import { GalaxyValidationError, httpError } from "../errors";
+import { GalaxyNotFoundError, GalaxyValidationError, httpError } from "../errors";
+import { isEncodedId, notAGalaxyId } from "./encoded-id";
 import { pyGet, pyStr } from "../python-values";
 import { getDatatypesMapping } from "../datatypes";
 import type { DatatypesMapping } from "../workflow-inputs";
@@ -63,8 +64,10 @@ function isHtmlDatatype(mapping: DatatypesMapping, extension: string): boolean {
 }
 
 async function run(i: In, ctx: GalaxyContext): Promise<{ report: DatasetReport; picture: Picture | null }> {
-  // An empty id would read /api/datasets/, Galaxy's listing, as if it were a dataset.
-  if (i.datasetId.trim() === "") throw new GalaxyValidationError("dataset_id must not be empty. Nothing was sent to Galaxy.");
+  // Not an id, not a request: see encoded-id.ts for what "." or "../histories" would read.
+  if (!isEncodedId(i.datasetId)) {
+    throw new GalaxyNotFoundError(notAGalaxyId("Dataset", i.datasetId, "get_history_contents()"));
+  }
   checkReportRequest(i);
   const meta = await ctx.client.GET("/api/datasets/{dataset_id}", {
     params: { path: { dataset_id: i.datasetId } },

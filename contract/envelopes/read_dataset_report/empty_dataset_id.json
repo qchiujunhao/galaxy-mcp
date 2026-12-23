@@ -5,10 +5,10 @@
     "content": [
       {
         "type": "text",
-        "text": "Error calling tool 'read_dataset_report': dataset_id must not be empty. Nothing was sent to Galaxy."
+        "text": "Error calling tool 'read_dataset_report': Dataset ID ' ' not found: that is not a Galaxy id. Galaxy's ids are hex strings, as get_history_contents() reports them. Nothing was sent to Galaxy."
       }
     ],
     "isError": true
   },
-  "sentence": "dataset_id must not be empty. Nothing was sent to Galaxy."
+  "sentence": "Dataset ID ' ' not found: that is not a Galaxy id. Galaxy's ids are hex strings, as get_history_contents() reports them. Nothing was sent to Galaxy."
 }

@@ -1,8 +1,8 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 338,
-  "failureCaseCount": 124,
+  "caseCount": 340,
+  "failureCaseCount": 126,
   "cases": [
     {
       "tool": "search_tools_by_name",
@@ -4145,7 +4145,29 @@
         "dataset_id": " "
       },
       "envelope": "read_dataset_report/empty_dataset_id.json",
-      "replies": "get_invocations/malformed_id.galaxy.json"
+      "replies": "read_dataset_report/empty_dataset_id.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "dataset_id_dot",
+      "note": "a '.', which the URL folds into /api/datasets/, Galaxy's dataset listing: refused before anything is sent",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "."
+      },
+      "envelope": "read_dataset_report/dataset_id_dot.json",
+      "replies": "read_dataset_report/empty_dataset_id.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "dataset_id_with_a_path",
+      "note": "'../histories', which the URL can fold into /api/histories: refused before anything is sent, the API key included",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "../histories"
+      },
+      "envelope": "read_dataset_report/dataset_id_with_a_path.json",
+      "replies": "list_history_ids/empty.galaxy.json"
     },
     {
       "tool": "read_dataset_report",

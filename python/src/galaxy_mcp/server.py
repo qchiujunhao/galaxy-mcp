@@ -4259,9 +4259,9 @@ def read_dataset_report(
         and page count, the HTML figures, whether a picture was returned, and what the
         read could not cover. A returned picture follows as an image content block.
     """
-    # An empty id would read /api/datasets/, Galaxy's listing, as if it were a dataset.
-    if dataset_id.strip() == "":
-        raise ValueError("dataset_id must not be empty. Nothing was sent to Galaxy.")
+    # Not an id, not a request: see _is_encoded_id for what "." or "../histories" would read.
+    if not _is_encoded_id(dataset_id):
+        raise ValueError(_not_a_galaxy_id("Dataset", dataset_id, "get_history_contents()"))
     check_request(page, offset, max_chars, image_index)
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]

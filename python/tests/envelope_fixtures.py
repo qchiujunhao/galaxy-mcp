@@ -4934,7 +4934,23 @@ def dataset_report_failure_cases(add: AddFailure) -> None:
         "empty_dataset_id",
         "no id at all, which would read Galaxy's dataset listing as a dataset",
         {"dataset_id": " "},
-        [],
+        [route("/api/datasets/", [])],
+    )
+    add(
+        "read_dataset_report",
+        "dataset_id_dot",
+        "a '.', which the URL folds into /api/datasets/, Galaxy's dataset listing: refused "
+        "before anything is sent",
+        {"dataset_id": "."},
+        [route("/api/datasets/", [])],
+    )
+    add(
+        "read_dataset_report",
+        "dataset_id_with_a_path",
+        "'../histories', which the URL can fold into /api/histories: refused before anything "
+        "is sent, the API key included",
+        {"dataset_id": "../histories"},
+        [route("/api/histories", [])],
     )
     add(
         "read_dataset_report",
