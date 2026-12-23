@@ -14,6 +14,8 @@ import {
 } from "../dataset-report";
 import { GalaxyValidationError, httpError } from "../errors";
 import { pyGet, pyStr } from "../python-values";
+import { getDatatypesMapping } from "../datatypes";
+import type { DatatypesMapping } from "../workflow-inputs";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, InputOf, Operation } from "./types";
 
@@ -44,6 +46,16 @@ const input = {
     .describe("Which HTML figure includeImage returns, by its index in figures"),
 };
 type In = InputOf<typeof input>;
+
+/**
+ * Whether Galaxy's datatype for this extension is its Html class or one built on it. Several
+ * are: ludwig_report.html, immuneml_receptors.html, hocr, and composite datatypes whose
+ * primary file is an HTML page.
+ */
+function isHtmlDatatype(mapping: DatatypesMapping, extension: string): boolean {
+  const datatype = mapping.ext_to_class_name?.[extension];
+  return datatype !== undefined && "Html" in (mapping.class_to_classes?.[datatype] ?? {});
+}
 
 async function run(i: In, ctx: GalaxyContext): Promise<{ report: DatasetReport; picture: Picture | null }> {
   checkReportRequest(i);
@@ -76,7 +88,9 @@ async function run(i: In, ctx: GalaxyContext): Promise<{ report: DatasetReport; 
   // openapi-fetch hands back no data at all for a reply of Content-Length 0: an empty dataset.
   const raw = new Uint8Array((shown.data as ArrayBuffer | undefined) ?? new ArrayBuffer(0));
   const extension = dataset.file_ext ?? null;
-  const { window, picture } = await readReport(raw, typeof extension === "string" ? extension : "", i);
+  const ext = typeof extension === "string" ? extension : "";
+  const isHtml = async () => ext === "html" || isHtmlDatatype(await getDatatypesMapping(ctx), ext);
+  const { window, picture } = await readReport(raw, ext, i, isHtml);
   return {
     report: {
       dataset_id: i.datasetId,

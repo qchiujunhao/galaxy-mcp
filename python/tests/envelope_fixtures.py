@@ -2582,12 +2582,37 @@ def report_record(dataset_id: str, name: str, extension: str, **over: Any) -> di
     }
 
 
+# Galaxy's datatype classes, for the reads that ask whether a datatype is HTML: three
+# datatypes built on Html and the others the cases read.
+DATATYPES_MAPPING = {
+    "datatypes": ["html", "ludwig_report.html", "tabular", "txt", "fastqsanger.gz"],
+    "datatypes_mapping": {
+        "ext_to_class_name": {
+            "html": "Html",
+            "ludwig_report.html": "Html",
+            "hocr": "Hocr",
+            "tabular": "Tabular",
+            "txt": "Text",
+            "fastqsanger.gz": "FastqSangerGz",
+        },
+        "class_to_classes": {
+            "Html": {"Html": True, "Text": True, "Data": True},
+            "Hocr": {"Hocr": True, "Html": True, "Text": True, "Data": True},
+            "Tabular": {"Tabular": True, "TabularData": True, "Text": True, "Data": True},
+            "Text": {"Text": True, "Data": True},
+            "FastqSangerGz": {"FastqSangerGz": True, "Binary": True, "Data": True},
+        },
+    },
+}
+
+
 def report_routes(record: dict[str, Any], body: bytes) -> list[dict[str, Any]]:
-    """The record, and the stored bytes the display route answers with."""
+    """The record, the stored bytes the display route answers with, and the datatypes."""
     dataset_id = record["id"]
     return [
         route(f"/api/datasets/{dataset_id}", record),
         route(f"/api/datasets/{dataset_id}/display", None, body_bytes=body),
+        route("/api/datatypes/types_and_mapping", DATATYPES_MAPPING),
     ]
 
 
@@ -2653,6 +2678,18 @@ def dataset_report_cases(add: AddCase) -> None:
     )
     add(
         "read_dataset_report",
+        "html_datatype",
+        "a datatype Galaxy builds on its Html class, read as HTML rather than as markup",
+        {"dataset_id": "d0000112"},
+        lambda: report(dataset_id="d0000112"),
+        report_routes(
+            report_record("d0000112", "model_report.html", "ludwig_report.html"),
+            b"<html><head><script>var x = 1;</script></head><body><h1>Model</h1>"
+            b"<table><tr><td>accuracy</td><td>0.93</td></tr></table></body></html>",
+        ),
+    )
+    add(
+        "read_dataset_report",
         "pdf_page",
         "the second page of two, its text, and no page after it",
         {"dataset_id": "d0000103", "page": 2},
@@ -2698,6 +2735,7 @@ def dataset_report_cases(add: AddCase) -> None:
                 headers={"Content-Length": "0"},
                 body_bytes=b"",
             ),
+            route("/api/datatypes/types_and_mapping", DATATYPES_MAPPING),
         ],
     )
     add(

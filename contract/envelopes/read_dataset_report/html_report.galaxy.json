@@ -26,6 +26,60 @@
       "status": 200,
       "headers": {},
       "bodyBase64": "PCFET0NUWVBFIGh0bWw+PGh0bWw+PGhlYWQ+PHRpdGxlPkZhc3RRQyBSZXBvcnQ8L3RpdGxlPjxzdHlsZT5ib2R5IHsgY29sb3I6IHJlZCB9PC9zdHlsZT48c2NyaXB0PnZhciBoaWRkZW4gPSAxOzwvc2NyaXB0PjwvaGVhZD48Ym9keT48aDE+RmFzdFFDIFJlcG9ydDwvaDE+PHA+cmVhZHNfMS5mYXN0cTwvcD48aDI+U3VtbWFyeTwvaDI+PHVsPjxsaT5bUEFTU10gQmFzaWMgU3RhdGlzdGljczwvbGk+PGxpPltXQVJOXSBQZXIgYmFzZSBzZXF1ZW5jZSBjb250ZW50PC9saT48L3VsPjx0YWJsZT48dHI+PHRoPk1lYXN1cmU8L3RoPjx0aD5WYWx1ZTwvdGg+PC90cj48dHI+PHRkPlRvdGFsIFNlcXVlbmNlczwvdGQ+PHRkPjEwMDA8L3RkPjwvdHI+PHRyPjx0ZD4lR0M8L3RkPjx0ZD40ODwvdGQ+PC90cj48L3RhYmxlPjxoMj5QZXIgYmFzZSBzZXF1ZW5jZSBxdWFsaXR5PC9oMj48aW1nIGFsdD0iUGVyIGJhc2UgcXVhbGl0eSBncmFwaCIgc3JjPSJkYXRhOmltYWdlL3BuZztiYXNlNjQsaVZCT1J3MEtHZ29BQUFBTlNVaEVVZ0FBQUNnQUFBQWVDQUlBQUFEUnY4dUtBQUFBWlVsRVFWUjRuTzNRTVJHQVFCQkQwU05PVUlFTXBOQ0NBbXFrNEFKVUlBWGFEUUwrTlhuZFRvby9zME5icjFhOCsxVFBZN3ZydWZnNit2cjRldm82KzZyV2lSS21DQ3Y5Skl3UmwzSUpZOFNsWE1JWWNTbVhNRVpjeWlXTUVaZHlDV082dmZvRE4wa01PUW9mTFpjQUFBQUFTVVZPUks1Q1lJST0iPjxpbWcgYWx0PSJMb2dvIiBzcmM9ImxvZ28ucG5nIj48ZGl2IGhpZGRlbj5ub3Qgc2hvd248L2Rpdj48cD5GaXNoICZhbXA7IGNoaXBzPC9wPjwvYm9keT48L2h0bWw+"
+    },
+    {
+      "method": "GET",
+      "path": "/api/datatypes/types_and_mapping",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "datatypes": [
+          "html",
+          "ludwig_report.html",
+          "tabular",
+          "txt",
+          "fastqsanger.gz"
+        ],
+        "datatypes_mapping": {
+          "ext_to_class_name": {
+            "html": "Html",
+            "ludwig_report.html": "Html",
+            "hocr": "Hocr",
+            "tabular": "Tabular",
+            "txt": "Text",
+            "fastqsanger.gz": "FastqSangerGz"
+          },
+          "class_to_classes": {
+            "Html": {
+              "Html": true,
+              "Text": true,
+              "Data": true
+            },
+            "Hocr": {
+              "Hocr": true,
+              "Html": true,
+              "Text": true,
+              "Data": true
+            },
+            "Tabular": {
+              "Tabular": true,
+              "TabularData": true,
+              "Text": true,
+              "Data": true
+            },
+            "Text": {
+              "Text": true,
+              "Data": true
+            },
+            "FastqSangerGz": {
+              "FastqSangerGz": true,
+              "Binary": true,
+              "Data": true
+            }
+          }
+        }
+      }
     }
   ]
 }

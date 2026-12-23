@@ -1,0 +1,85 @@
+{
+  "$comment": "Canned Galaxy replies -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. Matched by method and path; where a route declares a query, every declared parameter must match, and the most specific matching route wins.",
+  "baseUrl": "https://galaxy.example/",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/datasets/d0000112",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "id": "d0000112",
+        "name": "model_report.html",
+        "state": "ok",
+        "file_ext": "ludwig_report.html",
+        "file_size": 2048,
+        "deleted": false,
+        "purged": false,
+        "model_class": "HistoryDatasetAssociation"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/datasets/d0000112/display",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "bodyBase64": "PGh0bWw+PGhlYWQ+PHNjcmlwdD52YXIgeCA9IDE7PC9zY3JpcHQ+PC9oZWFkPjxib2R5PjxoMT5Nb2RlbDwvaDE+PHRhYmxlPjx0cj48dGQ+YWNjdXJhY3k8L3RkPjx0ZD4wLjkzPC90ZD48L3RyPjwvdGFibGU+PC9ib2R5PjwvaHRtbD4="
+    },
+    {
+      "method": "GET",
+      "path": "/api/datatypes/types_and_mapping",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "datatypes": [
+          "html",
+          "ludwig_report.html",
+          "tabular",
+          "txt",
+          "fastqsanger.gz"
+        ],
+        "datatypes_mapping": {
+          "ext_to_class_name": {
+            "html": "Html",
+            "ludwig_report.html": "Html",
+            "hocr": "Hocr",
+            "tabular": "Tabular",
+            "txt": "Text",
+            "fastqsanger.gz": "FastqSangerGz"
+          },
+          "class_to_classes": {
+            "Html": {
+              "Html": true,
+              "Text": true,
+              "Data": true
+            },
+            "Hocr": {
+              "Hocr": true,
+              "Html": true,
+              "Text": true,
+              "Data": true
+            },
+            "Tabular": {
+              "Tabular": true,
+              "TabularData": true,
+              "Text": true,
+              "Data": true
+            },
+            "Text": {
+              "Text": true,
+              "Data": true
+            },
+            "FastqSangerGz": {
+              "FastqSangerGz": true,
+              "Binary": true,
+              "Data": true
+            }
+          }
+        }
+      }
+    }
+  ]
+}

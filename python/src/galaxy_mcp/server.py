@@ -812,6 +812,17 @@ def _get_datatypes_mapping(gi: GalaxyInstance) -> dict[str, Any]:
     return mapping
 
 
+def _is_html_datatype(gi: GalaxyInstance, extension: str) -> bool:
+    """Whether Galaxy's datatype for this extension is its Html class or one built on it.
+
+    Several are: ludwig_report.html, immuneml_receptors.html, hocr, and composite datatypes
+    whose primary file is an HTML page.
+    """
+    mapping = _get_datatypes_mapping(gi)
+    datatype = mapping.get("ext_to_class_name", {}).get(extension)
+    return datatype is not None and "Html" in mapping.get("class_to_classes", {}).get(datatype, {})
+
+
 def _tool_schema_key(
     gi: GalaxyInstance, tool_id: str, tool_version: str | None = None
 ) -> tuple[Any, str, str | None]:
@@ -4280,14 +4291,16 @@ def read_dataset_report(
     except Exception as e:
         raise failed(e) from e
     raw = response.content
+    extension = str(dataset.get("file_ext") or "")
     report, shown = read_report(
         raw,
-        str(dataset.get("file_ext") or ""),
+        extension,
         page=page,
         offset=offset,
         max_chars=max_chars,
         include_image=include_image,
         image_index=image_index,
+        is_html=lambda: extension == "html" or _is_html_datatype(gi, extension),
     )
     end = report["offset"] + report["characters_returned"]
     where = f", page {page} of {report['page_count']}" if report["kind"] == "pdf" else ""

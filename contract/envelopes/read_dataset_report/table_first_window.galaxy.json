@@ -26,6 +26,60 @@
       "status": 200,
       "headers": {},
       "bodyBase64": "Y2hyMQkxMDAJMTUwCWfDqG5lIM6x8J2bgyAxCmNocjIJMjAwCTI1MAlnw6huZSDOsfCdm4MgMgpjaHIzCTMwMAkzNTAJZ8OobmUgzrHwnZuDIDMKY2hyNAk0MDAJNDUwCWfDqG5lIM6x8J2bgyA0CmNocjUJNTAwCTU1MAlnw6huZSDOsfCdm4MgNQpjaHI2CTYwMAk2NTAJZ8OobmUgzrHwnZuDIDYKY2hyNwk3MDAJNzUwCWfDqG5lIM6x8J2bgyA3CmNocjgJODAwCTg1MAlnw6huZSDOsfCdm4MgOAo="
+    },
+    {
+      "method": "GET",
+      "path": "/api/datatypes/types_and_mapping",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "datatypes": [
+          "html",
+          "ludwig_report.html",
+          "tabular",
+          "txt",
+          "fastqsanger.gz"
+        ],
+        "datatypes_mapping": {
+          "ext_to_class_name": {
+            "html": "Html",
+            "ludwig_report.html": "Html",
+            "hocr": "Hocr",
+            "tabular": "Tabular",
+            "txt": "Text",
+            "fastqsanger.gz": "FastqSangerGz"
+          },
+          "class_to_classes": {
+            "Html": {
+              "Html": true,
+              "Text": true,
+              "Data": true
+            },
+            "Hocr": {
+              "Hocr": true,
+              "Html": true,
+              "Text": true,
+              "Data": true
+            },
+            "Tabular": {
+              "Tabular": true,
+              "TabularData": true,
+              "Text": true,
+              "Data": true
+            },
+            "Text": {
+              "Text": true,
+              "Data": true
+            },
+            "FastqSangerGz": {
+              "FastqSangerGz": true,
+              "Binary": true,
+              "Data": true
+            }
+          }
+        }
+      }
     }
   ]
 }

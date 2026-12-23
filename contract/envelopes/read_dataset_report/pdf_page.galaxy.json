@@ -26,6 +26,60 @@
       "status": 200,
       "headers": {},
       "bodyBase64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFs0IDAgUiA2IDAgUl0gL0NvdW50IDIgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iago0IDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgNjEyIDc5Ml0gL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgMyAwIFIgPj4gPj4gL0NvbnRlbnRzIDUgMCBSID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggMTE0ID4+CnN0cmVhbQpCVCAvRjEgMTggVGYgNzIgNzIwIFRkIChRdWFsaXR5IHJlcG9ydCkgVGogRVQgMCAwIDEgUkcgNCB3IDcyIDUwMCBtIDMwMCA2NTAgbCBTIDAuOCAwLjIgMC4yIHJnIDEwMCA0MDAgMTUwIDgwIHJlIGYKZW5kc3RyZWFtCmVuZG9iago2IDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgNjEyIDc5Ml0gL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgMyAwIFIgPj4gPj4gL0NvbnRlbnRzIDcgMCBSID4+CmVuZG9iago3IDAgb2JqCjw8IC9MZW5ndGggMTIzID4+CnN0cmVhbQpCVCAvRjEgMTggVGYgNzIgNzIwIFRkIChNYXBwaW5nIHJhdGUgOTcgcGVyY2VudCkgVGogRVQgMCAwIDEgUkcgNCB3IDcyIDUwMCBtIDMwMCA2NTAgbCBTIDAuOCAwLjIgMC4yIHJnIDEwMCA0MDAgMTUwIDgwIHJlIGYKZW5kc3RyZWFtCmVuZG9iagp4cmVmCjAgOAowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTIxIDAwMDAwIG4gCjAwMDAwMDAxOTEgMDAwMDAgbiAKMDAwMDAwMDMxNyAwMDAwMCBuIAowMDAwMDAwNDgyIDAwMDAwIG4gCjAwMDAwMDA2MDggMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA4IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo3ODIKJSVFT0YK"
+    },
+    {
+      "method": "GET",
+      "path": "/api/datatypes/types_and_mapping",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "datatypes": [
+          "html",
+          "ludwig_report.html",
+          "tabular",
+          "txt",
+          "fastqsanger.gz"
+        ],
+        "datatypes_mapping": {
+          "ext_to_class_name": {
+            "html": "Html",
+            "ludwig_report.html": "Html",
+            "hocr": "Hocr",
+            "tabular": "Tabular",
+            "txt": "Text",
+            "fastqsanger.gz": "FastqSangerGz"
+          },
+          "class_to_classes": {
+            "Html": {
+              "Html": true,
+              "Text": true,
+              "Data": true
+            },
+            "Hocr": {
+              "Hocr": true,
+              "Html": true,
+              "Text": true,
+              "Data": true
+            },
+            "Tabular": {
+              "Tabular": true,
+              "TabularData": true,
+              "Text": true,
+              "Data": true
+            },
+            "Text": {
+              "Text": true,
+              "Data": true
+            },
+            "FastqSangerGz": {
+              "FastqSangerGz": true,
+              "Binary": true,
+              "Data": true
+            }
+          }
+        }
+      }
     }
   ]
 }

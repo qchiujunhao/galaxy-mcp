@@ -23,6 +23,10 @@ const ask = (over: Partial<ReportRequest> = {}): ReportRequest => ({
   ...over,
 });
 
+/** readReport, with HTML known by its extension alone. */
+const read = (raw: Uint8Array, extension: string, request: ReportRequest) =>
+  readReport(raw, extension, request, async () => extension === "html");
+
 /** One page of 7-point type in two columns, as dense as a journal article. */
 function paperPdf(): Uint8Array {
   const words = "reads were aligned to the reference and counted per gene before testing".split(" ");
@@ -95,13 +99,13 @@ describe("read_dataset_report on a PDF", () => {
   const twoPages = pdf(["Quality report", "Mapping rate 97 percent"]);
 
   it("reads one page's text and counts the pages", async () => {
-    const { window, picture } = await readReport(twoPages, "pdf", ask());
+    const { window, picture } = await read(twoPages, "pdf", ask());
     expect(window).toMatchObject({ kind: "pdf", text: "Quality report", page: 1, page_count: 2, next_page: 2 });
     expect(picture).toBeNull();
   });
 
   it("draws the page, figure and all, fitted to the edge and the byte limit", async () => {
-    const { window, picture } = await readReport(twoPages, "pdf", ask({ page: 2, includeImage: true }));
+    const { window, picture } = await read(twoPages, "pdf", ask({ page: 2, includeImage: true }));
     expect(window.image_returned).toBe(true);
     expect(picture!.data.length).toBeLessThanOrEqual(IMAGE_BYTES);
     const { width, height } =
@@ -128,7 +132,7 @@ describe("read_dataset_report on a PDF", () => {
   });
 
   it("keeps a dense page legible when it has to shrink", async () => {
-    const { picture } = await readReport(paperPdf(), "pdf", ask({ includeImage: true }));
+    const { picture } = await read(paperPdf(), "pdf", ask({ includeImage: true }));
     expect(picture!.data.length).toBeLessThanOrEqual(IMAGE_BYTES);
     const { width, height } =
       picture!.mimeType === "image/png" ? decodePng(picture!.data) : jpeg.decode(picture!.data);
@@ -136,10 +140,10 @@ describe("read_dataset_report on a PDF", () => {
   });
 
   it("refuses a page past the end and bytes that are not a PDF", async () => {
-    await expect(readReport(twoPages, "pdf", ask({ page: 3 }))).rejects.toThrow(
+    await expect(read(twoPages, "pdf", ask({ page: 3 }))).rejects.toThrow(
       "page 3 is past the end: this PDF has 2 pages.",
     );
-    await expect(readReport(new TextEncoder().encode("<html>"), "pdf", ask())).rejects.toBeInstanceOf(
+    await expect(read(new TextEncoder().encode("<html>"), "pdf", ask())).rejects.toBeInstanceOf(
       GalaxyValidationError,
     );
   });
@@ -147,7 +151,7 @@ describe("read_dataset_report on a PDF", () => {
 
 describe("read_dataset_report on HTML", () => {
   it("reads the visible text and lists the figures", async () => {
-    const { window } = await readReport(fastqcHtml(tinyPng()), "html", ask());
+    const { window } = await read(fastqcHtml(tinyPng()), "html", ask());
     expect(window.text).toContain("# FastQC Report");
     expect(window.text).toContain("\n%GC\t48");
     expect(window.text).not.toContain("var x");
@@ -161,7 +165,7 @@ describe("read_dataset_report on HTML", () => {
   it("lists a figure of several megabytes without asking for it", async () => {
     const figure = new Uint8Array(6_000_000);
     figure.set([0x89, ...Buffer.from("PNG\r\n\x1a\n")]);
-    const { window } = await readReport(fastqcHtml(figure), "html", ask());
+    const { window } = await read(fastqcHtml(figure), "html", ask());
     expect(window.figures[0]).toEqual({ index: 0, label: "Per base quality graph", available: true });
   });
 
@@ -169,12 +173,12 @@ describe("read_dataset_report on HTML", () => {
     const page =
       "<p>General\n      statistics</p><table>\n <tr>\n  <td>A</td>\n  <td>97%</td>\n" +
       " </tr>\n <tr><td><div>B</div><p>two</p></td><td>1</td></tr>\n</table>";
-    const { window } = await readReport(new TextEncoder().encode(page), "html", ask());
+    const { window } = await read(new TextEncoder().encode(page), "html", ask());
     expect(window.text).toBe("General statistics\n\nA\t97%\nB two\t1");
   });
 
   it("returns the embedded figure asked for as a PNG", async () => {
-    const { picture } = await readReport(fastqcHtml(tinyPng()), "html", ask({ includeImage: true }));
+    const { picture } = await read(fastqcHtml(tinyPng()), "html", ask({ includeImage: true }));
     expect(picture!.mimeType).toBe("image/png");
     expect(decodePng(picture!.data)).toMatchObject({ width: 4, height: 3 });
   });
@@ -184,7 +188,7 @@ describe("read_dataset_report on pictures", () => {
   it("scales a large PNG down and compresses it under the byte limit", async () => {
     const big = noisyPng(2000, 1500);
     expect(big.length).toBeGreaterThan(IMAGE_BYTES);
-    const { window, picture } = await readReport(big, "png", ask({ includeImage: true }));
+    const { window, picture } = await read(big, "png", ask({ includeImage: true }));
     expect(window.kind).toBe("image");
     expect(picture!.data.length).toBeLessThanOrEqual(IMAGE_BYTES);
     const { width, height } = jpeg.decode(picture!.data);
@@ -194,56 +198,88 @@ describe("read_dataset_report on pictures", () => {
 
   it("passes a small GIF through and refuses a large one", async () => {
     const gif = new Uint8Array([...Buffer.from("GIF89a"), ...new Array(40).fill(0)]);
-    const { picture } = await readReport(gif, "gif", ask({ includeImage: true }));
+    const { picture } = await read(gif, "gif", ask({ includeImage: true }));
     expect(picture).toEqual({ mimeType: "image/gif", data: gif });
     const large = new Uint8Array(IMAGE_BYTES + 1);
     large.set(Buffer.from("GIF89a"));
-    await expect(readReport(large, "gif", ask())).rejects.toThrow("Only PNG and JPEG images");
+    await expect(read(large, "gif", ask())).rejects.toThrow("Only PNG and JPEG images");
   });
 });
 
 describe("read_dataset_report on text", () => {
   it("reads gzip decompressed", async () => {
-    const { window } = await readReport(new Uint8Array(gzipSync("@r1\nACGT\n")), "fastqsanger.gz", ask());
+    const { window } = await read(new Uint8Array(gzipSync("@r1\nACGT\n")), "fastqsanger.gz", ask());
     expect(window).toMatchObject({ kind: "text", text: "@r1\nACGT\n" });
   });
 
   it("keeps what comes before a cut inside a character", async () => {
     const cut = MAX_DATASET_BYTES - 1;
     const data = Buffer.concat([Buffer.alloc(cut, "a"), Buffer.from("µ more")]);
-    const { window } = await readReport(new Uint8Array(gzipSync(data)), "tabular.gz", ask({ maxChars: 10, offset: cut - 5 }));
+    const { window } = await read(new Uint8Array(gzipSync(data)), "tabular.gz", ask({ maxChars: 10, offset: cut - 5 }));
     expect(window).toMatchObject({ text: "aaaaa", total_characters: cut });
     expect(window.limitations).toEqual([`Only the first ${MAX_DATASET_BYTES} bytes of the decompressed content were read.`]);
   });
 
   it("counts a window in code points, as Python does", async () => {
     const table = new TextEncoder().encode("a\tα𝛃\nb\t𝛃𝛃\n");
-    const first = await readReport(table, "tabular", ask({ maxChars: 4 }));
+    const first = await read(table, "tabular", ask({ maxChars: 4 }));
     expect(first.window).toMatchObject({ text: "a\tα𝛃", total_characters: 10, next_offset: 4 });
-    const next = await readReport(table, "tabular", ask({ offset: 4, maxChars: 4 }));
+    const next = await read(table, "tabular", ask({ offset: 4, maxChars: 4 }));
     expect(next.window).toMatchObject({ text: "\nb\t𝛃", next_offset: 8 });
   });
 
   it("reads a Latin-1 table with replacement characters", async () => {
-    const { window } = await readReport(new Uint8Array(Buffer.from("gène\t1\n", "latin1")), "tabular", ask());
+    const { window } = await read(new Uint8Array(Buffer.from("gène\t1\n", "latin1")), "tabular", ask());
     expect(window.text).toBe("g\ufffdne\t1\n");
     expect(window.limitations).toEqual(["The text is not valid UTF-8; replacement characters may hide some of it."]);
   });
 
   it("reads a coloured log without its escape codes", async () => {
     const log = "\x1b[1;31mERROR\x1b[0m failed\x0cpage two\n\x1b7done\n";
-    const { window } = await readReport(new TextEncoder().encode(log), "txt", ask());
+    const { window } = await read(new TextEncoder().encode(log), "txt", ask());
     expect(window.text).toBe("ERROR failed\x0cpage two\ndone\n");
   });
 
   it("refuses binary content", async () => {
-    await expect(readReport(new Uint8Array([66, 65, 77, 1, 0, 0]), "bam", ask())).rejects.toThrow(
+    await expect(read(new Uint8Array([66, 65, 77, 1, 0, 0]), "bam", ask())).rejects.toThrow(
       "This dataset is binary",
     );
   });
 });
 
 describe("the read_dataset_report op", () => {
+  it("reads a datatype built on Galaxy's Html class as HTML", async () => {
+    const page = "<html><head><script>var x = 1;</script></head><body><p>accuracy 0.93</p></body></html>";
+    const client = mockClient({
+      GET: (path) => {
+        if (path === "/api/datasets/{dataset_id}") {
+          return {
+            data: { name: "model.html", state: "ok", file_ext: "ludwig_report.html", file_size: 100 },
+            response: { status: 200 },
+          };
+        }
+        if (path === "/api/datatypes/types_and_mapping") {
+          return {
+            data: {
+              datatypes_mapping: {
+                ext_to_class_name: { "ludwig_report.html": "Html" },
+                class_to_classes: { Html: { Html: true, Text: true, Data: true } },
+              },
+            },
+            response: { status: 200 },
+          };
+        }
+        return { data: new TextEncoder().encode(page).buffer, response: { status: 200 } };
+      },
+    });
+    const result = await runWithEnvelope(
+      readDatasetReportOp,
+      { datasetId: "d1", page: 1, offset: 0, maxChars: 20000, includeImage: false, imageIndex: 0 },
+      { client, poll: DEFAULT_POLL },
+    );
+    expect(result.data).toMatchObject({ kind: "html", text: "accuracy 0.93" });
+  });
+
   it("asks for the stored bytes and sends the picture beside the envelope", async () => {
     const requests: { path: string; init: any }[] = [];
     const client = mockClient({

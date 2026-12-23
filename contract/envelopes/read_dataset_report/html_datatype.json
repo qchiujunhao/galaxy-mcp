@@ -1,0 +1,26 @@
+{
+  "data": {
+    "dataset_id": "d0000112",
+    "name": "model_report.html",
+    "extension": "ludwig_report.html",
+    "source_sha256": "2682474adb85163e6694066a962894df6ae1c2637d81ffdc151d817c849b47bd",
+    "kind": "html",
+    "text": "# Model\n\naccuracy\t0.93",
+    "offset": 0,
+    "characters_returned": 22,
+    "total_characters": 22,
+    "next_offset": null,
+    "page": 1,
+    "page_count": 1,
+    "next_page": null,
+    "figures": [],
+    "image_returned": false,
+    "limitations": [
+      "Only the HTML's own text is read: scripts, styles, external files and SVG, canvas or interactive charts are not."
+    ]
+  },
+  "success": true,
+  "message": "Read html dataset 'model_report.html': characters 0 to 22 of 22",
+  "count": null,
+  "pagination": null
+}

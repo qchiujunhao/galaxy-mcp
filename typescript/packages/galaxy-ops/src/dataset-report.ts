@@ -467,13 +467,15 @@ function looksBinary(raw: Uint8Array): boolean {
 /**
  * What the tool answers about these bytes, and the picture to send beside it, if any.
  *
- * `extension` is Galaxy's. Throws GalaxyValidationError with the whole sentence when the
- * bytes cannot be read or the window asked for is not there.
+ * `extension` is Galaxy's. `isHtml` says whether that datatype is HTML; it is asked only of
+ * text, since it may cost a request. Throws GalaxyValidationError with the whole sentence when
+ * the bytes cannot be read or the window asked for is not there.
  */
 export async function readReport(
   raw: Uint8Array,
   extension: string,
   { page, offset, maxChars, includeImage, imageIndex }: ReportRequest,
+  isHtml: () => Promise<boolean>,
 ): Promise<{ window: ReportWindow; picture: Picture | null }> {
   const limitations: string[] = [];
   let figures: Figure[] = [];
@@ -513,7 +515,7 @@ export async function readReport(
       limitations.push(REPLACED);
     }
     text = text.replace(ANSI, "");
-    if (extension === "html") {
+    if (await isHtml()) {
       kind = "html";
       const html = readHtml(text);
       text = html.text;

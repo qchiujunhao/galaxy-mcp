@@ -26,7 +26,8 @@ from .test_helpers import read_dataset_report_fn
 
 def read(raw: bytes, extension: str, **over):
     request = {"page": 1, "offset": 0, "max_chars": 20000, "include_image": False}
-    return read_report(raw, extension, image_index=0, **{**request, **over})
+    is_html = lambda: extension == "html"  # noqa: E731
+    return read_report(raw, extension, image_index=0, is_html=is_html, **{**request, **over})
 
 
 def opened(data: bytes) -> Image.Image:
@@ -191,7 +192,29 @@ def galaxy(monkeypatch):
     }
     gi.make_get_request.return_value = Mock(content=report_samples.png(4, 3), status_code=200)
     monkeypatch.setattr(server, "ensure_connected", lambda: {"gi": gi})
+    monkeypatch.setattr(server, "_DATATYPES_MAPPING_CACHE", {})
     return gi
+
+
+def test_a_datatype_built_on_html_is_read_as_html(galaxy):
+    galaxy.datasets.show_dataset.return_value = {
+        "name": "model.html",
+        "state": "ok",
+        "file_ext": "ludwig_report.html",
+        "file_size": 100,
+    }
+    mapping = {
+        "ext_to_class_name": {"ludwig_report.html": "Html"},
+        "class_to_classes": {"Html": {"Html": True, "Text": True, "Data": True}},
+    }
+    page = b"<html><head><script>var x = 1;</script></head><body><p>accuracy 0.93</p></body></html>"
+    galaxy.make_get_request.side_effect = lambda url, **_: (
+        Mock(status_code=200, json=lambda: {"datatypes_mapping": mapping})
+        if "/datatypes/" in url
+        else Mock(status_code=200, content=page)
+    )
+    data = read_dataset_report_fn("d1").structured_content["data"]
+    assert (data["kind"], data["text"]) == ("html", "accuracy 0.93")
 
 
 def test_the_tool_asks_for_the_stored_bytes_and_sends_the_picture_beside_the_envelope(galaxy):

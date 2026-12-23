@@ -26,6 +26,60 @@
       "status": 200,
       "headers": {},
       "bodyBase64": "H4sIAAAAAAAC/3MoMuRydHYP4dLm8gQCLgD+SRYnEAAAAA=="
+    },
+    {
+      "method": "GET",
+      "path": "/api/datatypes/types_and_mapping",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "datatypes": [
+          "html",
+          "ludwig_report.html",
+          "tabular",
+          "txt",
+          "fastqsanger.gz"
+        ],
+        "datatypes_mapping": {
+          "ext_to_class_name": {
+            "html": "Html",
+            "ludwig_report.html": "Html",
+            "hocr": "Hocr",
+            "tabular": "Tabular",
+            "txt": "Text",
+            "fastqsanger.gz": "FastqSangerGz"
+          },
+          "class_to_classes": {
+            "Html": {
+              "Html": true,
+              "Text": true,
+              "Data": true
+            },
+            "Hocr": {
+              "Hocr": true,
+              "Html": true,
+              "Text": true,
+              "Data": true
+            },
+            "Tabular": {
+              "Tabular": true,
+              "TabularData": true,
+              "Text": true,
+              "Data": true
+            },
+            "Text": {
+              "Text": true,
+              "Data": true
+            },
+            "FastqSangerGz": {
+              "FastqSangerGz": true,
+              "Binary": true,
+              "Data": true
+            }
+          }
+        }
+      }
     }
   ]
 }

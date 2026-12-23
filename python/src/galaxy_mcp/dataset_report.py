@@ -16,6 +16,7 @@ import gzip
 import io
 import re
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from typing import Any
@@ -366,11 +367,13 @@ def read_report(
     max_chars: int,
     include_image: bool,
     image_index: int,
+    is_html: Callable[[], bool],
 ) -> tuple[dict[str, Any], Picture | None]:
     """What the tool answers about these bytes, and the picture to send beside it, if any.
 
-    ``extension`` is Galaxy's, lowercased. Raises ValueError with the whole sentence when the
-    bytes cannot be read or the window asked for is not there.
+    ``extension`` is Galaxy's. ``is_html`` says whether that datatype is HTML; it is asked
+    only of text, since it may cost a request. Raises ValueError with the whole sentence when
+    the bytes cannot be read or the window asked for is not there.
     """
     limitations: list[str] = []
     figures: list[dict[str, Any]] = []
@@ -408,7 +411,7 @@ def read_report(
             text = raw.decode("utf-8-sig", errors="replace")
             limitations.append(REPLACED)
         text = _ANSI.sub("", text)
-        if extension == "html":
+        if is_html():
             kind = "html"
             parser = _ReportHTML()
             parser.feed(text)
