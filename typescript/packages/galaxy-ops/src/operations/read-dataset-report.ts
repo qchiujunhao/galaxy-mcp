@@ -123,7 +123,7 @@ export const readDatasetReportOp: Operation<typeof input, { report: DatasetRepor
   domain: "datasets",
   summary:
     "Read a finished dataset's content as evidence: text, tables, HTML reports, PDF pages and " +
-    "pictures. Text comes maxChars at a time: follow next_offset, and in a PDF next_page with " +
+    "pictures. Text comes up to maxChars at a time: follow next_offset, and in a PDF next_page with " +
     "offset 0; source_sha256 tells whether the dataset changed between reads. HTML (FastQC, " +
     "MultiQC) is read as its text plus a list of figures. includeImage adds a picture to look " +
     "at: the PDF page, the image dataset, or the HTML figure at imageIndex. Gzip is " +
