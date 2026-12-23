@@ -187,6 +187,14 @@ describe("read_dataset_report on HTML", () => {
     expect(window.text).toBe("General statistics\n\nA\t97%\nB two\t1");
   });
 
+  it("keeps the whitespace of preformatted text", async () => {
+    const page =
+      "<p>Counts</p>\n<pre>\ngene\tcount\nBRCA1\t  12\n\n\nTP53\t7\n</pre>" +
+      "<p>after   this</p><textarea>a  b</textarea>";
+    const { window } = await read(new TextEncoder().encode(page), "html", ask());
+    expect(window.text).toBe("Counts\n\ngene\tcount\nBRCA1\t  12\n\n\nTP53\t7\n\n\nafter this\na  b");
+  });
+
   it("returns the embedded figure asked for as a PNG", async () => {
     const { picture } = await read(fastqcHtml(tinyPng()), "html", ask({ includeImage: true }));
     expect(picture!.mimeType).toBe("image/png");

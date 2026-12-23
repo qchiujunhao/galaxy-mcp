@@ -52,6 +52,8 @@ const HIDDEN = words("head script style noscript iframe object embed form templa
 const BLOCKS = words(
   "div p section article header footer h1 h2 h3 h4 h5 h6 ul ol li dl dt dd blockquote pre table caption tr br hr",
 );
+/** Elements whose text a browser shows with its whitespace as it is. */
+const PREFORMATTED = words("pre textarea");
 const DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/=\s]+)$/i;
 /**
  * The control bytes text has: tab, newline, form feed, carriage return, and the escape that
@@ -342,11 +344,22 @@ function dataImage(src: string): Uint8Array | null {
   return sniff(raw) === `image/${match[1]!.toLowerCase()}` && readablePicture(raw) ? raw : null;
 }
 
+/** Spaces run together, none beside a tab or a line break, and at most one blank line. */
+const fold = (text: string) =>
+  text
+    .replace(/ {2,}/g, " ")
+    .replace(/ *([\t\n]) */g, "$1")
+    .replace(/\n{3,}/g, "\n\n");
+
 /** An HTML report's visible text, with block breaks, headings and table cells kept. */
 function readHtml(html: string) {
   // [tag, hidden] for every open element: text inside a hidden one is not read.
   const stack: [string, boolean][] = [];
-  const parts: string[] = [];
+  // Text inside a PREFORMATTED element is kept as it is, so it goes in as an object.
+  const parts: (string | { preformatted: string })[] = [];
+  // Whether the last thing read was a PREFORMATTED start tag, whose line break right after it
+  // HTML drops.
+  let preformattedStart = false;
   const figures: Figure[] = [];
   const sources = new Map<number, Uint8Array>();
   let figureCount = 0;
@@ -358,6 +371,7 @@ function readHtml(html: string) {
   const parser = new Parser(
     {
       onopentag(tag, attributes) {
+        preformattedStart = PREFORMATTED.has(tag);
         const hidden = !shown() || HIDDEN.has(tag) || "hidden" in attributes;
         // A block inside a table cell is only a space, so its row stays on one line.
         const withinCell = inCell();
@@ -387,6 +401,7 @@ function readHtml(html: string) {
       // they close nothing that was read and add no break.
       onclosetag(tag, implied) {
         if (VOID.has(tag)) return;
+        preformattedStart = false;
         // Rows are set apart by their start tags alone, so a table has no blank lines in it.
         const breaks = !implied && shown() && BLOCKS.has(tag) && tag !== "tr";
         for (let i = stack.length - 1; i >= 0; i--) {
@@ -398,19 +413,28 @@ function readHtml(html: string) {
         if (breaks) parts.push(inCell() ? " " : "\n");
       },
       ontext(text) {
-        if (shown()) parts.push(text.replace(SPACE, " "));
+        const start = preformattedStart;
+        preformattedStart = false;
+        if (!shown()) return;
+        if (stack.some(([tag]) => PREFORMATTED.has(tag))) {
+          parts.push({ preformatted: start && text.startsWith("\n") ? text.slice(1) : text });
+        } else parts.push(text.replace(SPACE, " "));
       },
     },
     { decodeEntities: true },
   );
   parser.end(html);
-  // One line per block and per table row, cells split by tabs.
-  const text = parts
-    .join("")
-    .replace(/ {2,}/g, " ")
-    .replace(/ *([\t\n]) */g, "$1")
-    .replace(/\n{3,}/g, "\n\n");
-  return { text: pyStrip(text), figures, sources, figureCount, mergedCells };
+  // One line per block and per table row, cells split by tabs; preformatted text as it is.
+  let text = "";
+  let loose = "";
+  for (const part of parts) {
+    if (typeof part === "string") loose += part;
+    else {
+      text += fold(loose) + part.preformatted;
+      loose = "";
+    }
+  }
+  return { text: pyStrip(text + fold(loose)), figures, sources, figureCount, mergedCells };
 }
 
 // -- PDF -----------------------------------------------------------------------------------

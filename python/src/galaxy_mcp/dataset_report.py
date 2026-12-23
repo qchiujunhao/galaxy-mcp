@@ -51,6 +51,8 @@ HIDDEN |= {"svg", "math", "canvas", "audio", "video"}
 BLOCKS = {"div", "p", "section", "article", "header", "footer", "ul", "ol", "li", "dl", "dt"}
 BLOCKS |= {"dd", "blockquote", "pre", "table", "caption", "tr", "br", "hr"}
 BLOCKS |= {f"h{level}" for level in range(1, 7)}
+# Elements whose text a browser shows with its whitespace as it is.
+PREFORMATTED = {"pre", "textarea"}
 # Which open elements a start tag closes when their end tag was left out, as htmlparser2
 # (the TypeScript server's parser) closes them.
 _PARAGRAPH = {"p"}
@@ -129,6 +131,17 @@ HTML_FIGURES = (
 
 # PDFium is not thread-safe, and the server runs tools on worker threads.
 _PDFIUM = threading.Lock()
+
+
+class _Preformatted(str):
+    """Text inside a PREFORMATTED element, read with its whitespace as it is."""
+
+
+def _fold(text: str) -> str:
+    """Spaces run together, none beside a tab or a line break, and at most one blank line."""
+    text = re.sub(r" {2,}", " ", text)
+    text = re.sub(r" *([\t\n]) *", r"\1", text)
+    return re.sub(r"\n{3,}", "\n\n", text)
 
 
 @dataclass
@@ -241,6 +254,9 @@ class _ReportHTML(HTMLParser):
         # (tag, hidden) for every open element: text inside a hidden one is not read.
         self.stack: list[tuple[str, bool]] = []
         self.parts: list[str] = []
+        # Whether the last thing read was a PREFORMATTED start tag, whose line break right
+        # after it HTML drops.
+        self.preformatted_start = False
         self.figures: list[dict[str, Any]] = []
         self.sources: dict[int, bytes] = {}
         self.figure_count = 0
@@ -252,12 +268,22 @@ class _ReportHTML(HTMLParser):
         return any(tag in ("td", "th") for tag, _ in self.stack)
 
     def text(self) -> str:
-        """The text read, one line per block and per table row, cells split by tabs."""
-        text = re.sub(r" {2,}", " ", "".join(self.parts))
-        text = re.sub(r" *([\t\n]) *", r"\1", text)
-        return re.sub(r"\n{3,}", "\n\n", text).strip()
+        """The text read, one line per block and per table row, cells split by tabs.
+
+        Preformatted text is kept as it is; everything around it is folded.
+        """
+        pieces: list[str] = []
+        loose: list[str] = []
+        for part in self.parts:
+            if isinstance(part, _Preformatted):
+                pieces += [_fold("".join(loose)), part]
+                loose = []
+            else:
+                loose.append(part)
+        return ("".join(pieces) + _fold("".join(loose))).strip()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.preformatted_start = tag in PREFORMATTED
         attributes = dict(attrs)
         # An end tag HTML lets an author leave out, closed as the other server's parser
         # closes it: without this a <body> after an unclosed <head> stayed hidden.
@@ -302,6 +328,7 @@ class _ReportHTML(HTMLParser):
             self.handle_endtag(tag)
 
     def handle_endtag(self, tag: str) -> None:
+        self.preformatted_start = False
         shown = not self.stack or not self.stack[-1][1]
         for index in range(len(self.stack) - 1, -1, -1):
             if self.stack[index][0] == tag:
@@ -312,7 +339,12 @@ class _ReportHTML(HTMLParser):
             self.parts.append(" " if self.in_cell() else "\n")
 
     def handle_data(self, data: str) -> None:
-        if not self.stack or not self.stack[-1][1]:
+        start, self.preformatted_start = self.preformatted_start, False
+        if self.stack and self.stack[-1][1]:
+            return
+        if any(tag in PREFORMATTED for tag, _ in self.stack):
+            self.parts.append(_Preformatted(data[1:] if start and data[:1] == "\n" else data))
+        else:
             self.parts.append(_SPACE.sub(" ", data))
 
 

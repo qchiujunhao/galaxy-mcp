@@ -108,6 +108,15 @@ class TestHtml:
         window, _ = read(page, "html")
         assert window["text"] == "General statistics\n\nA\t97%\nB two\t1"
 
+    def test_keeps_the_whitespace_of_preformatted_text(self):
+        page = (
+            b"<p>Counts</p>\n<pre>\ngene\tcount\nBRCA1\t  12\n\n\nTP53\t7\n</pre>"
+            b"<p>after   this</p><textarea>a  b</textarea>"
+        )
+        window, _ = read(page, "html")
+        table = "gene\tcount\nBRCA1\t  12\n\n\nTP53\t7\n"
+        assert window["text"] == f"Counts\n\n{table}\n\nafter this\na  b"
+
     def test_reads_the_body_after_a_head_left_open(self):
         window, _ = read(b"<html><head><title>T</title><body><p>Visible</p></body></html>", "html")
         assert window["text"] == "Visible"
