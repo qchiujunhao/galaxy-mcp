@@ -56,6 +56,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `read_dataset_report` reads a finished dataset as evidence, from the bytes Galaxy stores
+  (`GET /api/datasets/{id}/display?raw=true`, up to 20 MB): text, tables, JSON, XML and
+  Markdown; gzip, decompressed; HTML reports such as FastQC's and MultiQC's as their visible
+  text with their figures listed; PDFs a page at a time. Text comes `max_chars` (at most
+  50,000) characters at a time from `offset`, with `next_offset`, and for a PDF `next_page`,
+  to read on, and `source_sha256` says whether the dataset changed between reads.
+  `include_image` adds an MCP image content block: the PDF page, a PNG or JPEG dataset, or the
+  HTML figure at `image_index`, scaled to at most 1568 pixels and 75,000 bytes; small GIF and
+  WebP pictures go as they are. Binary datasets and other image formats are refused with a
+  pointer to `get_dataset_details`. It adds Pillow and pypdfium2 as dependencies.
 - `create_collection` groups datasets already in a history into a new `list`, `paired` or
   `list:paired` collection (`POST /api/histories/{id}/contents`), so reads uploaded one file
   at a time can go to a workflow or a batch tool run as one input. Each element is an object:
