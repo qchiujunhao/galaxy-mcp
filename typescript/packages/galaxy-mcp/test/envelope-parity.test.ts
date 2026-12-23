@@ -31,6 +31,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import { crc32, deflateSync } from "node:zlib";
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -282,6 +283,83 @@ describe("a picture follows the envelope", () => {
     expect(image.mimeType).toBe("image/png");
     expect(Buffer.from(image.data, "base64").subarray(1, 4).toString()).toBe("PNG");
     expect(content[0]!.text).not.toContain(image.data);
+  });
+});
+
+/** A PNG of noise, which no encoder compresses well, written with node:zlib alone. */
+function noisyPng(width: number, height: number): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const rows = Buffer.alloc((width * 3 + 1) * height);
+  let seed = 1;
+  for (let i = 0; i < rows.length; i++) {
+    if (i % (width * 3 + 1) === 0) continue;
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    rows[i] = seed & 255;
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+describe("a whole result stays within what a client takes", () => {
+  const baseUrl = "https://galaxy.example/";
+  const figure = noisyPng(1200, 900).toString("base64");
+  const rows = Array.from(
+    { length: 4000 },
+    (_, i) => `<tr><td>sample_${i}</td><td>"${(i * 37) % 1000}" \\ ${(i / 7).toFixed(3)}</td><td>PASS</td></tr>`,
+  ).join("");
+  const cases: [string, Buffer, string, boolean][] = [
+    [
+      "the widest window with a picture",
+      Buffer.from(
+        `<html><body><h1>Report</h1><img alt="Coverage" src="data:image/png;base64,${figure}">` +
+          `<table>${rows}</table></body></html>`,
+      ),
+      "html",
+      true,
+    ],
+    ["text JSON escapes heavily", Buffer.from('"quoted\\"\t'.repeat(20000)), "tabular", false],
+  ];
+  it.each(cases)("%s", async (_label, body, extension, includeImage) => {
+    arrange({
+      baseUrl,
+      routes: [
+        {
+          method: "GET",
+          path: "/api/datasets/d1",
+          query: {},
+          status: 200,
+          headers: {},
+          body: { name: "report", state: "ok", file_ext: extension, file_size: body.length },
+        },
+        { method: "GET", path: "/api/datasets/d1/display", query: {}, status: 200, headers: {}, bodyBase64: body.toString("base64") },
+        { method: "GET", path: "/api/datatypes/types_and_mapping", query: {}, status: 200, headers: {}, body: {} },
+      ],
+    });
+    const result = await callThroughMcp(baseUrl, "read_dataset_report", {
+      dataset_id: "d1",
+      max_chars: 50000,
+      include_image: includeImage,
+    });
+    expect(result.isError).toBe(false);
+    expect(JSON.stringify(result).length).toBeLessThan(150_000);
+    const { data } = JSON.parse(result.content[0]!.text!) as { data: { next_offset: number; characters_returned: number } };
+    expect(data.next_offset).toBe(data.characters_returned);
+    expect(data.characters_returned).toBeLessThan(50000);
   });
 });
 

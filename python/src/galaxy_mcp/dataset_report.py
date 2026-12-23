@@ -14,6 +14,7 @@ import base64
 import binascii
 import gzip
 import io
+import json
 import re
 import threading
 from collections.abc import Callable
@@ -29,6 +30,13 @@ MAX_CHARS = 50_000
 # A picture travels base64-encoded in the same tool result as the text, and clients cap a
 # result near 150,000 characters: 75,000 bytes is 100,000 characters of base64.
 IMAGE_BYTES = 75_000
+# What a client takes in one tool result, in characters, base64 included.
+RESULT_CHARS = 150_000
+# A picture of IMAGE_BYTES as base64.
+PICTURE_CHARS = (IMAGE_BYTES + 2) // 3 * 4
+# What a result may cost as result_size counts it: the rest is left for the result's own JSON
+# around its blocks, and the name of the Galaxy that answered when there are several.
+RESULT_BUDGET = RESULT_CHARS - 2_000
 # The longest side a model looks at; anything larger is scaled down before it sees it.
 IMAGE_EDGE = 1568
 MAX_FIGURES = 100
@@ -107,6 +115,10 @@ IMAGE_NOT_ASKED = "Pass include_image to see the picture."
 TEXT_HAS_NO_IMAGE = "A text dataset has no image to return."
 GZIP_CUT = f"Only the first {MAX_DATASET_BYTES} bytes of the decompressed content were read."
 REPLACED = "The text is not valid UTF-8; replacement characters may hide some of it."
+TEXT_CUT = (
+    f"The text stops before max_chars to keep the result within {RESULT_CHARS} characters; "
+    "read on from next_offset."
+)
 HTML_STATIC = (
     "Only the HTML's own text is read: scripts, styles, external files and SVG, canvas or "
     "interactive charts are not."
@@ -364,12 +376,13 @@ def read_report(
     *,
     page: int,
     offset: int,
-    max_chars: int,
     include_image: bool,
     image_index: int,
     is_html: Callable[[], bool],
 ) -> tuple[dict[str, Any], Picture | None]:
-    """What the tool answers about these bytes, and the picture to send beside it, if any.
+    """What these bytes read as, the whole text with it, and the picture to send, if any.
+
+    ``window`` then takes the part of the text one result carries.
 
     ``extension`` is Galaxy's. ``is_html`` says whether that datatype is HTML; it is asked
     only of text, since it may cost a request. Raises ValueError with the whole sentence when
@@ -440,20 +453,13 @@ def read_report(
             if include_image:
                 limitations.append(TEXT_HAS_NO_IMAGE)
 
-    total = len(text)
-    if offset > total:
+    if offset > len(text):
         raise ValueError(
-            f"offset {offset} is past the end of the text, which has {total} characters."
+            f"offset {offset} is past the end of the text, which has {len(text)} characters."
         )
-    excerpt = text[offset : offset + max_chars]
-    end = offset + len(excerpt)
     return {
         "kind": kind,
-        "text": excerpt,
-        "offset": offset,
-        "characters_returned": len(excerpt),
-        "total_characters": total,
-        "next_offset": end if end < total else None,
+        "text": text,
         "page": page,
         "page_count": page_count,
         "next_page": page + 1 if page < page_count else None,
@@ -461,3 +467,62 @@ def read_report(
         "image_returned": shown is not None,
         "limitations": limitations,
     }, shown
+
+
+def result_size(envelope_json: str, picture: bool) -> int:
+    """How many characters a result takes, counted the way that makes it largest.
+
+    The envelope goes as a text block, which the wire escapes as a JSON string once more,
+    and again as structured content; a picture is counted at its largest, PICTURE_CHARS,
+    so the window does not depend on how well one server's encoder compressed it.
+    """
+    escaped = json.dumps(envelope_json, ensure_ascii=False)
+    return len(escaped) + len(envelope_json) + (PICTURE_CHARS if picture else 0)
+
+
+def window(
+    report: dict[str, Any], offset: int, max_chars: int, size: Callable[[dict[str, Any]], int]
+) -> dict[str, Any]:
+    """The data to send: report's text from offset, as much of max_chars as fits.
+
+    ``size`` measures a result carrying the data, and the text is cut until that is within
+    RESULT_BUDGET. Every character of the text costs at least two (once in the envelope and
+    once in its escaped copy), so cutting half the overshoot in characters always gets
+    there. Only a window already cut to nothing loses figures from the end of the list.
+    """
+    text = report["text"]
+    total = len(text)
+    figures = report["figures"]
+    count, listed = max_chars, len(figures)
+    while True:
+        excerpt = text[offset : offset + count]
+        end = offset + len(excerpt)
+        limitations = list(report["limitations"])
+        if end < total and count < max_chars:
+            limitations.append(TEXT_CUT)
+        if listed < len(figures):
+            limitations.append(
+                f"Only the first {listed} figures are listed, to keep the result within its "
+                "size limit."
+            )
+        data = {
+            "kind": report["kind"],
+            "text": excerpt,
+            "offset": offset,
+            "characters_returned": len(excerpt),
+            "total_characters": total,
+            "next_offset": end if end < total else None,
+            "page": report["page"],
+            "page_count": report["page_count"],
+            "next_page": report["next_page"],
+            "figures": figures[:listed],
+            "image_returned": report["image_returned"],
+            "limitations": limitations,
+        }
+        over = size(data) - RESULT_BUDGET
+        if over <= 0 or (count == 0 and listed == 0):
+            return data
+        if count > 0:
+            count = max(0, count - (over + 1) // 2)
+        else:
+            listed -= 1

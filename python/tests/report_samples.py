@@ -89,3 +89,16 @@ def fastqc_html(figure: bytes) -> str:
         '<img alt="Logo" src="logo.png"><div hidden>not shown</div>'
         "<p>Fish &amp; chips</p></body></html>"
     )
+
+
+def big_table_html(figure: bytes, rows: int) -> bytes:
+    """A report with one embedded figure over a table that JSON has to escape a good deal of."""
+    encoded = base64.b64encode(figure).decode()
+    body = "".join(
+        f'<tr><td>sample_{i}</td><td>"{i * 37 % 1000}" \\ {i / 7:.3f}</td><td>PASS</td></tr>'
+        for i in range(rows)
+    )
+    return (
+        f'<html><body><h1>Report</h1><img alt="Coverage" src="data:image/png;base64,{encoded}">'
+        f"<table>{body}</table></body></html>"
+    ).encode()

@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import gzip
 import io
+import json
 from unittest.mock import Mock
 
 import pytest
@@ -18,16 +19,26 @@ from mcp.types import ImageContent, TextContent
 from PIL import Image
 
 from galaxy_mcp import server
-from galaxy_mcp.dataset_report import IMAGE_BYTES, IMAGE_EDGE, MAX_DATASET_BYTES, read_report
+from galaxy_mcp.dataset_report import (
+    IMAGE_BYTES,
+    IMAGE_EDGE,
+    MAX_DATASET_BYTES,
+    RESULT_CHARS,
+    read_report,
+    window,
+)
 
 from . import report_samples
 from .test_helpers import read_dataset_report_fn
 
 
-def read(raw: bytes, extension: str, **over):
-    request = {"page": 1, "offset": 0, "max_chars": 20000, "include_image": False}
-    is_html = lambda: extension == "html"  # noqa: E731
-    return read_report(raw, extension, image_index=0, is_html=is_html, **{**request, **over})
+def read(raw: bytes, extension: str, *, max_chars: int = 20000, **over):
+    """read_report and a window of max_chars, with HTML known by its extension alone."""
+    request = {"page": 1, "offset": 0, "include_image": False, **over}
+    report, picture = read_report(
+        raw, extension, image_index=0, is_html=lambda: extension == "html", **request
+    )
+    return window(report, request["offset"], max_chars, lambda _: 0), picture
 
 
 def opened(data: bytes) -> Image.Image:
@@ -250,3 +261,41 @@ def test_a_redirect_is_refused_rather_than_read_as_the_dataset(galaxy):
     galaxy.make_get_request.return_value = login
     with pytest.raises(ValueError, match="Galaxy answered 302 and redirects are not followed"):
         read_dataset_report_fn("d1")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("body", "extension", "include_image"),
+    [
+        (
+            report_samples.big_table_html(report_samples.png(2000, 1500, noisy=True), 4000),
+            "html",
+            True,
+        ),
+        (b'"quoted\\"\t' * 20000, "tabular", False),
+    ],
+    ids=["widest_window_with_a_picture", "text_json_escapes_heavily"],
+)
+async def test_a_whole_result_stays_within_what_a_client_takes(
+    galaxy, body, extension, include_image
+):
+    galaxy.datasets.show_dataset.return_value = {
+        "name": "report",
+        "state": "ok",
+        "file_ext": extension,
+        "file_size": len(body),
+    }
+    galaxy.make_get_request.side_effect = lambda url, **_: (
+        Mock(status_code=200, json=lambda: {"datatypes_mapping": {}})
+        if "/datatypes/" in url
+        else Mock(status_code=200, content=body)
+    )
+    arguments = {"dataset_id": "d1", "max_chars": 50000, "include_image": include_image}
+    async with Client(server.mcp, mode="legacy") as client:
+        result = await client.call_tool_mcp("read_dataset_report", arguments)
+    assert not result.is_error
+    # The whole result as it goes over the wire, structured content and picture included.
+    assert len(result.model_dump_json(by_alias=True, exclude_none=True)) < RESULT_CHARS
+    data = json.loads(result.content[0].text)["data"]
+    assert data["next_offset"] == data["characters_returned"] < 50000
+    assert data["limitations"][-1].startswith("The text stops before max_chars")

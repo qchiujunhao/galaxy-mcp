@@ -27,6 +27,15 @@ export const MAX_CHARS = 50_000;
  * result near 150,000 characters: 75,000 bytes is 100,000 characters of base64.
  */
 export const IMAGE_BYTES = 75_000;
+/** What a client takes in one tool result, in characters, base64 included. */
+export const RESULT_CHARS = 150_000;
+/** A picture of IMAGE_BYTES as base64. */
+const PICTURE_CHARS = Math.ceil(IMAGE_BYTES / 3) * 4;
+/**
+ * What a result may cost as resultSize counts it: the rest is left for the result's own JSON
+ * around its blocks, and the name of the Galaxy that answered when there are several.
+ */
+const RESULT_BUDGET = RESULT_CHARS - 2_000;
 /** The longest side a model looks at; anything larger is scaled down before it sees it. */
 export const IMAGE_EDGE = 1568;
 const MAX_FIGURES = 100;
@@ -79,6 +88,9 @@ const IMAGE_NOT_ASKED = "Pass include_image to see the picture.";
 const TEXT_HAS_NO_IMAGE = "A text dataset has no image to return.";
 const GZIP_CUT = `Only the first ${MAX_DATASET_BYTES} bytes of the decompressed content were read.`;
 const REPLACED = "The text is not valid UTF-8; replacement characters may hide some of it.";
+const TEXT_CUT =
+  `The text stops before max_chars to keep the result within ${RESULT_CHARS} characters; ` +
+  "read on from next_offset.";
 const HTML_STATIC =
   "Only the HTML's own text is read: scripts, styles, external files and SVG, canvas or " +
   "interactive charts are not.";
@@ -107,6 +119,18 @@ export interface ReportWindow {
   characters_returned: number;
   total_characters: number;
   next_offset: number | null;
+  page: number;
+  page_count: number;
+  next_page: number | null;
+  figures: Figure[];
+  image_returned: boolean;
+  limitations: string[];
+}
+
+/** What a dataset reads as, with the whole of its text, before `window` cuts it. */
+export interface ReportRead {
+  kind: ReportWindow["kind"];
+  text: string;
   page: number;
   page_count: number;
   next_page: number | null;
@@ -465,7 +489,8 @@ function looksBinary(raw: Uint8Array): boolean {
 }
 
 /**
- * What the tool answers about these bytes, and the picture to send beside it, if any.
+ * What these bytes read as, the whole text with it, and the picture to send, if any. `window`
+ * then takes the part of the text one result carries.
  *
  * `extension` is Galaxy's. `isHtml` says whether that datatype is HTML; it is asked only of
  * text, since it may cost a request. Throws GalaxyValidationError with the whole sentence when
@@ -474,9 +499,9 @@ function looksBinary(raw: Uint8Array): boolean {
 export async function readReport(
   raw: Uint8Array,
   extension: string,
-  { page, offset, maxChars, includeImage, imageIndex }: ReportRequest,
+  { page, offset, includeImage, imageIndex }: ReportRequest,
   isHtml: () => Promise<boolean>,
-): Promise<{ window: ReportWindow; picture: Picture | null }> {
+): Promise<{ report: ReportRead; picture: Picture | null }> {
   const limitations: string[] = [];
   let figures: Figure[] = [];
   let shown: Picture | null = null;
@@ -539,22 +564,15 @@ export async function readReport(
     }
   }
 
-  const total = codePoints(text);
-  if (offset > total) {
-    throw new GalaxyValidationError(`offset ${offset} is past the end of the text, which has ${total} characters.`);
+  if (offset > codePoints(text)) {
+    throw new GalaxyValidationError(
+      `offset ${offset} is past the end of the text, which has ${codePoints(text)} characters.`,
+    );
   }
-  const start = advance(text, offset);
-  const excerpt = text.slice(start, advance(text, maxChars, start));
-  const returned = codePoints(excerpt);
-  const end = offset + returned;
   return {
-    window: {
+    report: {
       kind,
-      text: excerpt,
-      offset,
-      characters_returned: returned,
-      total_characters: total,
-      next_offset: end < total ? end : null,
+      text,
       page,
       page_count: pageCount,
       next_page: page < pageCount ? page + 1 : null,
@@ -564,4 +582,65 @@ export async function readReport(
     },
     picture: shown,
   };
+}
+
+/**
+ * How many characters a result takes, counted the way that makes it largest.
+ *
+ * The envelope goes as a text block, which the wire escapes as a JSON string once more, and
+ * the Python server sends it again as structured content; a picture is counted at its
+ * largest, PICTURE_CHARS, so the window does not depend on how well one server's encoder
+ * compressed it. Both servers count the same, so they cut a window in the same place.
+ */
+export function resultSize(envelopeJson: string, picture: boolean): number {
+  return codePoints(JSON.stringify(envelopeJson)) + codePoints(envelopeJson) + (picture ? PICTURE_CHARS : 0);
+}
+
+/**
+ * The data to send: report's text from offset, as much of maxChars as fits.
+ *
+ * `size` measures a result carrying the data, and the text is cut until that is within
+ * RESULT_BUDGET. Every character of the text costs at least two (once in the envelope and
+ * once in its escaped copy), so cutting half the overshoot in characters always gets there.
+ * Only a window already cut to nothing loses figures from the end of the list.
+ */
+export function window(
+  report: ReportRead,
+  offset: number,
+  maxChars: number,
+  size: (data: ReportWindow) => number,
+): ReportWindow {
+  const { text, figures } = report;
+  const total = codePoints(text);
+  const start = advance(text, offset);
+  let count = maxChars;
+  let listed = figures.length;
+  for (;;) {
+    const excerpt = text.slice(start, advance(text, count, start));
+    const returned = codePoints(excerpt);
+    const end = offset + returned;
+    const limitations = [...report.limitations];
+    if (end < total && count < maxChars) limitations.push(TEXT_CUT);
+    if (listed < figures.length) {
+      limitations.push(`Only the first ${listed} figures are listed, to keep the result within its size limit.`);
+    }
+    const data: ReportWindow = {
+      kind: report.kind,
+      text: excerpt,
+      offset,
+      characters_returned: returned,
+      total_characters: total,
+      next_offset: end < total ? end : null,
+      page: report.page,
+      page_count: report.page_count,
+      next_page: report.next_page,
+      figures: figures.slice(0, listed),
+      image_returned: report.image_returned,
+      limitations,
+    };
+    const over = size(data) - RESULT_BUDGET;
+    if (over <= 0 || (count === 0 && listed === 0)) return data;
+    if (count > 0) count = Math.max(0, count - Math.ceil(over / 2));
+    else listed--;
+  }
 }

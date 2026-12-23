@@ -1,7 +1,7 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 337,
+  "caseCount": 338,
   "failureCaseCount": 123,
   "cases": [
     {
@@ -1582,6 +1582,19 @@
       },
       "envelope": "read_dataset_report/html_figure_not_embedded.json",
       "replies": "read_dataset_report/html_report.galaxy.json"
+    },
+    {
+      "tool": "read_dataset_report",
+      "case": "cut_to_fit",
+      "note": "the widest window and a picture: the text is cut so the whole result stays in bounds",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000113",
+        "max_chars": 50000,
+        "include_image": true
+      },
+      "envelope": "read_dataset_report/cut_to_fit.json",
+      "replies": "read_dataset_report/cut_to_fit.galaxy.json"
     },
     {
       "tool": "read_dataset_report",

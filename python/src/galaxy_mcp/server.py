@@ -50,7 +50,14 @@ from galaxy_mcp.auth import (
     get_active_session,
 )
 from galaxy_mcp.client import GalaxyInstance, normalize_galaxy_url
-from galaxy_mcp.dataset_report import MAX_DATASET_BYTES, USE_DETAILS, check_request, read_report
+from galaxy_mcp.dataset_report import (
+    MAX_DATASET_BYTES,
+    USE_DETAILS,
+    check_request,
+    read_report,
+    result_size,
+    window,
+)
 from galaxy_mcp.http_security import (
     ALLOW_UNAUTHENTICATED_ENV,
     ALLOWED_HOSTS_ENV,
@@ -4297,32 +4304,40 @@ def read_dataset_report(
         extension,
         page=page,
         offset=offset,
-        max_chars=max_chars,
         include_image=include_image,
         image_index=image_index,
         is_html=lambda: extension == "html" or _is_html_datatype(gi, extension),
     )
-    end = report["offset"] + report["characters_returned"]
-    where = f", page {page} of {report['page_count']}" if report["kind"] == "pdf" else ""
-    span = (
-        ""
-        if report["kind"] == "image"
-        else f": characters {report['offset']} to {end} of {report['total_characters']}"
-    )
-    result = GalaxyResult(
-        data={
-            "dataset_id": dataset_id,
-            "name": name,
-            "extension": dataset.get("file_ext"),
-            "source_sha256": hashlib.sha256(raw).hexdigest(),
-            **report,
-        },
-        success=True,
-        message=(
-            f"Read {report['kind']} dataset '{name}'{where}{span}"
-            + (", with a picture" if shown is not None else "")
-        ),
-    )
+    digest = hashlib.sha256(raw).hexdigest()
+
+    def envelope(data: dict[str, Any]) -> GalaxyResult:
+        end = data["offset"] + data["characters_returned"]
+        where = f", page {page} of {data['page_count']}" if data["kind"] == "pdf" else ""
+        span = (
+            ""
+            if data["kind"] == "image"
+            else f": characters {data['offset']} to {end} of {data['total_characters']}"
+        )
+        return GalaxyResult(
+            data={
+                "dataset_id": dataset_id,
+                "name": name,
+                "extension": dataset.get("file_ext"),
+                "source_sha256": digest,
+                **data,
+            },
+            success=True,
+            message=(
+                f"Read {data['kind']} dataset '{name}'{where}{span}"
+                + (", with a picture" if shown is not None else "")
+            ),
+        )
+
+    def measure(data: dict[str, Any]) -> int:
+        sent = pydantic_core.to_json(envelope(data), fallback=str).decode()
+        return result_size(sent, shown is not None)
+
+    result = envelope(window(report, offset, max_chars, measure))
     answer = ToolResult(structured_content=result)
     if shown is not None:
         answer.content.append(

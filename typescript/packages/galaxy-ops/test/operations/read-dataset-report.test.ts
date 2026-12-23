@@ -7,7 +7,14 @@ import { gzipSync } from "node:zlib";
 import { describe, it, expect } from "vitest";
 import { decode as decodePng, encode as encodePng } from "fast-png";
 import jpeg from "jpeg-js";
-import { IMAGE_BYTES, IMAGE_EDGE, MAX_DATASET_BYTES, readReport, type ReportRequest } from "../../src/dataset-report";
+import {
+  IMAGE_BYTES,
+  IMAGE_EDGE,
+  MAX_DATASET_BYTES,
+  readReport,
+  window,
+  type ReportRequest,
+} from "../../src/dataset-report";
 import { readDatasetReportOp } from "../../src/operations/read-dataset-report";
 import { runWithEnvelope } from "../../src/operations/registry";
 import { GalaxyValidationError } from "../../src/errors";
@@ -23,9 +30,11 @@ const ask = (over: Partial<ReportRequest> = {}): ReportRequest => ({
   ...over,
 });
 
-/** readReport, with HTML known by its extension alone. */
-const read = (raw: Uint8Array, extension: string, request: ReportRequest) =>
-  readReport(raw, extension, request, async () => extension === "html");
+/** readReport and a window of maxChars, with HTML known by its extension alone. */
+async function read(raw: Uint8Array, extension: string, request: ReportRequest) {
+  const { report, picture } = await readReport(raw, extension, request, async () => extension === "html");
+  return { window: window(report, request.offset, request.maxChars, () => 0), picture };
+}
 
 /** One page of 7-point type in two columns, as dense as a journal article. */
 function paperPdf(): Uint8Array {
