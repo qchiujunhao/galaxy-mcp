@@ -91,6 +91,16 @@ class TestPictures:
         assert width <= IMAGE_EDGE
         assert width / height == pytest.approx(2000 / 1500, abs=0.05)
 
+    def test_keeps_the_levels_of_a_16_bit_grey_png(self):
+        grey = Image.new("I;16", (3, 1))
+        for x, level in enumerate((256, 16384, 32768)):
+            grey.putpixel((x, 0), level)
+        encoded = io.BytesIO()
+        grey.save(encoded, format="PNG")
+        _, picture = read(encoded.getvalue(), "png", include_image=True)
+        shown = opened(picture.data).convert("L")
+        assert [shown.getpixel((x, 0)) for x in range(3)] == [1, 64, 128]
+
     def test_passes_a_small_gif_through_and_refuses_a_large_one(self):
         gif = b"GIF89a" + bytes(40)
         _, picture = read(gif, "gif", include_image=True)

@@ -142,6 +142,10 @@ def fit(image: Image.Image) -> Picture:
     PNG when it fits, because it keeps text and lines sharp; otherwise JPEG at falling
     quality, and then half the size again until something fits.
     """
+    if image.mode.startswith("I"):
+        # 16-bit grey: Pillow would clip every level above 255 to white, so keep the high
+        # byte, as the other server does.
+        image = image.convert("I").point(lambda level: level * (1 / 256)).convert("L")
     rgba = image.convert("RGBA")
     scale = min(1.0, IMAGE_EDGE / max(rgba.size))
     width, height = (max(1, int(side * scale)) for side in rgba.size)
