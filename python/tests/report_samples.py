@@ -6,6 +6,8 @@ import base64
 import io
 from typing import Any
 
+from PIL import Image
+
 
 def paper_pdf() -> bytes:
     """One page of 7-point type in two columns, as dense as a journal article."""
@@ -55,6 +57,20 @@ def pdf(pages: list[str], *, stream: bytes | None = None) -> bytes:
         b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
     )
     return out.getvalue()
+
+
+def png(width: int, height: int, *, noisy: bool = False) -> bytes:
+    """A PNG: flat colour bands, or with noisy=True a gradient no PNG compresses well."""
+    image = Image.new("RGB", (width, height), (255, 255, 255))
+    if noisy:
+        image = Image.radial_gradient("L").resize((width, height)).convert("RGB")
+        image = Image.blend(image, Image.effect_noise((width, height), 80).convert("RGB"), 0.5)
+    else:
+        for x in range(0, width, max(1, width // 4)):
+            image.paste((40 * x % 256, 120, 200), (x, 0, x + max(1, width // 8), height))
+    encoded = io.BytesIO()
+    image.save(encoded, format="PNG")
+    return encoded.getvalue()
 
 
 def fastqc_html(figure: bytes) -> str:

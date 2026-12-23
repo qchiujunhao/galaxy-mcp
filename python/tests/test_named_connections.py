@@ -114,18 +114,18 @@ async def test_a_named_connection_sits_beside_the_first(galaxies):
 
 @pytest.mark.asyncio
 async def test_a_picture_stays_beside_the_envelope_that_names_its_galaxy(galaxies):
-    from .report_samples import pdf
+    from .report_samples import png
 
     eu = _galaxy("eu", galaxies)
     eu.url = f"{EU}api"
     eu.datasets = Mock()
     eu.datasets.show_dataset.return_value = {
-        "name": "qc.pdf",
+        "name": "plot.png",
         "state": "ok",
-        "file_ext": "pdf",
+        "file_ext": "png",
         "file_size": 100,
     }
-    eu.make_get_request.return_value = Mock(content=pdf(["Quality report"]), status_code=200)
+    eu.make_get_request.return_value = Mock(content=png(4, 3), status_code=200)
     by_url = {US: _galaxy("us", galaxies), EU: eu}
     with patch.object(server, "GalaxyInstance", side_effect=lambda url, **_: by_url[url]):
         async with Client(server.mcp, mode="legacy") as client:

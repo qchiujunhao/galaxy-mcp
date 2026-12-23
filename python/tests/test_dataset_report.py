@@ -1,4 +1,4 @@
-"""read_dataset_report: a window of a dataset's text and, when asked, a PDF page a model can see.
+"""read_dataset_report: a window of a dataset's text and, when asked, a picture a model can see.
 
 The golden envelopes pin the answer against the other server; these pin what the envelope
 cannot show: the pictures themselves, and the request that fetches the bytes.
@@ -37,7 +37,9 @@ from .test_helpers import read_dataset_report_fn
 def read(raw: bytes, extension: str, *, max_chars: int = 20000, **over):
     """read_report and a window of max_chars, with HTML known by its extension alone."""
     request = {"page": 1, "offset": 0, "include_image": False, **over}
-    report, picture = read_report(raw, extension, is_html=lambda: extension == "html", **request)
+    report, picture = read_report(
+        raw, extension, image_index=0, is_html=lambda: extension == "html", **request
+    )
     return window(report, request["offset"], max_chars, lambda _: 0), picture
 
 
@@ -84,8 +86,7 @@ class TestPdf:
 
 
 class TestHtml:
-    # Only listed, never read, so the start of a PNG stands in for one.
-    page = report_samples.fastqc_html(b"\x89PNG\r\n\x1a\n").encode()
+    page = report_samples.fastqc_html(report_samples.png(4, 3)).encode()
 
     def test_reads_the_visible_text_and_lists_the_figures(self):
         window, _ = read(self.page, "html")
@@ -95,8 +96,8 @@ class TestHtml:
         assert "not shown" not in window["text"]
         assert "Fish & chips" in window["text"]
         assert window["figures"] == [
-            {"index": 0, "label": "Per base quality graph"},
-            {"index": 1, "label": "Logo"},
+            {"index": 0, "label": "Per base quality graph", "available": True},
+            {"index": 1, "label": "Logo", "available": False},
         ]
 
     def test_reads_each_table_row_as_one_line_and_folds_source_whitespace(self):
@@ -119,12 +120,66 @@ class TestHtml:
     def test_folds_the_whitespace_of_a_figures_alt_text(self):
         page = b'<p>Plots</p><img alt="Per base\n      sequence   quality " src="plot.png">'
         window, _ = read(page, "html")
-        assert window["figures"] == [{"index": 0, "label": "Per base sequence quality"}]
+        assert window["figures"] == [
+            {"index": 0, "label": "Per base sequence quality", "available": False}
+        ]
         assert window["text"] == "Plots\n[Figure 0: Per base sequence quality]"
 
     def test_reads_the_body_after_a_head_left_open(self):
         window, _ = read(b"<html><head><title>T</title><body><p>Visible</p></body></html>", "html")
         assert window["text"] == "Visible"
+
+    def test_returns_the_embedded_figure_asked_for(self):
+        _, picture = read(self.page, "html", include_image=True)
+        assert picture.mime_type == "image/png"
+        assert opened(picture.data).size == (4, 3)
+
+
+class TestPictures:
+    def test_scales_a_large_png_down_and_compresses_it_under_the_limit(self):
+        big = report_samples.png(2000, 1500, noisy=True)
+        assert len(big) > IMAGE_BYTES
+        window, picture = read(big, "png", include_image=True)
+        assert window["kind"] == "image"
+        assert len(picture.data) <= IMAGE_BYTES
+        width, height = opened(picture.data).size
+        assert width <= IMAGE_EDGE
+        assert width / height == pytest.approx(2000 / 1500, abs=0.05)
+
+    def test_keeps_the_levels_of_a_16_bit_grey_png(self):
+        grey = Image.new("I;16", (3, 1))
+        for x, level in enumerate((256, 16384, 32768)):
+            grey.putpixel((x, 0), level)
+        encoded = io.BytesIO()
+        grey.save(encoded, format="PNG")
+        _, picture = read(encoded.getvalue(), "png", include_image=True)
+        shown = opened(picture.data).convert("L")
+        assert [shown.getpixel((x, 0)) for x in range(3)] == [1, 64, 128]
+
+    def test_sends_a_picture_without_colour_as_one_grey_channel(self):
+        def encoded(image: Image.Image) -> bytes:
+            out = io.BytesIO()
+            image.save(out, format="PNG")
+            return out.getvalue()
+
+        grey = Image.linear_gradient("L").resize((64, 48)).convert("RGB")
+        _, picture = read(encoded(grey), "png", include_image=True)
+        assert (picture.mime_type, opened(picture.data).mode) == ("image/png", "L")
+        assert opened(picture.data).tobytes() == grey.convert("L").tobytes()
+        _, picture = read(report_samples.png(64, 48), "png", include_image=True)
+        assert opened(picture.data).mode == "RGBA"
+
+    def test_passes_a_small_gif_through_and_refuses_a_large_one(self):
+        gif = b"GIF89a" + bytes(40)
+        _, picture = read(gif, "gif", include_image=True)
+        assert (picture.mime_type, picture.data) == ("image/gif", gif)
+        with pytest.raises(ValueError, match="Only PNG and JPEG images"):
+            read(b"GIF89a" + bytes(IMAGE_BYTES), "gif")
+
+    def test_asks_for_include_image_before_sending_one(self):
+        window, picture = read(report_samples.png(8, 8), "png")
+        assert picture is None
+        assert window["limitations"] == ["Pass include_image to see the picture."]
 
 
 class TestText:
@@ -168,19 +223,17 @@ class TestText:
 
 @pytest.fixture
 def galaxy(monkeypatch):
-    """A connected Galaxy holding one PDF dataset."""
+    """A connected Galaxy holding one PNG dataset."""
     gi = Mock()
     gi.url = "https://galaxy.example/api"
     gi.datasets.show_dataset.return_value = {
         "id": "d1",
-        "name": "qc.pdf",
+        "name": "plot.png",
         "state": "ok",
-        "file_ext": "pdf",
+        "file_ext": "png",
         "file_size": 100,
     }
-    gi.make_get_request.return_value = Mock(
-        content=report_samples.pdf(["Quality report"]), status_code=200
-    )
+    gi.make_get_request.return_value = Mock(content=report_samples.png(4, 3), status_code=200)
     monkeypatch.setattr(server, "ensure_connected", lambda: {"gi": gi})
     monkeypatch.setattr(server, "_DATATYPES_MAPPING_CACHE", {})
     return gi
@@ -265,11 +318,9 @@ def test_the_tool_asks_for_the_stored_bytes_and_sends_the_picture_beside_the_env
     assert isinstance(text, TextContent)
     assert isinstance(image, ImageContent)
     assert image.mime_type == "image/png"
-    assert max(opened(base64.b64decode(image.data)).size) == IMAGE_EDGE
+    assert opened(base64.b64decode(image.data)).size == (4, 3)
     assert image.data not in text.text
-    assert result.structured_content["message"] == (
-        "Read pdf dataset 'qc.pdf', page 1 of 1: characters 0 to 14 of 14, with a picture"
-    )
+    assert result.structured_content["message"] == "Read image dataset 'plot.png', with a picture"
 
 
 @pytest.mark.asyncio
@@ -291,13 +342,15 @@ def test_a_redirect_is_refused_rather_than_read_as_the_dataset(galaxy):
         read_dataset_report_fn("d1")
 
 
-def _report(rows: str) -> bytes:
+def _report(figure: bytes, rows: str) -> bytes:
+    encoded = base64.b64encode(figure).decode()
     return (
-        f'<html><body><h1>Report</h1><img alt="Plot" src="plot.png">'
+        f'<html><body><h1>Report</h1><img alt="Plot" src="data:image/png;base64,{encoded}">'
         f"<table>{rows}</table></body></html>"
     ).encode()
 
 
+SMALL_FIGURE = report_samples.png(40, 30)
 MULTIQC_ROWS = "".join(
     f"<tr><th>S{i}_R1</th><td>{i % 50}.{i % 10}%</td><td>{40 + i % 9}%</td>"
     f"<td>{i * 3 % 70}.{i % 10}</td><td>{i % 30}.1</td></tr>"
@@ -309,17 +362,17 @@ MULTIQC_ROWS = "".join(
 @pytest.mark.parametrize(
     ("body", "extension", "include_image"),
     [
-        (_report("<tr><td>1</td><td>2</td></tr>" * 12500), "html", False),
-        (_report(MULTIQC_ROWS), "html", False),
-        (_report('<tr><td>"</td><td>\\</td></tr>' * 12500), "html", False),
+        (_report(SMALL_FIGURE, "<tr><td>1</td><td>2</td></tr>" * 12500), "html", True),
+        (_report(report_samples.png(2000, 1500, noisy=True), MULTIQC_ROWS), "html", True),
+        (_report(SMALL_FIGURE, '<tr><td>"</td><td>\\</td></tr>' * 12500), "html", True),
         ("\U0001f9ec".encode() * 50000, "txt", False),
         (b'"quoted\\"\t' * 20000, "tabular", False),
         (report_samples.paper_pdf(), "pdf", True),
     ],
     ids=[
-        "table_of_short_cells",
-        "multiqc_like_table",
-        "cells_json_escapes_heavily",
+        "table_of_short_cells_and_a_small_figure",
+        "multiqc_like_table_and_a_large_figure",
+        "cells_json_escapes_heavily_and_a_small_figure",
         "characters_outside_the_basic_multilingual_plane",
         "text_json_escapes_heavily",
         "dense_pdf_page_and_its_picture",
@@ -367,7 +420,7 @@ def test_a_window_drops_figures_before_its_last_character():
         "page": 1,
         "page_count": 1,
         "next_page": None,
-        "figures": [{"index": i, "label": "Figure"} for i in range(2)],
+        "figures": [{"index": i, "label": "Figure", "available": False} for i in range(2)],
         "image_returned": False,
         "limitations": [],
     }

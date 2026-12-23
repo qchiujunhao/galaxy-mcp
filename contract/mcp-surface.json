@@ -1651,7 +1651,12 @@
           "include_image": {
             "default": false,
             "type": "boolean",
-            "description": "Also return the PDF page as a picture"
+            "description": "Also return the PDF page, the image, or the HTML figure at\n           image_index as a picture"
+          },
+          "image_index": {
+            "default": 0,
+            "type": "integer",
+            "description": "Which HTML figure include_image returns, by its index in figures"
           }
         },
         "required": [
