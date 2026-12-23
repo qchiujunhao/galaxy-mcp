@@ -58,12 +58,13 @@ through `runWithEnvelope` -- and a server that is too old is refused with a
 
 ## In a browser
 
-The default entry registers every operation, and three of them need something a
+The default entry registers every operation, and four of them need something a
 browser does not have: `download_dataset` and `upload_file` read and write local
-files, and `recommend_biocontainer` hashes with `node:crypto`. A bundler that
-resolves the `browser` export condition -- most do, for a web target -- gets the
-browser entry instead, which is the same surface minus those three operations and
-the mulled helpers behind the third, and which pulls in no Node builtin. Import
+files, `recommend_biocontainer` hashes with `node:crypto`, and
+`read_dataset_report` decompresses with `node:zlib`. A bundler that resolves the
+`browser` export condition -- most do, for a web target -- gets the browser entry
+instead, which is the same surface minus those four operations and the mulled
+helpers behind `recommend_biocontainer`, and which pulls in no Node builtin. Import
 the subpath directly if your bundler does not resolve that condition, or if you
 would rather the choice were visible in the source:
 

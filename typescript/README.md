@@ -376,6 +376,7 @@ exit code comes from (see [Output and exit codes](#output-and-exit-codes)). A Ty
 | Operation | What it does |
 | --- | --- |
 | `get_dataset_details` | Dataset metadata by id (state, extension, name), with an optional content preview from Galaxy's bounded text route |
+| `read_dataset_report` | A finished dataset's content as evidence, `--max-chars` at a time: text and tables, gzip, and HTML reports as text with their figures listed. Node only |
 | `get_collection_details` | A dataset collection by id, with its elements |
 | `create_collection` *(write)* | Group datasets already in a history into a new `list`, `paired` or `list:paired` collection; `--elements` is one JSON list, e.g. `'[{"name": "s1", "forward": "<id>", "reverse": "<id>"}]'` for `list:paired` |
 | `get_job_details` | A job's record by `--job-id`, or the job that produced a dataset, given as `<datasetId>` or `--dataset-id` (one of the two): state, exit code, tool, params, inputs and outputs; no logs |

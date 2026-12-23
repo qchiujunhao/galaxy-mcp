@@ -288,6 +288,7 @@ editable markdown, which is what it is for.
 ### Datasets, collections, and jobs
 
 - `get_dataset_details`: Dataset metadata, optionally with a short content preview
+- `read_dataset_report`: A finished dataset's content as evidence, a window of text at a time: text and tables, gzip, and HTML reports as text with their figures listed
 - `get_collection_details`: A dataset collection and its elements
 - `create_collection`: Group datasets already in a history into a new `list`, `paired` or `list:paired` collection, to pass to a workflow or a batch tool run
 - `get_job_details`: A job's record by its `job_id`, or the job that produced a `dataset_id` (state, exit code, tool, params, inputs and outputs; no logs)

@@ -6,6 +6,21 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### `read_dataset_report`: a dataset's content, as evidence a model can read
+
+A new read on both servers over the bytes Galaxy stores for a finished dataset
+(`GET /api/datasets/{id}/display?raw=true`, up to 20 MB): text, tables, JSON, XML, Markdown and
+tool logs with their terminal colour codes taken out; gzip, decompressed; HTML reports such as
+FastQC's and MultiQC's, and the datatypes Galaxy builds on HTML, as their visible text, a table row
+to a line, with their figures listed. Text comes up to `maxChars` (at most 50,000) characters at a
+time from `offset`, counted in code points as the Python server counts them and fewer where the
+whole result would pass 150,000 characters, with `next_offset` to read on; `source_sha256` says
+whether the dataset changed between reads. Binary datasets are refused with a pointer to
+`get_dataset_details`, as a `validation` failure (exit 64).
+
+It is Node only, so it is not in the `browser` entry. galaxy-ops gains one dependency,
+`htmlparser2`, which is pure JavaScript.
+
 ### `gxy` says when a Galaxy is down, and shows the server's message
 
 When a Galaxy, or a proxy in front of it, answers the `/api/version` check with 5xx,
