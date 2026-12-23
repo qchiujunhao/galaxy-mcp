@@ -222,6 +222,12 @@ describe("read_dataset_report on text", () => {
     expect(window.limitations).toEqual(["The text is not valid UTF-8; replacement characters may hide some of it."]);
   });
 
+  it("reads a coloured log without its escape codes", async () => {
+    const log = "\x1b[1;31mERROR\x1b[0m failed\x0cpage two\n\x1b7done\n";
+    const { window } = await readReport(new TextEncoder().encode(log), "txt", ask());
+    expect(window.text).toBe("ERROR failed\x0cpage two\ndone\n");
+  });
+
   it("refuses binary content", async () => {
     await expect(readReport(new Uint8Array([66, 65, 77, 1, 0, 0]), "bam", ask())).rejects.toThrow(
       "This dataset is binary",

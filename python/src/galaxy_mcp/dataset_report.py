@@ -74,6 +74,12 @@ IMPLIED_CLOSE: dict[str, set[str]] = {
     "tfoot": {"thead", "tbody"},
 }
 _DATA_IMAGE = re.compile(r"data:image/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/=\s]+)", re.I)
+# The control bytes text has: tab, newline, form feed, carriage return, and the escape that
+# starts a terminal colour code in a tool's log.
+TEXT_CONTROLS = (9, 10, 12, 13, 27)
+# A terminal escape sequence (a CSI one such as a colour, or a two-character one), which says
+# how to show text and is not text itself.
+_ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|[0-~])")
 # HTML's whitespace, which a browser shows as one space wherever it runs.
 _SPACE = re.compile(r"[ \t\n\r\f]+")
 
@@ -371,7 +377,7 @@ def read_report(
             raw, cut = _gunzip(raw)
             if cut:
                 limitations.append(GZIP_CUT)
-        if any(byte < 32 and byte not in (9, 10, 13) for byte in raw[:65536]):
+        if any(byte < 32 and byte not in TEXT_CONTROLS for byte in raw[:65536]):
             raise ValueError(BINARY)
         try:
             text = raw.decode("utf-8-sig")
@@ -380,6 +386,7 @@ def read_report(
                 raise ValueError(NOT_UTF8) from None
             text = raw.decode("utf-8-sig", errors="replace")
             limitations.append(REPLACED)
+        text = _ANSI.sub("", text)
         if extension == "html":
             kind = "html"
             parser = _ReportHTML()

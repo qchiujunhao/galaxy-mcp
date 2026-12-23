@@ -157,6 +157,11 @@ class TestText:
             "The text is not valid UTF-8; replacement characters may hide some of it."
         ]
 
+    def test_reads_a_coloured_log_without_its_escape_codes(self):
+        log = b"\x1b[1;31mERROR\x1b[0m failed\x0cpage two\n\x1b7done\n"
+        window, _ = read(log, "txt")
+        assert window["text"] == "ERROR failed\x0cpage two\ndone\n"
+
     def test_refuses_binary_content(self):
         with pytest.raises(ValueError, match="This dataset is binary"):
             read(b"BAM\x01\x00\x00", "bam")

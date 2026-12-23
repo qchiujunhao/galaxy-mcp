@@ -2675,6 +2675,17 @@ def dataset_report_cases(add: AddCase) -> None:
     )
     add(
         "read_dataset_report",
+        "coloured_log",
+        "a tool log with terminal colour codes and a form feed, read as text without the codes",
+        {"dataset_id": "d0000111"},
+        lambda: report(dataset_id="d0000111"),
+        report_routes(
+            report_record("d0000111", "stderr.txt", "txt"),
+            b"\x1b[1;31mERROR\x1b[0m sample 3 failed\x0c\nretrying\n",
+        ),
+    )
+    add(
+        "read_dataset_report",
         "empty",
         "a finished dataset with no bytes at all, read as empty text",
         {"dataset_id": "d0000110"},

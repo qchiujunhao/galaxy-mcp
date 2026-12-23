@@ -46,6 +46,16 @@ const BLOCKS = words(
   "div p section article header footer h1 h2 h3 h4 h5 h6 ul ol li dl dt dd blockquote pre table caption tr br hr",
 );
 const DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/=\s]+)$/i;
+/**
+ * The control bytes text has: tab, newline, form feed, carriage return, and the escape that
+ * starts a terminal colour code in a tool's log.
+ */
+const TEXT_CONTROLS = new Set([9, 10, 12, 13, 27]);
+/**
+ * A terminal escape sequence (a CSI one such as a colour, or a two-character one), which says
+ * how to show text and is not text itself.
+ */
+const ANSI = /\x1b(?:\[[0-?]*[ -/]*[@-~]|[0-~])/g;
 /** HTML's whitespace, which a browser shows as one space wherever it runs. */
 const SPACE = /[ \t\n\r\f]+/g;
 
@@ -431,7 +441,7 @@ function looksBinary(raw: Uint8Array): boolean {
   const end = Math.min(raw.length, 65536);
   for (let i = 0; i < end; i++) {
     const byte = raw[i]!;
-    if (byte < 32 && byte !== 9 && byte !== 10 && byte !== 13) return true;
+    if (byte < 32 && !TEXT_CONTROLS.has(byte)) return true;
   }
   return false;
 }
@@ -484,6 +494,7 @@ export async function readReport(
       text = new TextDecoder("utf-8").decode(bytes);
       limitations.push(REPLACED);
     }
+    text = text.replace(ANSI, "");
     if (extension === "html") {
       kind = "html";
       const html = readHtml(text);
