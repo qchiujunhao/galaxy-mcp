@@ -133,6 +133,14 @@ export interface Projection {
   /** Rows in this answer, for the tools that report one. Null where there is no count. */
   count?: number | null;
   pagination?: Pagination | null;
+  /** Pictures for a model to look at, sent beside the envelope rather than in it. */
+  images?: ImageBlock[];
+}
+
+/** A picture, base64-encoded, as an MCP image content block carries it. */
+export interface ImageBlock {
+  data: string;
+  mimeType: string;
 }
 
 /** Heterogeneous registry element. */
@@ -156,4 +164,9 @@ export interface GalaxyResult<T> {
   count?: number | null;
   pagination?: Pagination | null;
   errorKind?: GalaxyErrorKind;
+  /**
+   * This surface's own too, on a success that carries pictures: the MCP surface sends each as
+   * an image content block after the envelope's text, and the CLI prints them in its JSON.
+   */
+  images?: ImageBlock[];
 }

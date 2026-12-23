@@ -145,6 +145,7 @@ export async function runWithEnvelope<Shape extends ZodRawShape, O>(
         ...(projected.message === undefined ? {} : { message: projected.message }),
         count: projected.count ?? null,
         pagination: projected.pagination ?? null,
+        ...(projected.images && { images: projected.images }),
       };
     };
     // The budget is measured on the projected envelope rather than on the page,

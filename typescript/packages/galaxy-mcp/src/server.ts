@@ -7,6 +7,7 @@ import {
   getHistoryName,
   getSelectedDatasets,
   MAX_SELECTED_DATASETS,
+  type ImageBlock,
   runWithEnvelope,
   type GalaxyContext,
 } from "@galaxyproject/galaxy-ops";
@@ -61,7 +62,8 @@ const toolErrorPrefix = (tool: string): string => `Error calling tool '${tool}':
  *
  * A success is the whole envelope as one text block, which is what a client decodes and a
  * model reads -- named rather than inlined because the ops measure their page caps against
- * exactly this shape and cannot import it; see the test that pins it.
+ * exactly this shape and cannot import it; see the test that pins it. A result with
+ * pictures has an image block after it for each.
  *
  * A failure is not an envelope at all. The Python server raises, FastMCP turns the exception
  * into an error result, and what a client gets is `isError` with one text block carrying the
@@ -71,16 +73,25 @@ const toolErrorPrefix = (tool: string): string => `Error calling tool '${tool}':
  */
 export function toolResult(
   tool: string,
-  result: { success: boolean; message?: string },
+  result: { success: boolean; message?: string; images?: ImageBlock[] },
 ): {
-  content: [{ type: "text"; text: string }];
+  content: [{ type: "text"; text: string }, ...{ type: "image"; data: string; mimeType: string }[]];
   isError: boolean;
 } {
   if (!result.success) {
     const text = `${toolErrorPrefix(tool)}${result.message ?? ""}`;
     return { content: [{ type: "text", text }], isError: true };
   }
-  return { content: [{ type: "text", text: JSON.stringify(result) }], isError: false };
+  // Pictures follow the envelope as image blocks, which a model looks at, and stay out of
+  // its JSON, which the model would only read as base64.
+  const { images = [], ...envelope } = result;
+  return {
+    content: [
+      { type: "text", text: JSON.stringify(envelope) },
+      ...images.map((image) => ({ type: "image" as const, ...image })),
+    ],
+    isError: false,
+  };
 }
 
 /**
