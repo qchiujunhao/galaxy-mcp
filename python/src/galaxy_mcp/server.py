@@ -789,7 +789,8 @@ def _get_datatypes_mapping(gi: GalaxyInstance) -> dict[str, Any]:
     """Fetch and cache the datatypes class mapping (per Galaxy base URL).
 
     User-independent, so a base-URL-keyed cache is safe. Returns the inner
-    ``datatypes_mapping`` object: {ext_to_class_name, class_to_classes}.
+    ``datatypes_mapping`` object: {ext_to_class_name, class_to_classes}, empty when Galaxy
+    did not answer it. A failed fetch is not cached, so the next call asks again.
     """
     key = getattr(gi, "base_url", None)
     if key in _DATATYPES_MAPPING_CACHE:
@@ -797,12 +798,11 @@ def _get_datatypes_mapping(gi: GalaxyInstance) -> dict[str, Any]:
     resp = gi.make_get_request(f"{gi.url}/datatypes/types_and_mapping?upload_only=false")
     _empty: dict[str, Any] = {"ext_to_class_name": {}, "class_to_classes": {}}
     if resp.status_code != 200:
-        mapping: dict[str, Any] = _empty
-    else:
-        try:
-            mapping = resp.json().get("datatypes_mapping", _empty)
-        except Exception:  # noqa: BLE001 -- truncated or non-JSON 200 body; degrade gracefully
-            mapping = _empty
+        return _empty
+    try:
+        mapping = resp.json().get("datatypes_mapping", _empty)
+    except Exception:  # noqa: BLE001 -- truncated or non-JSON 200 body; degrade gracefully
+        return _empty
     _DATATYPES_MAPPING_CACHE[key] = mapping
     return mapping
 
