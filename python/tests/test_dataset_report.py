@@ -52,6 +52,11 @@ class TestPdf:
         colours = {colour for _, colour in image.getcolors(maxcolors=1 << 20)}
         assert any(r > 150 and b < 100 for r, _, b in colours)
 
+    def test_keeps_a_dense_page_legible_when_it_has_to_shrink(self):
+        _, picture = read(report_samples.paper_pdf(), "pdf", include_image=True)
+        assert len(picture.data) <= IMAGE_BYTES
+        assert max(opened(picture.data).size) >= 600
+
     def test_refuses_a_page_past_the_end_and_bytes_that_are_not_a_pdf(self):
         with pytest.raises(ValueError, match="page 3 is past the end: this PDF has 2 pages."):
             read(self.two_pages, "pdf", page=3)

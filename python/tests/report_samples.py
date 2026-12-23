@@ -8,8 +8,23 @@ import io
 from PIL import Image
 
 
-def pdf(pages: list[str]) -> bytes:
-    """A PDF with one line of text per page and a vector figure (a line and a box) under it."""
+def paper_pdf() -> bytes:
+    """One page of 7-point type in two columns, as dense as a journal article."""
+    words = ["reads", "were", "aligned", "to", "the", "reference", "and", "counted", "per"]
+    words += ["gene", "before", "testing"]
+    lines = []
+    for row in range(95):
+        line = " ".join(words[(row + i) % len(words)] for i in range(13))
+        for left in (30, 310):
+            lines.append(f"BT /F1 7 Tf {left} {770 - 8.5 * row:.1f} Td ({line}) Tj ET")
+    return pdf([""], stream=" ".join(lines).encode())
+
+
+def pdf(pages: list[str], *, stream: bytes | None = None) -> bytes:
+    """A PDF with one line of text per page and a vector figure (a line and a box) under it.
+
+    ``stream`` replaces every page's content, for a page drawn some other way.
+    """
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids ["
@@ -18,7 +33,7 @@ def pdf(pages: list[str]) -> bytes:
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ]
     for i, line in enumerate(pages):
-        stream = (
+        content = stream or (
             b"BT /F1 18 Tf 72 720 Td (" + line.encode("latin-1") + b") Tj ET "
             b"0 0 1 RG 4 w 72 500 m 300 650 l S 0.8 0.2 0.2 rg 100 400 150 80 re f"
         )
@@ -26,7 +41,7 @@ def pdf(pages: list[str]) -> bytes:
             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
             b"/Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R >>" % (5 + 2 * i)
         )
-        objects.append(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
+        objects.append(b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream")
     out = io.BytesIO()
     out.write(b"%PDF-1.4\n")
     offsets = []

@@ -23,22 +23,37 @@ const ask = (over: Partial<ReportRequest> = {}): ReportRequest => ({
   ...over,
 });
 
-/** A PDF with one line of text per page and a vector figure (a line and a box) under it. */
-function pdf(pages: string[]): Uint8Array {
+/** One page of 7-point type in two columns, as dense as a journal article. */
+function paperPdf(): Uint8Array {
+  const words = "reads were aligned to the reference and counted per gene before testing".split(" ");
+  const lines: string[] = [];
+  for (let row = 0; row < 95; row++) {
+    const line = Array.from({ length: 13 }, (_, i) => words[(row + i) % words.length]).join(" ");
+    for (const left of [30, 310]) lines.push(`BT /F1 7 Tf ${left} ${(770 - 8.5 * row).toFixed(1)} Td (${line}) Tj ET`);
+  }
+  return pdf([""], lines.join(" "));
+}
+
+/**
+ * A PDF with one line of text per page and a vector figure (a line and a box) under it.
+ * `stream` replaces every page's content, for a page drawn some other way.
+ */
+function pdf(pages: string[], stream?: string): Uint8Array {
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     `<< /Type /Pages /Kids [${pages.map((_, i) => `${4 + 2 * i} 0 R`).join(" ")}] /Count ${pages.length} >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
   ];
   pages.forEach((line, i) => {
-    const stream =
+    const content =
+      stream ??
       `BT /F1 18 Tf 72 720 Td (${line}) Tj ET ` +
-      "0 0 1 RG 4 w 72 500 m 300 650 l S 0.8 0.2 0.2 rg 100 400 150 80 re f";
+        "0 0 1 RG 4 w 72 500 m 300 650 l S 0.8 0.2 0.2 rg 100 400 150 80 re f";
     objects.push(
       "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " +
         `/Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + 2 * i} 0 R >>`,
     );
-    objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    objects.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
   });
   let out = "%PDF-1.4\n";
   const offsets = objects.map((body, i) => {
@@ -96,6 +111,14 @@ describe("read_dataset_report on a PDF", () => {
     const pixels =
       picture!.mimeType === "image/png" ? decodePng(picture!.data).data : jpeg.decode(picture!.data).data;
     expect(pixels.some((v, i) => i % 4 === 0 && v > 150 && pixels[i + 2]! < 100)).toBe(true);
+  });
+
+  it("keeps a dense page legible when it has to shrink", async () => {
+    const { picture } = await readReport(paperPdf(), "pdf", ask({ includeImage: true }));
+    expect(picture!.data.length).toBeLessThanOrEqual(IMAGE_BYTES);
+    const { width, height } =
+      picture!.mimeType === "image/png" ? decodePng(picture!.data) : jpeg.decode(picture!.data);
+    expect(Math.max(width, height)).toBeGreaterThanOrEqual(600);
   });
 
   it("refuses a page past the end and bytes that are not a PDF", async () => {

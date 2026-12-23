@@ -244,31 +244,41 @@ function shrink(image: Rgba, width: number, height: number): Rgba {
 /**
  * At most IMAGE_EDGE pixels a side and IMAGE_BYTES encoded.
  *
- * PNG when it fits, because it keeps text and lines sharp; otherwise JPEG at falling quality,
- * and then half the size again until something fits.
+ * PNG when it fits, because it keeps text and lines sharp, and in one grey channel when the
+ * picture has no colour, as a page of text usually has none; otherwise JPEG at falling quality.
+ * When neither fits, the picture is drawn smaller by what the smallest encoding overshot, with a
+ * little to spare, so it loses no more resolution than it has to.
  */
-function fit(image: Rgba): Picture {
-  const scale = Math.min(1, IMAGE_EDGE / Math.max(image.width, image.height));
-  let width = Math.max(1, Math.floor(image.width * scale));
-  let height = Math.max(1, Math.floor(image.height * scale));
-  let current = image;
+function fit(source: Rgba): Picture {
+  let grey = true;
+  for (let i = 0; i < source.data.length && grey; i += 4) {
+    const [r, g, b, a] = [source.data[i], source.data[i + 1], source.data[i + 2], source.data[i + 3]];
+    grey = r === g && g === b && a === 255;
+  }
+  let scale = Math.min(1, IMAGE_EDGE / Math.max(source.width, source.height));
   for (;;) {
-    if (width !== current.width || height !== current.height) current = shrink(current, width, height);
-    const png = encodePng({ width, height, data: current.data, channels: 4, depth: 8 });
+    const width = Math.max(1, Math.floor(source.width * scale));
+    const height = Math.max(1, Math.floor(source.height * scale));
+    const image = width === source.width && height === source.height ? source : shrink(source, width, height);
+    const png = grey
+      ? encodePng({ width, height, data: image.data.filter((_, i) => i % 4 === 0), channels: 1, depth: 8 })
+      : encodePng({ width, height, data: image.data, channels: 4, depth: 8 });
     if (png.length <= IMAGE_BYTES) return { mimeType: "image/png", data: png };
     // JPEG has no transparency, so the picture is laid on white first.
-    const flat = new Uint8Array(current.data.length);
+    const flat = new Uint8Array(image.data.length);
     for (let i = 0; i < flat.length; i += 4) {
-      const alpha = current.data[i + 3]! / 255;
-      for (let c = 0; c < 3; c++) flat[i + c] = Math.round(current.data[i + c]! * alpha + 255 * (1 - alpha));
+      const alpha = image.data[i + 3]! / 255;
+      for (let c = 0; c < 3; c++) flat[i + c] = Math.round(image.data[i + c]! * alpha + 255 * (1 - alpha));
       flat[i + 3] = 255;
     }
+    let smallest = Infinity;
     for (const quality of JPEG_QUALITIES) {
       const encoded = jpeg.encode({ width, height, data: flat }, quality).data;
       if (encoded.length <= IMAGE_BYTES) return { mimeType: "image/jpeg", data: new Uint8Array(encoded) };
+      smallest = encoded.length;
     }
-    width = Math.max(1, Math.floor(width / 2));
-    height = Math.max(1, Math.floor(height / 2));
+    // The bytes go with the number of pixels, so the sides shrink by the square root.
+    scale *= Math.min(0.95, Math.sqrt(IMAGE_BYTES / smallest));
   }
 }
 

@@ -21,7 +21,7 @@ from html.parser import HTMLParser
 from typing import Any
 
 import pypdfium2 as pdfium
-from PIL import Image
+from PIL import Image, ImageChops
 
 MAX_DATASET_BYTES = 20_000_000
 MAX_CHARS = 50_000
@@ -139,21 +139,28 @@ def picture(raw: bytes) -> Picture:
 def fit(image: Image.Image) -> Picture:
     """At most IMAGE_EDGE pixels a side and IMAGE_BYTES encoded.
 
-    PNG when it fits, because it keeps text and lines sharp; otherwise JPEG at falling
-    quality, and then half the size again until something fits.
+    PNG when it fits, because it keeps text and lines sharp, and in one grey channel when the
+    picture has no colour, as a page of text usually has none; otherwise JPEG at falling
+    quality. When neither fits, the picture is drawn smaller by what the smallest encoding
+    overshot, with a little to spare, so it loses no more resolution than it has to.
     """
     if image.mode.startswith("I"):
         # 16-bit grey: Pillow would clip every level above 255 to white, so keep the high
         # byte, as the other server does.
         image = image.convert("I").point(lambda level: level * (1 / 256)).convert("L")
-    rgba = image.convert("RGBA")
-    scale = min(1.0, IMAGE_EDGE / max(rgba.size))
-    width, height = (max(1, int(side * scale)) for side in rgba.size)
+    source = image.convert("RGBA")
+    red, green, blue, alpha = source.split()
+    grey = (
+        ImageChops.difference(red, green).getbbox() is None
+        and ImageChops.difference(green, blue).getbbox() is None
+        and alpha.getextrema() == (255, 255)
+    )
+    scale = min(1.0, IMAGE_EDGE / max(source.size))
     while True:
-        if (width, height) != rgba.size:
-            rgba = rgba.resize((width, height), Image.Resampling.BOX)
+        size = (max(1, int(source.width * scale)), max(1, int(source.height * scale)))
+        rgba = source if size == source.size else source.resize(size, Image.Resampling.BOX)
         encoded = io.BytesIO()
-        rgba.save(encoded, format="PNG")
+        (rgba.convert("L") if grey else rgba).save(encoded, format="PNG")
         if encoded.tell() <= IMAGE_BYTES:
             return Picture("image/png", encoded.getvalue())
         # JPEG has no transparency, so the picture is laid on white first.
@@ -164,7 +171,8 @@ def fit(image: Image.Image) -> Picture:
             flat.save(encoded, format="JPEG", quality=quality)
             if encoded.tell() <= IMAGE_BYTES:
                 return Picture("image/jpeg", encoded.getvalue())
-        width, height = max(1, width // 2), max(1, height // 2)
+        # The bytes go with the number of pixels, so the sides shrink by the square root.
+        scale *= min(0.95, (IMAGE_BYTES / encoded.tell()) ** 0.5)
 
 
 def _data_image(src: str) -> bytes | None:
