@@ -148,8 +148,6 @@ Poll yourself, with a pause that grows (start near 5 s, cap near 30 s) and a lim
   every other state is still moving. For a failure read §get_job_logs <jobId>§.
 - A workflow: §get_invocations --invocation-id <id>§. Read §outcome§, not §state§: §state§ says only
   whether Galaxy has scheduled the steps.
-- §--timeout <ms>§ is the poll limit for blocking operations (default 600000). None of the current
-  operations poll, so it changes nothing today.
 
 ## Safety
 
