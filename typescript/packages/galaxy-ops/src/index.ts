@@ -1,10 +1,12 @@
-// The full surface, for a Node host: the browser entry plus what needs a local filesystem or
-// node:crypto (the biocontainer recommender hashes with it).
+// The full surface, for a Node host: the browser entry plus what needs a local filesystem,
+// node:crypto (the biocontainer recommender hashes with it) or node:zlib (the dataset report
+// reader).
 import "./operations/all";
 export * from "./index.browser";
 
 export { downloadDatasetOp, downloadDataset, type DownloadDatasetResult } from "./operations/download-dataset";
 export { uploadFileOp, uploadFile, type UploadFileResult } from "./operations/upload-file";
+export { readDatasetReportOp, readDatasetReport, type DatasetReport } from "./operations/read-dataset-report";
 export {
   recommendBiocontainerOp,
   recommendBiocontainer,

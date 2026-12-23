@@ -1,0 +1,392 @@
+/**
+ * A dataset's bytes as text a model can read: the work behind read_dataset_report.
+ *
+ * Nothing here reaches Galaxy. The Python server does the same in dataset_report.py, and the
+ * two are held to one envelope by the golden cases, so a sentence or a rule changed here
+ * changes there. Lengths and offsets count code points, as Python's do.
+ *
+ * What a model takes in is text, so every format ends as text: HTML as its visible text plus
+ * a list of its figures.
+ *
+ * Node only: gzip comes from node:zlib.
+ */
+import { Readable } from "node:stream";
+import { createGunzip } from "node:zlib";
+import { Parser } from "htmlparser2";
+import { GalaxyValidationError } from "./errors";
+import { pyStrip } from "./python-str";
+
+export const MAX_DATASET_BYTES = 20_000_000;
+export const MAX_CHARS = 50_000;
+/** What a client takes in one tool result, in characters. */
+export const RESULT_CHARS = 150_000;
+/**
+ * What a result's JSON may take, as resultSize counts it: the rest is left for the message
+ * around it, and the name of the Galaxy that answered when there are several.
+ */
+export const RESULT_BUDGET = RESULT_CHARS - 2_000;
+const MAX_FIGURES = 100;
+
+/**
+ * Formats whose bytes are text even where they are not valid UTF-8 (a table written in
+ * Latin-1, say), so they are read with replacement characters instead of refused.
+ */
+const LENIENT_TEXT = new Set(["txt", "tabular", "csv", "tsv"]);
+
+const words = (s: string) => new Set(s.split(" "));
+const VOID = words("area base br col embed hr img input link meta param source track wbr");
+const HIDDEN = words("head script style noscript iframe object embed form template svg math canvas audio video");
+const BLOCKS = words(
+  "div p section article header footer h1 h2 h3 h4 h5 h6 ul ol li dl dt dd blockquote pre table caption tr br hr",
+);
+/** Elements whose text a browser shows with its whitespace as it is. */
+const PREFORMATTED = words("pre textarea");
+/**
+ * The control bytes text has: tab, newline, form feed, carriage return, and the escape that
+ * starts a terminal colour code in a tool's log.
+ */
+const TEXT_CONTROLS = new Set([9, 10, 12, 13, 27]);
+/**
+ * A terminal escape sequence (a CSI one such as a colour, or a two-character one), which says
+ * how to show text and is not text itself.
+ */
+const ANSI = /\x1b(?:\[[0-?]*[ -/]*[@-~]|[0-~])/g;
+/** HTML's whitespace, which a browser shows as one space wherever it runs. */
+const SPACE = /[ \t\n\r\f]+/g;
+
+export const USE_DETAILS = "use get_dataset_details for Galaxy's summary of it";
+const BINARY = `This dataset is binary, not text; ${USE_DETAILS}.`;
+const NOT_UTF8 = `This dataset is not UTF-8 text; ${USE_DETAILS}.`;
+
+const GZIP_CUT = `Only the first ${MAX_DATASET_BYTES} bytes of the decompressed content were read.`;
+const REPLACED = "The text is not valid UTF-8; replacement characters may hide some of it.";
+const TEXT_CUT =
+  `The text stops before max_chars to keep the result within ${RESULT_CHARS} characters; ` +
+  "read on from next_offset.";
+const HTML_STATIC =
+  "Only the HTML's own text is read: scripts, styles, external files and SVG, canvas or " +
+  "interactive charts are not.";
+const HTML_MERGED = "Tables with merged cells are flattened to tab-separated rows.";
+const HTML_FIGURE_CAP = `Only the first ${MAX_FIGURES} figures are listed.`;
+const HTML_FIGURES = "A figure's label is only its alt text; the figure itself is not read.";
+
+export interface Figure {
+  index: number;
+  label: string;
+}
+
+/** What read_dataset_report answers about a dataset's bytes, beside its id, name and hash. */
+export interface ReportWindow {
+  kind: "text" | "html";
+  text: string;
+  offset: number;
+  characters_returned: number;
+  total_characters: number;
+  next_offset: number | null;
+  figures: Figure[];
+  limitations: string[];
+}
+
+/** What a dataset reads as, with the whole of its text, before `window` cuts it. */
+export interface ReportRead {
+  kind: ReportWindow["kind"];
+  text: string;
+  figures: Figure[];
+  limitations: string[];
+}
+
+export interface ReportRequest {
+  offset: number;
+  maxChars: number;
+}
+
+/** Refuse a window nobody should ask for, before anything is sent to Galaxy. */
+export function checkReportRequest({ offset, maxChars }: ReportRequest): void {
+  if (offset < 0) throw new GalaxyValidationError(`offset must be 0 or greater (got ${offset})`);
+  if (maxChars < 1 || maxChars > MAX_CHARS) {
+    throw new GalaxyValidationError(`max_chars must be between 1 and ${MAX_CHARS} (got ${maxChars})`);
+  }
+}
+
+// -- Code points ---------------------------------------------------------------------------
+
+/** The UTF-16 index `count` code points on from `start`, or the end of the text. */
+function advance(text: string, count: number, start = 0): number {
+  let index = start;
+  for (let seen = 0; seen < count && index < text.length; seen++) {
+    const unit = text.charCodeAt(index);
+    index += unit >= 0xd800 && unit <= 0xdbff && index + 1 < text.length ? 2 : 1;
+  }
+  return index;
+}
+
+/** How many code points, as Python's len counts a str. */
+function codePoints(text: string): number {
+  let count = text.length;
+  for (let i = 0; i < text.length - 1; i++) {
+    const unit = text.charCodeAt(i);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        count--;
+        i++;
+      }
+    }
+  }
+  return count;
+}
+
+// -- HTML ----------------------------------------------------------------------------------
+
+/** Spaces run together, none beside a tab or a line break, and at most one blank line. */
+const fold = (text: string) =>
+  text
+    .replace(/ {2,}/g, " ")
+    .replace(/ *([\t\n]) */g, "$1")
+    .replace(/\n{3,}/g, "\n\n");
+
+/** An HTML report's visible text, with block breaks, headings and table cells kept. */
+function readHtml(html: string) {
+  // [tag, hidden] for every open element: text inside a hidden one is not read.
+  const stack: [string, boolean][] = [];
+  // Text inside a PREFORMATTED element is kept as it is, so it goes in as an object.
+  const parts: (string | { preformatted: string })[] = [];
+  // Whether the last thing read was a PREFORMATTED start tag, whose line break right after it
+  // HTML drops.
+  let preformattedStart = false;
+  const figures: Figure[] = [];
+  let figureCount = 0;
+  let mergedCells = false;
+  // Cells started in the current row, so each but the first is set off by a tab.
+  let cells = 0;
+  const shown = () => stack.length === 0 || !stack[stack.length - 1]![1];
+  const inCell = () => stack.some(([tag]) => tag === "td" || tag === "th");
+  const parser = new Parser(
+    {
+      onopentag(tag, attributes) {
+        preformattedStart = PREFORMATTED.has(tag);
+        const hidden = !shown() || HIDDEN.has(tag) || "hidden" in attributes;
+        // A block inside a table cell is only a space, so its row stays on one line.
+        const withinCell = inCell();
+        if (!VOID.has(tag)) stack.push([tag, hidden]);
+        if (hidden) return;
+        if (BLOCKS.has(tag)) parts.push(withinCell ? " " : "\n");
+        if (tag === "tr") cells = 0;
+        if (/^h[1-6]$/.test(tag)) parts.push("#".repeat(Number(tag[1])) + " ");
+        if (tag === "li") parts.push("- ");
+        if (tag === "td" || tag === "th") {
+          if (cells > 0) parts.push("\t");
+          cells++;
+          mergedCells ||= ["colspan", "rowspan"].some((key) => (attributes[key] ?? "1") !== "1");
+        }
+        if (tag === "img") {
+          const index = figureCount++;
+          if (index >= MAX_FIGURES) return;
+          const alt = pyStrip((attributes.alt || "Figure").replace(SPACE, " "));
+          const label = alt.slice(0, advance(alt, 500));
+          parts.push(` [Figure ${index}: ${label}] `);
+          figures.push({ index, label });
+        }
+      },
+      // A void element and an end tag the parser supplies itself are not in the markup, so
+      // they close nothing that was read and add no break.
+      onclosetag(tag, implied) {
+        if (VOID.has(tag)) return;
+        preformattedStart = false;
+        // Rows are set apart by their start tags alone, so a table has no blank lines in it.
+        const breaks = !implied && shown() && BLOCKS.has(tag) && tag !== "tr";
+        for (let i = stack.length - 1; i >= 0; i--) {
+          if (stack[i]![0] === tag) {
+            stack.length = i;
+            break;
+          }
+        }
+        if (breaks) parts.push(inCell() ? " " : "\n");
+      },
+      ontext(text) {
+        const start = preformattedStart;
+        preformattedStart = false;
+        if (!shown()) return;
+        if (stack.some(([tag]) => PREFORMATTED.has(tag))) {
+          parts.push({ preformatted: start && text.startsWith("\n") ? text.slice(1) : text });
+        } else parts.push(text.replace(SPACE, " "));
+      },
+    },
+    { decodeEntities: true },
+  );
+  parser.end(html);
+  // One line per block and per table row, cells split by tabs; preformatted text as it is.
+  let text = "";
+  let loose = "";
+  for (const part of parts) {
+    if (typeof part === "string") loose += part;
+    else {
+      text += fold(loose) + part.preformatted;
+      loose = "";
+    }
+  }
+  return { text: pyStrip(text + fold(loose)), figures, figureCount, mergedCells };
+}
+
+// -- Text ----------------------------------------------------------------------------------
+
+const startsWith = (raw: Uint8Array, prefix: number[], at = 0) => prefix.every((byte, i) => raw[at + i] === byte);
+
+/** `data` without a UTF-8 character its end cuts short. */
+function wholeCharacters(data: Uint8Array): Uint8Array {
+  let start = data.length;
+  // A character is at most four bytes: a lead byte and up to three continuation bytes.
+  while (start > 0 && data.length - start < 4 && (data[start - 1]! & 0xc0) === 0x80) start--;
+  if (start === 0) return data;
+  const lead = data[start - 1]!;
+  const needs = lead >> 5 === 0b110 ? 2 : lead >> 4 === 0b1110 ? 3 : lead >> 3 === 0b11110 ? 4 : 1;
+  return data.length - (start - 1) < needs ? data.subarray(0, start - 1) : data;
+}
+
+/**
+ * The decompressed bytes, at most MAX_DATASET_BYTES, and whether there were more.
+ *
+ * A cut that falls inside a UTF-8 character leaves that character out, so the text before it
+ * still decodes.
+ */
+async function gunzip(raw: Uint8Array): Promise<{ bytes: Uint8Array; cut: boolean }> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of Readable.from([raw]).pipe(createGunzip())) {
+    chunks.push(chunk as Buffer);
+    size += (chunk as Buffer).length;
+    if (size > MAX_DATASET_BYTES) break;
+  }
+  const data = Buffer.concat(chunks);
+  if (size <= MAX_DATASET_BYTES) return { bytes: data, cut: false };
+  return { bytes: wholeCharacters(data.subarray(0, MAX_DATASET_BYTES)), cut: true };
+}
+
+/** Whether these bytes hold a control character no text has: a sign of a binary format. */
+function looksBinary(raw: Uint8Array): boolean {
+  const end = Math.min(raw.length, 65536);
+  for (let i = 0; i < end; i++) {
+    const byte = raw[i]!;
+    if (byte < 32 && !TEXT_CONTROLS.has(byte)) return true;
+  }
+  return false;
+}
+
+/**
+ * What these bytes read as, with the whole text. `window` then takes the part of the text one
+ * result carries.
+ *
+ * `extension` is Galaxy's. `isHtml` says whether that datatype is HTML; it is asked only of
+ * text, since it may cost a request. Throws GalaxyValidationError with the whole sentence when
+ * the bytes cannot be read or the window asked for is not there.
+ */
+export async function readReport(
+  raw: Uint8Array,
+  extension: string,
+  { offset }: ReportRequest,
+  isHtml: () => Promise<boolean>,
+): Promise<ReportRead> {
+  const limitations: string[] = [];
+  let figures: Figure[] = [];
+  let kind: ReportWindow["kind"];
+  let text: string;
+  let bytes = raw;
+  if (startsWith(raw, [0x1f, 0x8b])) {
+    const unzipped = await gunzip(raw);
+    bytes = unzipped.bytes;
+    if (unzipped.cut) limitations.push(GZIP_CUT);
+  }
+  if (looksBinary(bytes)) throw new GalaxyValidationError(BINARY);
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    if (!LENIENT_TEXT.has(extension)) throw new GalaxyValidationError(NOT_UTF8);
+    text = new TextDecoder("utf-8").decode(bytes);
+    limitations.push(REPLACED);
+  }
+  text = text.replace(ANSI, "");
+  if (await isHtml()) {
+    kind = "html";
+    const html = readHtml(text);
+    text = html.text;
+    figures = html.figures;
+    limitations.push(HTML_STATIC);
+    if (html.mergedCells) limitations.push(HTML_MERGED);
+    if (html.figureCount > MAX_FIGURES) limitations.push(HTML_FIGURE_CAP);
+    if (figures.length > 0) limitations.push(HTML_FIGURES);
+  } else {
+    kind = "text";
+  }
+
+  if (offset > codePoints(text)) {
+    throw new GalaxyValidationError(
+      `offset ${offset} is past the end of the text, which has ${codePoints(text)} characters.`,
+    );
+  }
+  return { kind, text, figures, limitations };
+}
+
+/**
+ * How many characters a client counts in the result this envelope goes out in.
+ *
+ * The result is the MCP server's (toolResult in galaxy-mcp): the envelope's JSON as a text
+ * block. JSON.stringify's length is in UTF-16 code units, as a client written in JavaScript
+ * counts a string.
+ */
+export function resultSize(envelopeJson: string): number {
+  return JSON.stringify({ content: [{ type: "text", text: envelopeJson }], isError: false }).length;
+}
+
+/**
+ * The data to send: report's text from offset, as much of maxChars as fits.
+ *
+ * `size` measures the whole result carrying the data, and the text is the longest that keeps
+ * it within RESULT_BUDGET, found by halving, since what a character costs depends on the
+ * character. At least one character comes back while any is left, so next_offset always moves
+ * on; figures are dropped from the end of the list only when even that one would not fit.
+ */
+export function window(
+  report: ReportRead,
+  offset: number,
+  maxChars: number,
+  size: (data: ReportWindow) => number,
+): ReportWindow {
+  const { text, figures } = report;
+  const total = codePoints(text);
+  const start = advance(text, offset);
+  const data = (count: number, listed: number): ReportWindow => {
+    const excerpt = text.slice(start, advance(text, count, start));
+    const returned = codePoints(excerpt);
+    const end = offset + returned;
+    const limitations = [...report.limitations];
+    if (end < total && count < maxChars) limitations.push(TEXT_CUT);
+    if (listed < figures.length) {
+      limitations.push(`Only the first ${listed} figures are listed, to keep the result within its size limit.`);
+    }
+    return {
+      kind: report.kind,
+      text: excerpt,
+      offset,
+      characters_returned: returned,
+      total_characters: total,
+      next_offset: end < total ? end : null,
+      figures: figures.slice(0, listed),
+      limitations,
+    };
+  };
+  const fits = (count: number, listed: number) => size(data(count, listed)) <= RESULT_BUDGET;
+
+  const least = Math.min(1, total - offset);
+  let listed = figures.length;
+  while (listed > 0 && !fits(least, listed)) listed--;
+  if (fits(maxChars, listed)) return data(maxChars, listed);
+  // least fits, or nothing does; maxChars does not.
+  let low = least;
+  let high = maxChars;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (fits(middle, listed)) low = middle;
+    else high = middle;
+  }
+  return data(low, listed);
+}
