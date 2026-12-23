@@ -2675,6 +2675,22 @@ def dataset_report_cases(add: AddCase) -> None:
     )
     add(
         "read_dataset_report",
+        "empty",
+        "a finished dataset with no bytes at all, read as empty text",
+        {"dataset_id": "d0000110"},
+        lambda: report(dataset_id="d0000110"),
+        [
+            route("/api/datasets/d0000110", report_record("d0000110", "empty.txt", "txt")),
+            route(
+                "/api/datasets/d0000110/display",
+                None,
+                headers={"Content-Length": "0"},
+                body_bytes=b"",
+            ),
+        ],
+    )
+    add(
+        "read_dataset_report",
         "picture",
         "a PNG dataset returned as a picture",
         {"dataset_id": "d0000105", "include_image": True},

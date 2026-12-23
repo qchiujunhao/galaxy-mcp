@@ -72,8 +72,9 @@ async function run(i: In, ctx: GalaxyContext): Promise<{ report: DatasetReport; 
     params: { path: { dataset_id: i.datasetId }, query: { raw: true } },
     parseAs: "arrayBuffer",
   });
-  if (shown.error || !shown.data) throw httpError(shown.response, shown.error);
-  const raw = new Uint8Array(shown.data as ArrayBuffer);
+  if (shown.error !== undefined || shown.response.status >= 300) throw httpError(shown.response, shown.error);
+  // openapi-fetch hands back no data at all for a reply of Content-Length 0: an empty dataset.
+  const raw = new Uint8Array((shown.data as ArrayBuffer | undefined) ?? new ArrayBuffer(0));
   const extension = dataset.file_ext ?? null;
   const { window, picture } = await readReport(raw, typeof extension === "string" ? extension : "", i);
   return {
