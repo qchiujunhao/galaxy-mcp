@@ -1,11 +1,15 @@
 /**
- * read_dataset_report reads a dataset's stored bytes and answers with a window of its text. The
- * golden cases pin the envelope against the Python server; these pin what the envelope cannot
- * show: the request, and how the text is read.
+ * read_dataset_report reads a dataset's stored bytes and answers with a window of its text and,
+ * when asked, a PDF page drawn under IMAGE_BYTES. The golden cases pin the envelope against the Python
+ * server; these pin what the envelope cannot show: the pictures themselves, and the request.
  */
 import { gzipSync } from "node:zlib";
 import { describe, it, expect } from "vitest";
+import { decode as decodePng } from "fast-png";
+import jpeg from "jpeg-js";
 import {
+  IMAGE_BYTES,
+  IMAGE_EDGE,
   MAX_DATASET_BYTES,
   readReport,
   window,
@@ -14,15 +18,67 @@ import {
 } from "../../src/dataset-report";
 import { readDatasetReportOp } from "../../src/operations/read-dataset-report";
 import { runWithEnvelope } from "../../src/operations/registry";
+import { GalaxyValidationError } from "../../src/errors";
 import { mockClient } from "../util/mock-client";
 import { DEFAULT_POLL, type GalaxyContext } from "../../src/context";
 
-const ask = (over: Partial<ReportRequest> = {}): ReportRequest => ({ offset: 0, maxChars: 20000, ...over });
+const ask = (over: Partial<ReportRequest> = {}): ReportRequest => ({
+  page: 1,
+  offset: 0,
+  maxChars: 20000,
+  includeImage: false,
+  ...over,
+});
 
 /** readReport and a window of maxChars, with HTML known by its extension alone. */
 async function read(raw: Uint8Array, extension: string, request: ReportRequest) {
-  const report = await readReport(raw, extension, request, async () => extension === "html");
-  return { window: window(report, request.offset, request.maxChars, () => 0) };
+  const { report, picture } = await readReport(raw, extension, request, async () => extension === "html");
+  return { window: window(report, request.offset, request.maxChars, () => 0), picture };
+}
+
+/** One page of 7-point type in two columns, as dense as a journal article. */
+function paperPdf(): Uint8Array {
+  const words = "reads were aligned to the reference and counted per gene before testing".split(" ");
+  const lines: string[] = [];
+  for (let row = 0; row < 95; row++) {
+    const line = Array.from({ length: 13 }, (_, i) => words[(row + i) % words.length]).join(" ");
+    for (const left of [30, 310]) lines.push(`BT /F1 7 Tf ${left} ${(770 - 8.5 * row).toFixed(1)} Td (${line}) Tj ET`);
+  }
+  return pdf([""], lines.join(" "));
+}
+
+/**
+ * A PDF with one line of text per page and a vector figure (a line and a box) under it.
+ * `stream` replaces every page's content, for a page drawn some other way.
+ */
+function pdf(pages: string[], stream?: string): Uint8Array {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Pages /Kids [${pages.map((_, i) => `${4 + 2 * i} 0 R`).join(" ")}] /Count ${pages.length} >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  pages.forEach((line, i) => {
+    const content =
+      stream ??
+      `BT /F1 18 Tf 72 720 Td (${line}) Tj ET ` +
+        "0 0 1 RG 4 w 72 500 m 300 650 l S 0.8 0.2 0.2 rg 100 400 150 80 re f";
+    objects.push(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " +
+        `/Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + 2 * i} 0 R >>`,
+    );
+    objects.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+  });
+  let out = "%PDF-1.4\n";
+  const offsets = objects.map((body, i) => {
+    const at = out.length;
+    out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return at;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const at of offsets) out += `${String(at).padStart(10, "0")} 00000 n \n`;
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new Uint8Array(Buffer.from(out, "latin1"));
 }
 
 /** Only listed, never read, so the start of a PNG stands in for a figure. */
@@ -36,6 +92,60 @@ const fastqcHtml = (figure: Uint8Array): Uint8Array =>
       `<img alt="Per base quality graph" src="data:image/png;base64,${Buffer.from(figure).toString("base64")}">` +
       '<img alt="Logo" src="logo.png"></body></html>',
   );
+
+describe("read_dataset_report on a PDF", () => {
+  const twoPages = pdf(["Quality report", "Mapping rate 97 percent"]);
+
+  it("reads one page's text and counts the pages", async () => {
+    const { window, picture } = await read(twoPages, "pdf", ask());
+    expect(window).toMatchObject({ kind: "pdf", text: "Quality report", page: 1, page_count: 2, next_page: 2 });
+    expect(picture).toBeNull();
+  });
+
+  it("draws the page, figure and all, fitted to the edge and the byte limit", async () => {
+    const { window, picture } = await read(twoPages, "pdf", ask({ page: 2, includeImage: true }));
+    expect(window.image_returned).toBe(true);
+    expect(picture!.data.length).toBeLessThanOrEqual(IMAGE_BYTES);
+    const { width, height } =
+      picture!.mimeType === "image/png" ? decodePng(picture!.data) : jpeg.decode(picture!.data);
+    expect(Math.max(width, height)).toBeLessThanOrEqual(IMAGE_EDGE);
+    // The red box and the blue line, each where the page puts it and in its own colour, so a
+    // swap of the red and blue channels would show.
+    const decoded = picture!.mimeType === "image/png" ? decodePng(picture!.data) : jpeg.decode(picture!.data);
+    const channels = "channels" in decoded ? decoded.channels : 4;
+    const near = (pointX: number, pointY: number) => {
+      const x = Math.round((pointX / 612) * width);
+      const y = Math.round(((792 - pointY) / 792) * height);
+      const around: number[][] = [];
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const i = ((y + dy) * width + x + dx) * channels;
+          around.push([decoded.data[i]!, decoded.data[i + 1]!, decoded.data[i + 2]!]);
+        }
+      }
+      return around;
+    };
+    expect(near(175, 440).every(([r, g, b]) => r! > 150 && g! < 100 && b! < 100), "the red box").toBe(true);
+    expect(near(186, 575).some(([r, g, b]) => b! > 150 && r! < 100 && g! < 100), "the blue line").toBe(true);
+  });
+
+  it("keeps a dense page legible when it has to shrink", async () => {
+    const { picture } = await read(paperPdf(), "pdf", ask({ includeImage: true }));
+    expect(picture!.data.length).toBeLessThanOrEqual(IMAGE_BYTES);
+    const { width, height } =
+      picture!.mimeType === "image/png" ? decodePng(picture!.data) : jpeg.decode(picture!.data);
+    expect(Math.max(width, height)).toBeGreaterThanOrEqual(600);
+  });
+
+  it("refuses a page past the end and bytes that are not a PDF", async () => {
+    await expect(read(twoPages, "pdf", ask({ page: 3 }))).rejects.toThrow(
+      "page 3 is past the end: this PDF has 2 pages.",
+    );
+    await expect(read(new TextEncoder().encode("<html>"), "pdf", ask())).rejects.toBeInstanceOf(
+      GalaxyValidationError,
+    );
+  });
+});
 
 describe("read_dataset_report on HTML", () => {
   it("reads the visible text and lists the figures", async () => {
@@ -121,7 +231,11 @@ describe("a read_dataset_report window", () => {
     const report: ReportRead = {
       kind: "html",
       text: "x".repeat(100),
+      page: 1,
+      page_count: 1,
+      next_page: null,
       figures: [0, 1].map((index) => ({ index, label: "Figure" })),
+      image_returned: false,
       limitations: [],
     };
     // A figure costs more than half the budget, and each character a thousandth of it.
@@ -171,7 +285,7 @@ async function readDataset(extension: string, body: string) {
   });
   return runWithEnvelope(
     readDatasetReportOp,
-    { datasetId: "d1", offset: 0, maxChars: 20000 },
+    { datasetId: "d1", page: 1, offset: 0, maxChars: 20000, includeImage: false },
     { client, poll: DEFAULT_POLL },
   );
 }
@@ -206,7 +320,7 @@ describe("the read_dataset_report op", () => {
     const readOnce = () =>
       runWithEnvelope(
         readDatasetReportOp,
-        { datasetId: "d1", offset: 0, maxChars: 20000 },
+        { datasetId: "d1", page: 1, offset: 0, maxChars: 20000, includeImage: false },
         ctx,
       );
     // Without the classes the datatype is not known to be HTML, so it is read as its markup.
@@ -221,24 +335,31 @@ describe("the read_dataset_report op", () => {
     expect(result.data).toMatchObject({ kind: "text", text: "<p>accuracy</p>" });
   });
 
-  it("asks for the stored bytes", async () => {
+  it("asks for the stored bytes and sends the picture beside the envelope", async () => {
     const requests: { path: string; init: any }[] = [];
     const client = mockClient({
       GET: (path, init) => {
         requests.push({ path, init });
         if (path === "/api/datasets/{dataset_id}") {
           return {
-            data: { id: "d1", name: "report.html", state: "ok", file_ext: "html", file_size: 100 },
+            data: { id: "d1", name: "qc.pdf", state: "ok", file_ext: "pdf", file_size: 100 },
             response: { status: 200 },
           };
         }
-        return { data: new TextEncoder().encode("<p>accuracy 0.93</p>").buffer, response: { status: 200 } };
+        return { data: pdf(["Quality report"]).buffer, response: { status: 200 } };
       },
     });
     const ctx: GalaxyContext = { client, poll: DEFAULT_POLL };
-    const result = await runWithEnvelope(readDatasetReportOp, { datasetId: "d1", offset: 0, maxChars: 20000 }, ctx);
+    const result = await runWithEnvelope(
+      readDatasetReportOp,
+      { datasetId: "d1", page: 1, offset: 0, maxChars: 20000, includeImage: true },
+      ctx,
+    );
     expect(requests[1]!.init.params.query).toEqual({ raw: true });
-    expect(result.data).toMatchObject({ kind: "html", text: "accuracy 0.93" });
-    expect(result.message).toBe("Read html dataset 'report.html': characters 0 to 13 of 13");
+    expect(result.message).toBe("Read pdf dataset 'qc.pdf', page 1 of 1: characters 0 to 14 of 14, with a picture");
+    expect(result.images).toEqual([
+      { mimeType: "image/png", data: expect.stringMatching(/^iVBORw0KGgo/) },
+    ]);
+    expect(JSON.stringify(result.data)).not.toContain("iVBORw0KGgo");
   });
 });

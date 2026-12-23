@@ -1,6 +1,6 @@
 // The full surface, for a Node host: the browser entry plus what needs a local filesystem,
-// node:crypto (the biocontainer recommender hashes with it) or node:zlib (the dataset report
-// reader).
+// node:crypto (the biocontainer recommender hashes with it) or PDFium and node:zlib (the
+// dataset report reader).
 import "./operations/all";
 export * from "./index.browser";
 

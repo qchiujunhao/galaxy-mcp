@@ -1,31 +1,43 @@
 /**
- * A dataset's bytes as text a model can read: the work behind read_dataset_report.
+ * A dataset's bytes as text and pictures a model can read: the work behind read_dataset_report.
  *
  * Nothing here reaches Galaxy. The Python server does the same in dataset_report.py, and the
  * two are held to one envelope by the golden cases, so a sentence or a rule changed here
  * changes there. Lengths and offsets count code points, as Python's do.
  *
- * What a model takes in is text, so every format ends as text: HTML as its visible text plus
- * a list of its figures.
+ * What a model takes in is text and pictures, so every format ends as one of those: HTML as its
+ * visible text plus a list of its figures, a PDF as one page's text and, on request, that page
+ * drawn as a picture fitted to IMAGE_BYTES.
  *
- * Node only: gzip comes from node:zlib.
+ * Node only: PDFium runs as WebAssembly loaded from disk, and gzip comes from node:zlib.
  */
 import { Readable } from "node:stream";
 import { createGunzip } from "node:zlib";
+import { PDFiumLibrary } from "@hyzyla/pdfium";
+import { encode as encodePng } from "fast-png";
 import { Parser } from "htmlparser2";
+import jpeg from "jpeg-js";
 import { GalaxyValidationError } from "./errors";
 import { pyStrip } from "./python-str";
 
 export const MAX_DATASET_BYTES = 20_000_000;
 export const MAX_CHARS = 50_000;
-/** What a client takes in one tool result, in characters. */
+/**
+ * A picture travels base64-encoded in the same tool result as the text, and clients cap a
+ * result near 150,000 characters: 75,000 bytes is 100,000 characters of base64.
+ */
+export const IMAGE_BYTES = 75_000;
+/** What a client takes in one tool result, in characters, base64 included. */
 export const RESULT_CHARS = 150_000;
 /**
  * What a result's JSON may take, as resultSize counts it: the rest is left for the message
  * around it, and the name of the Galaxy that answered when there are several.
  */
 export const RESULT_BUDGET = RESULT_CHARS - 2_000;
+/** The longest side a model looks at; anything larger is scaled down before it sees it. */
+export const IMAGE_EDGE = 1568;
 const MAX_FIGURES = 100;
+const JPEG_QUALITIES = [85, 70, 55, 40];
 
 /**
  * Formats whose bytes are text even where they are not valid UTF-8 (a table written in
@@ -55,9 +67,16 @@ const ANSI = /\x1b(?:\[[0-?]*[ -/]*[@-~]|[0-~])/g;
 const SPACE = /[ \t\n\r\f]+/g;
 
 export const USE_DETAILS = "use get_dataset_details for Galaxy's summary of it";
-const BINARY = `This dataset is binary, not text; ${USE_DETAILS}.`;
+const BINARY = `This dataset is binary, not text or a PDF; ${USE_DETAILS}.`;
 const NOT_UTF8 = `This dataset is not UTF-8 text; ${USE_DETAILS}.`;
+const NOT_A_PDF = `This dataset could not be opened as a PDF; ${USE_DETAILS}.`;
+const ONLY_PDF_PAGES = "Only a PDF has pages; leave page at 1.";
 
+const PDF_LAYOUT =
+  "PDF text follows the page layout only roughly; look at the page image (include_image) " +
+  "for tables, columns and figures.";
+const PDF_NO_TEXT = "This page has no text to extract; look at its image (include_image).";
+const TEXT_HAS_NO_IMAGE = "A text dataset has no image to return.";
 const GZIP_CUT = `Only the first ${MAX_DATASET_BYTES} bytes of the decompressed content were read.`;
 const REPLACED = "The text is not valid UTF-8; replacement characters may hide some of it.";
 const TEXT_CUT =
@@ -70,6 +89,11 @@ const HTML_MERGED = "Tables with merged cells are flattened to tab-separated row
 const HTML_FIGURE_CAP = `Only the first ${MAX_FIGURES} figures are listed.`;
 const HTML_FIGURES = "A figure's label is only its alt text; the figure itself is not read.";
 
+export interface Picture {
+  mimeType: "image/png" | "image/jpeg";
+  data: Uint8Array;
+}
+
 export interface Figure {
   index: number;
   label: string;
@@ -77,13 +101,17 @@ export interface Figure {
 
 /** What read_dataset_report answers about a dataset's bytes, beside its id, name and hash. */
 export interface ReportWindow {
-  kind: "text" | "html";
+  kind: "text" | "html" | "pdf";
   text: string;
   offset: number;
   characters_returned: number;
   total_characters: number;
   next_offset: number | null;
+  page: number;
+  page_count: number;
+  next_page: number | null;
   figures: Figure[];
+  image_returned: boolean;
   limitations: string[];
 }
 
@@ -91,17 +119,24 @@ export interface ReportWindow {
 export interface ReportRead {
   kind: ReportWindow["kind"];
   text: string;
+  page: number;
+  page_count: number;
+  next_page: number | null;
   figures: Figure[];
+  image_returned: boolean;
   limitations: string[];
 }
 
 export interface ReportRequest {
+  page: number;
   offset: number;
   maxChars: number;
+  includeImage: boolean;
 }
 
 /** Refuse a window nobody should ask for, before anything is sent to Galaxy. */
-export function checkReportRequest({ offset, maxChars }: ReportRequest): void {
+export function checkReportRequest({ page, offset, maxChars }: ReportRequest): void {
+  if (page < 1) throw new GalaxyValidationError(`page must be 1 or greater (got ${page})`);
   if (offset < 0) throw new GalaxyValidationError(`offset must be 0 or greater (got ${offset})`);
   if (maxChars < 1 || maxChars > MAX_CHARS) {
     throw new GalaxyValidationError(`max_chars must be between 1 and ${MAX_CHARS} (got ${maxChars})`);
@@ -134,6 +169,85 @@ function codePoints(text: string): number {
     }
   }
   return count;
+}
+
+// -- Pictures ------------------------------------------------------------------------------
+
+const startsWith = (raw: Uint8Array, prefix: number[], at = 0) => prefix.every((byte, i) => raw[at + i] === byte);
+const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
+
+/** Pixels as RGBA, four bytes each. */
+interface Rgba {
+  width: number;
+  height: number;
+  data: Uint8Array;
+}
+
+/** An area-averaging shrink, which is all a picture for a model needs. */
+function shrink(image: Rgba, width: number, height: number): Rgba {
+  const out = new Uint8Array(width * height * 4);
+  const xr = image.width / width;
+  const yr = image.height / height;
+  for (let y = 0; y < height; y++) {
+    const y0 = Math.floor(y * yr);
+    const y1 = Math.max(y0 + 1, Math.floor((y + 1) * yr));
+    for (let x = 0; x < width; x++) {
+      const x0 = Math.floor(x * xr);
+      const x1 = Math.max(x0 + 1, Math.floor((x + 1) * xr));
+      const sums = [0, 0, 0, 0];
+      for (let yy = y0; yy < y1; yy++) {
+        for (let xx = x0; xx < x1; xx++) {
+          const i = (yy * image.width + xx) * 4;
+          for (let c = 0; c < 4; c++) sums[c]! += image.data[i + c]!;
+        }
+      }
+      const n = (y1 - y0) * (x1 - x0);
+      const o = (y * width + x) * 4;
+      for (let c = 0; c < 4; c++) out[o + c] = Math.round(sums[c]! / n);
+    }
+  }
+  return { width, height, data: out };
+}
+
+/**
+ * At most IMAGE_EDGE pixels a side and IMAGE_BYTES encoded.
+ *
+ * PNG when it fits, because it keeps text and lines sharp, and in one grey channel when the
+ * picture has no colour, as a page of text usually has none; otherwise JPEG at falling quality.
+ * When neither fits, the picture is drawn smaller by what the smallest encoding overshot, with a
+ * little to spare, so it loses no more resolution than it has to.
+ */
+function fit(source: Rgba): Picture {
+  let grey = true;
+  for (let i = 0; i < source.data.length && grey; i += 4) {
+    const [r, g, b, a] = [source.data[i], source.data[i + 1], source.data[i + 2], source.data[i + 3]];
+    grey = r === g && g === b && a === 255;
+  }
+  let scale = Math.min(1, IMAGE_EDGE / Math.max(source.width, source.height));
+  for (;;) {
+    const width = Math.max(1, Math.floor(source.width * scale));
+    const height = Math.max(1, Math.floor(source.height * scale));
+    const image = width === source.width && height === source.height ? source : shrink(source, width, height);
+    const png = grey
+      ? encodePng({ width, height, data: image.data.filter((_, i) => i % 4 === 0), channels: 1, depth: 8 })
+      : encodePng({ width, height, data: image.data, channels: 4, depth: 8 });
+    if (png.length <= IMAGE_BYTES) return { mimeType: "image/png", data: png };
+    // JPEG has no transparency, so the picture is laid on white first.
+    const flat = new Uint8Array(image.data.length);
+    for (let i = 0; i < flat.length; i += 4) {
+      const alpha = image.data[i + 3]! / 255;
+      for (let c = 0; c < 3; c++) flat[i + c] = Math.round(image.data[i + c]! * alpha + 255 * (1 - alpha));
+      flat[i + 3] = 255;
+    }
+    let smallest = Infinity;
+    for (const quality of JPEG_QUALITIES) {
+      const encoded = jpeg.encode({ width, height, data: flat }, quality).data;
+      if (encoded.length <= IMAGE_BYTES) return { mimeType: "image/jpeg", data: new Uint8Array(encoded) };
+      smallest = encoded.length;
+    }
+    // The bytes go with the number of pixels, so the sides shrink by the square root.
+    scale *= Math.min(0.95, Math.sqrt(IMAGE_BYTES / smallest));
+  }
 }
 
 // -- HTML ----------------------------------------------------------------------------------
@@ -228,9 +342,38 @@ function readHtml(html: string) {
   return { text: pyStrip(text + fold(loose)), figures, figureCount, mergedCells };
 }
 
-// -- Text ----------------------------------------------------------------------------------
+// -- PDF -----------------------------------------------------------------------------------
 
-const startsWith = (raw: Uint8Array, prefix: number[], at = 0) => prefix.every((byte, i) => raw[at + i] === byte);
+let pdfiumLibrary: Promise<PDFiumLibrary> | undefined;
+
+/** One page's text, the page count, and the page drawn when asked for. */
+async function readPdf(raw: Uint8Array, page: number, includeImage: boolean) {
+  pdfiumLibrary ??= PDFiumLibrary.init();
+  const library = await pdfiumLibrary;
+  const document = await library.loadDocument(raw).catch(() => {
+    throw new GalaxyValidationError(NOT_A_PDF);
+  });
+  try {
+    const pageCount = document.getPageCount();
+    if (page > pageCount) {
+      throw new GalaxyValidationError(`page ${page} is past the end: this PDF has ${pageCount} pages.`);
+    }
+    const sheet = document.getPage(page - 1);
+    const text = sheet.getText();
+    let shown: Picture | null = null;
+    if (includeImage) {
+      const { originalWidth, originalHeight } = sheet.getOriginalSize();
+      const scale = IMAGE_EDGE / Math.max(Math.floor(originalWidth), Math.floor(originalHeight));
+      const drawn = await sheet.render({ scale, render: "bitmap" });
+      shown = fit({ width: drawn.width, height: drawn.height, data: drawn.data });
+    }
+    return { text: pyStrip(text.replaceAll("\r\n", "\n")), pageCount, shown };
+  } finally {
+    document.destroy();
+  }
+}
+
+// -- Text ----------------------------------------------------------------------------------
 
 /** `data` without a UTF-8 character its end cuts short. */
 function wholeCharacters(data: Uint8Array): Uint8Array {
@@ -273,8 +416,8 @@ function looksBinary(raw: Uint8Array): boolean {
 }
 
 /**
- * What these bytes read as, with the whole text. `window` then takes the part of the text one
- * result carries.
+ * What these bytes read as, the whole text with it, and the picture to send, if any. `window`
+ * then takes the part of the text one result carries.
  *
  * `extension` is Galaxy's. `isHtml` says whether that datatype is HTML; it is asked only of
  * text, since it may cost a request. Throws GalaxyValidationError with the whole sentence when
@@ -283,39 +426,52 @@ function looksBinary(raw: Uint8Array): boolean {
 export async function readReport(
   raw: Uint8Array,
   extension: string,
-  { offset }: ReportRequest,
+  { page, offset, includeImage }: ReportRequest,
   isHtml: () => Promise<boolean>,
-): Promise<ReportRead> {
+): Promise<{ report: ReportRead; picture: Picture | null }> {
   const limitations: string[] = [];
   let figures: Figure[] = [];
+  let shown: Picture | null = null;
+  let pageCount = 1;
   let kind: ReportWindow["kind"];
   let text: string;
-  let bytes = raw;
-  if (startsWith(raw, [0x1f, 0x8b])) {
-    const unzipped = await gunzip(raw);
-    bytes = unzipped.bytes;
-    if (unzipped.cut) limitations.push(GZIP_CUT);
-  }
-  if (looksBinary(bytes)) throw new GalaxyValidationError(BINARY);
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    if (!LENIENT_TEXT.has(extension)) throw new GalaxyValidationError(NOT_UTF8);
-    text = new TextDecoder("utf-8").decode(bytes);
-    limitations.push(REPLACED);
-  }
-  text = text.replace(ANSI, "");
-  if (await isHtml()) {
-    kind = "html";
-    const html = readHtml(text);
-    text = html.text;
-    figures = html.figures;
-    limitations.push(HTML_STATIC);
-    if (html.mergedCells) limitations.push(HTML_MERGED);
-    if (html.figureCount > MAX_FIGURES) limitations.push(HTML_FIGURE_CAP);
-    if (figures.length > 0) limitations.push(HTML_FIGURES);
+  if (extension === "pdf" || startsWith(raw, ascii("%PDF-"))) {
+    kind = "pdf";
+    const read = await readPdf(raw, page, includeImage);
+    ({ text, pageCount, shown } = read);
+    limitations.push(PDF_LAYOUT);
+    if (!text) limitations.push(PDF_NO_TEXT);
+  } else if (page !== 1) {
+    throw new GalaxyValidationError(ONLY_PDF_PAGES);
   } else {
-    kind = "text";
+    let bytes = raw;
+    if (startsWith(raw, [0x1f, 0x8b])) {
+      const unzipped = await gunzip(raw);
+      bytes = unzipped.bytes;
+      if (unzipped.cut) limitations.push(GZIP_CUT);
+    }
+    if (looksBinary(bytes)) throw new GalaxyValidationError(BINARY);
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      if (!LENIENT_TEXT.has(extension)) throw new GalaxyValidationError(NOT_UTF8);
+      text = new TextDecoder("utf-8").decode(bytes);
+      limitations.push(REPLACED);
+    }
+    text = text.replace(ANSI, "");
+    if (await isHtml()) {
+      kind = "html";
+      const html = readHtml(text);
+      text = html.text;
+      figures = html.figures;
+      limitations.push(HTML_STATIC);
+      if (html.mergedCells) limitations.push(HTML_MERGED);
+      if (html.figureCount > MAX_FIGURES) limitations.push(HTML_FIGURE_CAP);
+      if (figures.length > 0) limitations.push(HTML_FIGURES);
+    } else {
+      kind = "text";
+    }
+    if (includeImage) limitations.push(TEXT_HAS_NO_IMAGE);
   }
 
   if (offset > codePoints(text)) {
@@ -323,18 +479,34 @@ export async function readReport(
       `offset ${offset} is past the end of the text, which has ${codePoints(text)} characters.`,
     );
   }
-  return { kind, text, figures, limitations };
+  return {
+    report: {
+      kind,
+      text,
+      page,
+      page_count: pageCount,
+      next_page: page < pageCount ? page + 1 : null,
+      figures,
+      image_returned: shown !== null,
+      limitations,
+    },
+    picture: shown,
+  };
 }
 
 /**
  * How many characters a client counts in the result this envelope goes out in.
  *
  * The result is the MCP server's (toolResult in galaxy-mcp): the envelope's JSON as a text
- * block. JSON.stringify's length is in UTF-16 code units, as a client written in JavaScript
- * counts a string.
+ * block, then the picture as an image block. JSON.stringify's length is in UTF-16 code units,
+ * as a client written in JavaScript counts a string. The picture's base64 is counted by its
+ * length, which is all of it: base64 has nothing JSON escapes.
  */
-export function resultSize(envelopeJson: string): number {
-  return JSON.stringify({ content: [{ type: "text", text: envelopeJson }], isError: false }).length;
+export function resultSize(envelopeJson: string, picture: Picture | null): number {
+  const content: object[] = [{ type: "text", text: envelopeJson }];
+  if (picture) content.push({ type: "image", data: "", mimeType: picture.mimeType });
+  const base64 = picture ? Math.ceil(picture.data.length / 3) * 4 : 0;
+  return JSON.stringify({ content, isError: false }).length + base64;
 }
 
 /**
@@ -370,7 +542,11 @@ export function window(
       characters_returned: returned,
       total_characters: total,
       next_offset: end < total ? end : null,
+      page: report.page,
+      page_count: report.page_count,
+      next_page: report.next_page,
       figures: figures.slice(0, listed),
+      image_returned: report.image_returned,
       limitations,
     };
   };
