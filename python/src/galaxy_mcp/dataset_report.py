@@ -14,7 +14,6 @@ import base64
 import binascii
 import gzip
 import io
-import json
 import re
 import threading
 from collections.abc import Callable
@@ -32,10 +31,8 @@ MAX_CHARS = 50_000
 IMAGE_BYTES = 75_000
 # What a client takes in one tool result, in characters, base64 included.
 RESULT_CHARS = 150_000
-# A picture of IMAGE_BYTES as base64.
-PICTURE_CHARS = (IMAGE_BYTES + 2) // 3 * 4
-# What a result may cost as result_size counts it: the rest is left for the result's own JSON
-# around its blocks, and the name of the Galaxy that answered when there are several.
+# What a result's JSON may take, as wire_length counts it: the rest is left for the message
+# around it, and the name of the Galaxy that answered when there are several.
 RESULT_BUDGET = RESULT_CHARS - 2_000
 # The longest side a model looks at; anything larger is scaled down before it sees it.
 IMAGE_EDGE = 1568
@@ -469,15 +466,13 @@ def read_report(
     }, shown
 
 
-def result_size(envelope_json: str, picture: bool) -> int:
-    """How many characters a result takes, counted the way that makes it largest.
+def wire_length(sent: str) -> int:
+    """How many characters a client counts in a result sent as this JSON.
 
-    The envelope goes as a text block, which the wire escapes as a JSON string once more,
-    and again as structured content; a picture is counted at its largest, PICTURE_CHARS,
-    so the window does not depend on how well one server's encoder compressed it.
+    UTF-16 code units, as a client written in JavaScript counts a string: a character outside
+    the Basic Multilingual Plane, an emoji say, counts two.
     """
-    escaped = json.dumps(envelope_json, ensure_ascii=False)
-    return len(escaped) + len(envelope_json) + (PICTURE_CHARS if picture else 0)
+    return len(sent.encode("utf-16-le")) // 2
 
 
 def window(
@@ -485,16 +480,17 @@ def window(
 ) -> dict[str, Any]:
     """The data to send: report's text from offset, as much of max_chars as fits.
 
-    ``size`` measures a result carrying the data, and the text is cut until that is within
-    RESULT_BUDGET. Every character of the text costs at least two (once in the envelope and
-    once in its escaped copy), so cutting half the overshoot in characters always gets
-    there. Only a window already cut to nothing loses figures from the end of the list.
+    ``size`` measures the whole result carrying the data, and the text is the longest that
+    keeps it within RESULT_BUDGET, found by halving, since what a character costs depends on
+    the character. At least one character comes back while any is left, so next_offset always
+    moves on; figures are dropped from the end of the list only when even that one would not
+    fit.
     """
     text = report["text"]
     total = len(text)
     figures = report["figures"]
-    count, listed = max_chars, len(figures)
-    while True:
+
+    def data(count: int, listed: int) -> dict[str, Any]:
         excerpt = text[offset : offset + count]
         end = offset + len(excerpt)
         limitations = list(report["limitations"])
@@ -505,7 +501,7 @@ def window(
                 f"Only the first {listed} figures are listed, to keep the result within its "
                 "size limit."
             )
-        data = {
+        return {
             "kind": report["kind"],
             "text": excerpt,
             "offset": offset,
@@ -519,10 +515,22 @@ def window(
             "image_returned": report["image_returned"],
             "limitations": limitations,
         }
-        over = size(data) - RESULT_BUDGET
-        if over <= 0 or (count == 0 and listed == 0):
-            return data
-        if count > 0:
-            count = max(0, count - (over + 1) // 2)
+
+    def fits(count: int, listed: int) -> bool:
+        return size(data(count, listed)) <= RESULT_BUDGET
+
+    least = min(1, total - offset)
+    listed = len(figures)
+    while listed > 0 and not fits(least, listed):
+        listed -= 1
+    if fits(max_chars, listed):
+        return data(max_chars, listed)
+    # least fits, or nothing does; max_chars does not.
+    low, high = least, max_chars
+    while high - low > 1:
+        middle = (low + high) // 2
+        if fits(middle, listed):
+            low = middle
         else:
-            listed -= 1
+            high = middle
+    return data(low, listed)

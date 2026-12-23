@@ -106,11 +106,11 @@ async function run(i: In, ctx: GalaxyContext): Promise<{ report: DatasetReport; 
     source_sha256: digest,
     ...data,
   });
-  // Measured on the envelope as it is sent, which is what the other server measures too.
+  // Measured on the envelope as runWithEnvelope builds it and toolResult sends it.
   const measure = (data: ReportWindow) =>
     resultSize(
       JSON.stringify({ data: full(data), success: true, message: messageOf(full(data), picture), count: null, pagination: null }),
-      picture !== null,
+      picture,
     );
   return { report: full(window(report, i.offset, i.maxChars, measure)), picture };
 }

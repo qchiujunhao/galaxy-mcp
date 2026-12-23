@@ -13,6 +13,7 @@ import {
   MAX_DATASET_BYTES,
   readReport,
   window,
+  type ReportRead,
   type ReportRequest,
 } from "../../src/dataset-report";
 import { readDatasetReportOp } from "../../src/operations/read-dataset-report";
@@ -253,6 +254,28 @@ describe("read_dataset_report on text", () => {
     await expect(read(new Uint8Array([66, 65, 77, 1, 0, 0]), "bam", ask())).rejects.toThrow(
       "This dataset is binary",
     );
+  });
+});
+
+describe("a read_dataset_report window", () => {
+  it("drops figures before its last character", () => {
+    const report: ReportRead = {
+      kind: "html",
+      text: "x".repeat(100),
+      page: 1,
+      page_count: 1,
+      next_page: null,
+      figures: [0, 1].map((index) => ({ index, label: "Figure", available: false })),
+      image_returned: false,
+      limitations: [],
+    };
+    // A figure costs more than half the budget, and each character a thousandth of it.
+    const data = window(report, 0, 50000, (d) => 100_000 * d.figures.length + 1000 * d.text.length);
+    expect([data.figures.length, data.characters_returned, data.next_offset]).toEqual([1, 48, 48]);
+    expect(data.limitations).toEqual([
+      "The text stops before max_chars to keep the result within 150000 characters; read on from next_offset.",
+      "Only the first 1 figures are listed, to keep the result within its size limit.",
+    ]);
   });
 });
 

@@ -2662,17 +2662,6 @@ def dataset_report_cases(add: AddCase) -> None:
     )
     add(
         "read_dataset_report",
-        "cut_to_fit",
-        "the widest window and a picture: the text is cut so the whole result stays in bounds",
-        {"dataset_id": "d0000113", "max_chars": 50000, "include_image": True},
-        lambda: report(dataset_id="d0000113", max_chars=50000, include_image=True),
-        report_routes(
-            report_record("d0000113", "big_report.html", "html"),
-            report_samples.big_table_html(report_samples.png(40, 30), 800),
-        ),
-    )
-    add(
-        "read_dataset_report",
         "html_datatype",
         "a datatype Galaxy builds on its Html class, read as HTML rather than as markup",
         {"dataset_id": "d0000112"},

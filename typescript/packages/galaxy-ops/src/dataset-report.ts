@@ -29,13 +29,11 @@ export const MAX_CHARS = 50_000;
 export const IMAGE_BYTES = 75_000;
 /** What a client takes in one tool result, in characters, base64 included. */
 export const RESULT_CHARS = 150_000;
-/** A picture of IMAGE_BYTES as base64. */
-const PICTURE_CHARS = Math.ceil(IMAGE_BYTES / 3) * 4;
 /**
- * What a result may cost as resultSize counts it: the rest is left for the result's own JSON
- * around its blocks, and the name of the Galaxy that answered when there are several.
+ * What a result's JSON may take, as resultSize counts it: the rest is left for the message
+ * around it, and the name of the Galaxy that answered when there are several.
  */
-const RESULT_BUDGET = RESULT_CHARS - 2_000;
+export const RESULT_BUDGET = RESULT_CHARS - 2_000;
 /** The longest side a model looks at; anything larger is scaled down before it sees it. */
 export const IMAGE_EDGE = 1568;
 const MAX_FIGURES = 100;
@@ -585,24 +583,27 @@ export async function readReport(
 }
 
 /**
- * How many characters a result takes, counted the way that makes it largest.
+ * How many characters a client counts in the result this envelope goes out in.
  *
- * The envelope goes as a text block, which the wire escapes as a JSON string once more, and
- * the Python server sends it again as structured content; a picture is counted at its
- * largest, PICTURE_CHARS, so the window does not depend on how well one server's encoder
- * compressed it. Both servers count the same, so they cut a window in the same place.
+ * The result is the MCP server's (toolResult in galaxy-mcp): the envelope's JSON as a text
+ * block, then the picture as an image block. JSON.stringify's length is in UTF-16 code units,
+ * as a client written in JavaScript counts a string. The picture's base64 is counted by its
+ * length, which is all of it: base64 has nothing JSON escapes.
  */
-export function resultSize(envelopeJson: string, picture: boolean): number {
-  return codePoints(JSON.stringify(envelopeJson)) + codePoints(envelopeJson) + (picture ? PICTURE_CHARS : 0);
+export function resultSize(envelopeJson: string, picture: Picture | null): number {
+  const content: object[] = [{ type: "text", text: envelopeJson }];
+  if (picture) content.push({ type: "image", data: "", mimeType: picture.mimeType });
+  const base64 = picture ? Math.ceil(picture.data.length / 3) * 4 : 0;
+  return JSON.stringify({ content, isError: false }).length + base64;
 }
 
 /**
  * The data to send: report's text from offset, as much of maxChars as fits.
  *
- * `size` measures a result carrying the data, and the text is cut until that is within
- * RESULT_BUDGET. Every character of the text costs at least two (once in the envelope and
- * once in its escaped copy), so cutting half the overshoot in characters always gets there.
- * Only a window already cut to nothing loses figures from the end of the list.
+ * `size` measures the whole result carrying the data, and the text is the longest that keeps
+ * it within RESULT_BUDGET, found by halving, since what a character costs depends on the
+ * character. At least one character comes back while any is left, so next_offset always moves
+ * on; figures are dropped from the end of the list only when even that one would not fit.
  */
 export function window(
   report: ReportRead,
@@ -613,9 +614,7 @@ export function window(
   const { text, figures } = report;
   const total = codePoints(text);
   const start = advance(text, offset);
-  let count = maxChars;
-  let listed = figures.length;
-  for (;;) {
+  const data = (count: number, listed: number): ReportWindow => {
     const excerpt = text.slice(start, advance(text, count, start));
     const returned = codePoints(excerpt);
     const end = offset + returned;
@@ -624,7 +623,7 @@ export function window(
     if (listed < figures.length) {
       limitations.push(`Only the first ${listed} figures are listed, to keep the result within its size limit.`);
     }
-    const data: ReportWindow = {
+    return {
       kind: report.kind,
       text: excerpt,
       offset,
@@ -638,9 +637,20 @@ export function window(
       image_returned: report.image_returned,
       limitations,
     };
-    const over = size(data) - RESULT_BUDGET;
-    if (over <= 0 || (count === 0 && listed === 0)) return data;
-    if (count > 0) count = Math.max(0, count - Math.ceil(over / 2));
-    else listed--;
+  };
+  const fits = (count: number, listed: number) => size(data(count, listed)) <= RESULT_BUDGET;
+
+  const least = Math.min(1, total - offset);
+  let listed = figures.length;
+  while (listed > 0 && !fits(least, listed)) listed--;
+  if (fits(maxChars, listed)) return data(maxChars, listed);
+  // least fits, or nothing does; maxChars does not.
+  let low = least;
+  let high = maxChars;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (fits(middle, listed)) low = middle;
+    else high = middle;
   }
+  return data(low, listed);
 }

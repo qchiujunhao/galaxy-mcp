@@ -23,9 +23,11 @@ from galaxy_mcp.dataset_report import (
     IMAGE_BYTES,
     IMAGE_EDGE,
     MAX_DATASET_BYTES,
-    RESULT_CHARS,
+    RESULT_BUDGET,
+    TEXT_CUT,
     read_report,
     window,
+    wire_length,
 )
 
 from . import report_samples
@@ -276,18 +278,41 @@ def test_a_redirect_is_refused_rather_than_read_as_the_dataset(galaxy):
         read_dataset_report_fn("d1")
 
 
+def _report(figure: bytes, rows: str) -> bytes:
+    encoded = base64.b64encode(figure).decode()
+    return (
+        f'<html><body><h1>Report</h1><img alt="Plot" src="data:image/png;base64,{encoded}">'
+        f"<table>{rows}</table></body></html>"
+    ).encode()
+
+
+SMALL_FIGURE = report_samples.png(40, 30)
+MULTIQC_ROWS = "".join(
+    f"<tr><th>S{i}_R1</th><td>{i % 50}.{i % 10}%</td><td>{40 + i % 9}%</td>"
+    f"<td>{i * 3 % 70}.{i % 10}</td><td>{i % 30}.1</td></tr>"
+    for i in range(5000)
+)
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("body", "extension", "include_image"),
     [
-        (
-            report_samples.big_table_html(report_samples.png(2000, 1500, noisy=True), 4000),
-            "html",
-            True,
-        ),
+        (_report(SMALL_FIGURE, "<tr><td>1</td><td>2</td></tr>" * 12500), "html", True),
+        (_report(report_samples.png(2000, 1500, noisy=True), MULTIQC_ROWS), "html", True),
+        (_report(SMALL_FIGURE, '<tr><td>"</td><td>\\</td></tr>' * 12500), "html", True),
+        ("\U0001f9ec".encode() * 50000, "txt", False),
         (b'"quoted\\"\t' * 20000, "tabular", False),
+        (report_samples.paper_pdf(), "pdf", True),
     ],
-    ids=["widest_window_with_a_picture", "text_json_escapes_heavily"],
+    ids=[
+        "table_of_short_cells_and_a_small_figure",
+        "multiqc_like_table_and_a_large_figure",
+        "cells_json_escapes_heavily_and_a_small_figure",
+        "characters_outside_the_basic_multilingual_plane",
+        "text_json_escapes_heavily",
+        "dense_pdf_page_and_its_picture",
+    ],
 )
 async def test_a_whole_result_stays_within_what_a_client_takes(
     galaxy, body, extension, include_image
@@ -307,11 +332,43 @@ async def test_a_whole_result_stays_within_what_a_client_takes(
     async with Client(server.mcp, mode="legacy") as client:
         result = await client.call_tool_mcp("read_dataset_report", arguments)
     assert not result.is_error
-    # The whole result as it goes over the wire, structured content and picture included.
-    assert len(result.model_dump_json(by_alias=True, exclude_none=True)) < RESULT_CHARS
+    assert [block.type for block in result.content] == (
+        ["text", "image"] if include_image else ["text"]
+    )
+    # The whole result as the wire carries it, structured content and picture included, in
+    # UTF-16 code units.
+    size = wire_length(result.model_dump_json(by_alias=True, exclude_none=True))
+    assert size <= RESULT_BUDGET
     data = json.loads(result.content[0].text)["data"]
-    assert data["next_offset"] == data["characters_returned"] < 50000
-    assert data["limitations"][-1].startswith("The text stops before max_chars")
+    # The text moves on, and is as long as fits: all that was asked for or is left, or so much
+    # that one character more would pass the budget.
+    returned = data["characters_returned"]
+    assert returned > 0
+    assert (data["next_offset"] or data["total_characters"]) == returned
+    if returned < min(50000, data["total_characters"]):
+        assert size > RESULT_BUDGET - 50
+
+
+def test_a_window_drops_figures_before_its_last_character():
+    report = {
+        "kind": "html",
+        "text": "x" * 100,
+        "page": 1,
+        "page_count": 1,
+        "next_page": None,
+        "figures": [{"index": i, "label": "Figure", "available": False} for i in range(2)],
+        "image_returned": False,
+        "limitations": [],
+    }
+    # A figure costs more than half the budget, and each character a thousandth of it.
+    data = window(
+        report, 0, 50000, lambda data: 100_000 * len(data["figures"]) + 1000 * len(data["text"])
+    )
+    assert (len(data["figures"]), data["characters_returned"], data["next_offset"]) == (1, 48, 48)
+    assert data["limitations"] == [
+        TEXT_CUT,
+        "Only the first 1 figures are listed, to keep the result within its size limit.",
+    ]
 
 
 def test_the_id_stays_one_segment_of_the_display_path(galaxy):

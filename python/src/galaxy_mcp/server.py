@@ -38,7 +38,7 @@ from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_context
 from fastmcp.tools import ToolResult
 from mcp.server.auth.middleware.auth_context import get_access_token
-from mcp.types import ImageContent
+from mcp.types import CallToolResult, ImageContent
 from mcp.types.version import HANDSHAKE_PROTOCOL_VERSIONS
 from pydantic import BaseModel, Field
 from starlette.requests import Request
@@ -55,8 +55,8 @@ from galaxy_mcp.dataset_report import (
     USE_DETAILS,
     check_request,
     read_report,
-    result_size,
     window,
+    wire_length,
 )
 from galaxy_mcp.http_security import (
     ALLOW_UNAUTHENTICATED_ENV,
@@ -4342,21 +4342,29 @@ def read_dataset_report(
             ),
         )
 
-    def measure(data: dict[str, Any]) -> int:
-        sent = pydantic_core.to_json(envelope(data), fallback=str).decode()
-        return result_size(sent, shown is not None)
-
-    result = envelope(window(report, offset, max_chars, measure))
-    answer = ToolResult(structured_content=result)
-    if shown is not None:
-        answer.content.append(
-            ImageContent(
-                type="image",
-                data=base64.b64encode(shown.data).decode(),
-                mime_type=shown.mime_type,
-            )
+    picture = (
+        None
+        if shown is None
+        else ImageContent(
+            type="image", data=base64.b64encode(shown.data).decode(), mime_type=shown.mime_type
         )
-    return answer
+    )
+
+    def answer(data: dict[str, Any]) -> ToolResult:
+        """The envelope as a text block and as structured content, then the picture."""
+        result = ToolResult(structured_content=envelope(data))
+        if picture is not None:
+            result.content.append(picture)
+        return result
+
+    def measure(data: dict[str, Any]) -> int:
+        result = answer(data)
+        sent = CallToolResult(
+            content=result.content, structured_content=result.structured_content, is_error=False
+        )
+        return wire_length(sent.model_dump_json(by_alias=True, exclude_none=True))
+
+    return answer(window(report, offset, max_chars, measure))
 
 
 # A collection names its elements once each. The cap is ours, not Galaxy's, which has none:

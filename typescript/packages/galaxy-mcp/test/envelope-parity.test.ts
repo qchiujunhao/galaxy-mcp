@@ -43,6 +43,7 @@ import { buildServer } from "../src/server";
 // they are test hooks and not part of the package's public surface.
 import { __resetIwcCacheForTest } from "../../galaxy-ops/src/iwc-manifest";
 import { __clearRecommendationCacheForTest } from "../../galaxy-ops/src/mulled";
+import { RESULT_BUDGET } from "../../galaxy-ops/src/dataset-report";
 
 const FIXTURES = new URL(
   "../../../../contract/envelopes/",
@@ -315,24 +316,73 @@ function noisyPng(width: number, height: number): Buffer {
   ]);
 }
 
+/** A PDF page of 7-point type in two columns, as dense as a journal article. */
+function densePdf(): Buffer {
+  const words = "reads were aligned to the reference and counted per gene before testing".split(" ");
+  const lines: string[] = [];
+  for (let row = 0; row < 95; row++) {
+    const line = Array.from({ length: 13 }, (_, i) => words[(row + i) % words.length]).join(" ");
+    for (const left of [30, 310]) lines.push(`BT /F1 7 Tf ${left} ${(770 - 8.5 * row).toFixed(1)} Td (${line}) Tj ET`);
+  }
+  const content = lines.join(" ");
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>",
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  ];
+  let out = "%PDF-1.4\n";
+  const offsets = objects.map((body, i) => {
+    const at = out.length;
+    out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return at;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const at of offsets) out += `${String(at).padStart(10, "0")} 00000 n \n`;
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, "latin1");
+}
+
 describe("a whole result stays within what a client takes", () => {
   const baseUrl = "https://galaxy.example/";
-  const figure = noisyPng(1200, 900).toString("base64");
-  const rows = Array.from(
-    { length: 4000 },
-    (_, i) => `<tr><td>sample_${i}</td><td>"${(i * 37) % 1000}" \\ ${(i / 7).toFixed(3)}</td><td>PASS</td></tr>`,
-  ).join("");
+  const html = (figure: Buffer, rows: string) =>
+    Buffer.from(
+      `<html><body><h1>Report</h1><img alt="Plot" src="data:image/png;base64,${figure.toString("base64")}">` +
+        `<table>${rows}</table></body></html>`,
+    );
+  const repeat = (count: number, row: (i: number) => string) => Array.from({ length: count }, (_, i) => row(i)).join("");
   const cases: [string, Buffer, string, boolean][] = [
     [
-      "the widest window with a picture",
-      Buffer.from(
-        `<html><body><h1>Report</h1><img alt="Coverage" src="data:image/png;base64,${figure}">` +
-          `<table>${rows}</table></body></html>`,
+      "a table of short cells and a small figure",
+      html(noisyPng(40, 30), repeat(12500, () => "<tr><td>1</td><td>2</td></tr>")),
+      "html",
+      true,
+    ],
+    [
+      "a MultiQC-like table and a large figure",
+      html(
+        noisyPng(1200, 900),
+        repeat(
+          5000,
+          (i) =>
+            `<tr><th>S${i}_R1</th><td>${i % 50}.${i % 10}%</td><td>${40 + (i % 9)}%</td>` +
+            `<td>${(i * 3) % 70}.${i % 10}</td><td>${i % 30}.1</td></tr>`,
+        ),
       ),
       "html",
       true,
     ],
+    [
+      "cells JSON escapes heavily and a small figure",
+      html(noisyPng(40, 30), repeat(12500, () => '<tr><td>"</td><td>\\</td></tr>')),
+      "html",
+      true,
+    ],
+    ["characters outside the Basic Multilingual Plane", Buffer.from("\u{1F9EC}".repeat(50000)), "txt", false],
     ["text JSON escapes heavily", Buffer.from('"quoted\\"\t'.repeat(20000)), "tabular", false],
+    ["a dense PDF page and its picture", densePdf(), "pdf", true],
   ];
   it.each(cases)("%s", async (_label, body, extension, includeImage) => {
     arrange({
@@ -356,10 +406,20 @@ describe("a whole result stays within what a client takes", () => {
       include_image: includeImage,
     });
     expect(result.isError).toBe(false);
-    expect(JSON.stringify(result).length).toBeLessThan(150_000);
-    const { data } = JSON.parse(result.content[0]!.text!) as { data: { next_offset: number; characters_returned: number } };
-    expect(data.next_offset).toBe(data.characters_returned);
-    expect(data.characters_returned).toBeLessThan(50000);
+    expect(result.content.map((block) => block.type)).toEqual(includeImage ? ["text", "image"] : ["text"]);
+    // The whole result as the wire carries it, picture included, in UTF-16 code units.
+    const size = JSON.stringify(result).length;
+    expect(size).toBeLessThanOrEqual(RESULT_BUDGET);
+    const { data } = JSON.parse(result.content[0]!.text!) as {
+      data: { characters_returned: number; total_characters: number; next_offset: number | null };
+    };
+    // The text moves on, and is as long as fits: all that was asked for or is left, or so much
+    // that one character more would pass the budget.
+    expect(data.characters_returned).toBeGreaterThan(0);
+    expect(data.next_offset ?? data.total_characters).toBe(data.characters_returned);
+    if (data.characters_returned < Math.min(50000, data.total_characters)) {
+      expect(size).toBeGreaterThan(RESULT_BUDGET - 50);
+    }
   });
 });
 
