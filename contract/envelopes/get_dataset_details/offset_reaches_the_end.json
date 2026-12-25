@@ -17,7 +17,8 @@
     "preview": {
       "lines": "line11\nline12",
       "preview_lines": 2,
-      "next_offset": null
+      "next_offset": null,
+      "line_cut": false
     }
   },
   "success": true,

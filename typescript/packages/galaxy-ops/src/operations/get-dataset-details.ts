@@ -38,6 +38,8 @@ export interface DatasetPreview {
   error?: string;
   /** With offset: the byte to pass as offset for the next lines, or null at the end. */
   next_offset?: number | null;
+  /** With offset: the one line returned is longer than a read and was cut; the rest starts at next_offset. */
+  line_cut?: boolean;
 }
 
 /**
@@ -237,6 +239,7 @@ async function previewFromOffset(
     let end = 0;
     let spent = 0;
     let taken = 0;
+    let lineCut = false;
     while (taken < previewLines) {
       const newline = window.indexOf(10, end);
       if (newline < 0 && (more || end === window.length)) break;
@@ -259,6 +262,7 @@ async function previewFromOffset(
       }
       while (end > 0 && (data[end]! & 0xc0) === 0x80) end -= 1;
       taken = 1;
+      lineCut = true;
     }
     // A next_offset equal to the offset would send a caller round in a loop.
     if (end === 0) throw new Error(`nothing could be read from offset ${offset}`);
@@ -276,6 +280,7 @@ async function previewFromOffset(
       lines: text.endsWith("\n") ? text.slice(0, -1) : text,
       preview_lines: taken,
       next_offset: offset + end < total ? offset + end : null,
+      line_cut: lineCut,
     };
   } catch (e) {
     return { lines: null, error: `Preview unavailable: ${e instanceof Error ? e.message : String(e)}` };
@@ -358,8 +363,9 @@ export const getDatasetDetailsOp: Operation<typeof input, DatasetDetailsResult> 
     "preview.content_truncated_by_galaxy is Galaxy's own flag, set from the stored byte size " +
     "while the read counts decoded characters -- read it as what Galaxy said, not as a " +
     "statement about how much of the dataset this is. With offset, the preview is up to " +
-    "previewLines whole lines read from that byte of the dataset itself, at most about 40 KB (a longer " +
-    "line is cut), and preview.next_offset is the offset for the next lines, null at the end.",
+    "previewLines whole lines read from that byte of the dataset itself, at most about 40 KB, and " +
+    "preview.next_offset is the offset for the next lines, null at the end. preview.line_cut means " +
+    "the one line returned was longer than a read and was cut; the rest of it starts at next_offset.",
   input,
   run,
   project: (d) => ({

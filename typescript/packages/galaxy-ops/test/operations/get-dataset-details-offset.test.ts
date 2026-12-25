@@ -58,20 +58,20 @@ describe("get_dataset_details with offset", () => {
     expect(sent[1]!.headers.get("range")).toBe(`bytes=6-${TWELVE.length - 1}`);
     expect(sent[1]!.headers.get("accept-encoding")).toBe("identity");
     expect(sent[1]!.headers.get("x-api-key")).toBe("K");
-    expect(previewOf(out)).toEqual({ lines: "line2\nline3\nline4", preview_lines: 3, next_offset: 24 });
+    expect(previewOf(out)).toEqual({ lines: "line2\nline3\nline4", preview_lines: 3, next_offset: 24, line_cut: false });
   });
 
   it("gives no next_offset for the last lines", async () => {
     const { ctx } = galaxy(13, ranged(encode("line11\nline12"), 0, 13));
     const out = await getDatasetDetails({ datasetId: "d1", previewLines: 10, offset: 0 }, ctx);
-    expect(previewOf(out)).toEqual({ lines: "line11\nline12", preview_lines: 2, next_offset: null });
+    expect(previewOf(out)).toEqual({ lines: "line11\nline12", preview_lines: 2, next_offset: null, line_cut: false });
   });
 
   it("takes where the file ends from the reply, not the record", async () => {
     // The record says 100 bytes; the file is 13, and Galaxy cuts the range to it.
     const { ctx } = galaxy(100, ranged(encode("line11\nline12"), 0, 13));
     const out = await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx);
-    expect(previewOf(out)).toEqual({ lines: "line11\nline12", preview_lines: 2, next_offset: null });
+    expect(previewOf(out)).toEqual({ lines: "line11\nline12", preview_lines: 2, next_offset: null, line_cut: false });
   });
 
   it("leaves lines past the budget for the next read", async () => {
@@ -86,6 +86,7 @@ describe("get_dataset_details with offset", () => {
     expect(sent[1]!.headers.get("range")).toBe(`bytes=0-${PREVIEW_OFFSET_BUDGET}`);
     const whole = Math.floor(PREVIEW_OFFSET_BUDGET / 102);
     expect(preview.preview_lines).toBe(whole);
+    expect(preview.line_cut).toBe(false);
     expect(preview.next_offset).toBe(whole * row.length);
     expect(preview.lines).toBe(Array(whole).fill(`000000\t${"x".repeat(92)}`).join("\n"));
   });
@@ -106,6 +107,7 @@ describe("get_dataset_details with offset", () => {
     const { ctx } = galaxy(content.length, ranged(content.subarray(0, PREVIEW_OFFSET_BUDGET + 1), 0, content.length));
     const preview = previewOf(await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx));
     expect(preview.preview_lines).toBe(1);
+    expect(preview.line_cut).toBe(true);
     expect(preview.next_offset).toBe(PREVIEW_OFFSET_BUDGET - 1);
     expect(preview.lines).toBe(`a${"é".repeat(PREVIEW_OFFSET_BUDGET / 2 - 1)}`);
   });

@@ -4125,6 +4125,7 @@ def _preview_from_offset(
     end = 0
     spent = 0
     taken = 0
+    line_cut = False
     while taken < preview_lines:
         newline = window.find(b"\n", end)
         if newline < 0 and (more or end == len(window)):
@@ -4149,6 +4150,7 @@ def _preview_from_offset(
         while end > 0 and (data[end] & 0xC0) == 0x80:
             end -= 1
         taken = 1
+        line_cut = True
     if end == 0:
         # A next_offset equal to the offset would send a caller round in a loop.
         raise ValueError(f"nothing could be read from offset {offset}")
@@ -4163,6 +4165,7 @@ def _preview_from_offset(
         "lines": text.removesuffix("\n"),
         "preview_lines": taken,
         "next_offset": offset + end if offset + end < total else None,
+        "line_cut": line_cut,
     }
 
 
@@ -4205,9 +4208,11 @@ def get_dataset_details(
           statement about how much of the dataset this is.
 
         With offset, data.preview is read from that byte of the dataset itself:
-        - lines: whole lines from there, at most about 40 KB (a longer line is cut)
+        - lines: whole lines from there, at most about 40 KB
         - preview_lines: how many lines that came to
         - next_offset: the byte to pass as offset for the next lines, or None at the end
+        - line_cut: the one line returned is longer than a read and was cut; the rest
+          of it starts at next_offset
     """
     # Refused before anything is sent, and worded whole, as the other reads do.
     if offset is not None:

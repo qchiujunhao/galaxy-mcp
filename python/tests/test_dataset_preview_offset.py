@@ -55,6 +55,7 @@ def test_reads_whole_lines_from_the_offset(galaxy):
         "lines": "line2\nline3\nline4",
         "preview_lines": 3,
         "next_offset": 24,
+        "line_cut": False,
     }
     gi.make_get_request.assert_not_called()
 
@@ -65,7 +66,12 @@ def test_the_last_lines_have_no_next_offset(galaxy):
         serve(mock, b"line11\nline12", 0, 13)
         preview = get_dataset_details_fn("dataset123", preview_lines=10, offset=0).data["preview"]
 
-    assert preview == {"lines": "line11\nline12", "preview_lines": 2, "next_offset": None}
+    assert preview == {
+        "lines": "line11\nline12",
+        "preview_lines": 2,
+        "next_offset": None,
+        "line_cut": False,
+    }
 
 
 def test_the_reply_not_the_record_says_where_the_file_ends(galaxy):
@@ -75,7 +81,12 @@ def test_the_reply_not_the_record_says_where_the_file_ends(galaxy):
         serve(mock, b"line11\nline12", 0, 13)
         preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
 
-    assert preview == {"lines": "line11\nline12", "preview_lines": 2, "next_offset": None}
+    assert preview == {
+        "lines": "line11\nline12",
+        "preview_lines": 2,
+        "next_offset": None,
+        "line_cut": False,
+    }
 
 
 def test_lines_past_the_budget_are_left_for_the_next_read(galaxy):
@@ -91,6 +102,7 @@ def test_lines_past_the_budget_are_left_for_the_next_read(galaxy):
     assert sent["Range"] == f"bytes=0-{PREVIEW_OFFSET_BUDGET}"
     whole = PREVIEW_OFFSET_BUDGET // 102
     assert preview["preview_lines"] == whole
+    assert preview["line_cut"] is False
     assert preview["next_offset"] == whole * len(row)
     assert preview["lines"] == "\n".join(["000000\t" + "x" * 92] * whole)
 
@@ -117,6 +129,7 @@ def test_a_line_over_the_budget_is_cut_on_a_character(galaxy):
         preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
 
     assert preview["preview_lines"] == 1
+    assert preview["line_cut"] is True
     assert preview["next_offset"] == PREVIEW_OFFSET_BUDGET - 1
     assert preview["lines"] == "a" + "é" * (PREVIEW_OFFSET_BUDGET // 2 - 1)
 
