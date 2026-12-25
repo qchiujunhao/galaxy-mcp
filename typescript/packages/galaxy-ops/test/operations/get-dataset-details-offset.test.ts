@@ -68,13 +68,13 @@ describe("get_dataset_details with offset", () => {
     expect(sent[1]!.headers.get("range")).toBe(`bytes=6-${TWELVE.length - 1}`);
     expect(sent[1]!.headers.get("accept-encoding")).toBe("identity");
     expect(sent[1]!.headers.get("x-api-key")).toBe("K");
-    expect(previewOf(out)).toEqual({ lines: "line2\nline3\nline4", preview_lines: 3, next_offset: 24, line_cut: false });
+    expect(previewOf(out)).toEqual({ lines: "line2\nline3\nline4", preview_lines: 3, next_offset: 24, line_cut: false, invalid_utf8_replaced: false });
   });
 
   it("gives no next_offset for the last lines", async () => {
     const { ctx } = galaxy(13, { file: encode("line11\nline12") });
     const out = await getDatasetDetails({ datasetId: "d1", previewLines: 10, offset: 0 }, ctx);
-    expect(previewOf(out)).toEqual({ lines: "line11\nline12", preview_lines: 2, next_offset: null, line_cut: false });
+    expect(previewOf(out)).toEqual({ lines: "line11\nline12", preview_lines: 2, next_offset: null, line_cut: false, invalid_utf8_replaced: false });
   });
 
   it("takes where the file ends from the reply, not the record", async () => {
@@ -130,13 +130,13 @@ describe("get_dataset_details with offset", () => {
   });
 
   it("counts a control character as its JSON escape", async () => {
-    // A NUL is six characters in the result (\u0000), so a line of them fills the budget six
-    // times sooner than a line of letters.
-    const content = encode(`${"\0".repeat(50_000)}\n${"y".repeat(10)}`);
+    // A control character is six characters in the result (\u0001), so a line of them fills the
+    // budget six times sooner than a line of letters.
+    const content = encode(`${"\x01".repeat(50_000)}\n${"y".repeat(10)}`);
     const { ctx, sent } = galaxy(content.length, { file: content });
     const preview = previewOf(await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx));
     const budget = budgetAsked(sent, 0);
-    expect(preview.lines).toBe("\0".repeat(Math.floor(budget / 6)));
+    expect(preview.lines).toBe("\x01".repeat(Math.floor(budget / 6)));
     expect(preview.next_offset).toBe(Math.floor(budget / 6));
   });
 
@@ -146,7 +146,10 @@ describe("get_dataset_details with offset", () => {
     const { ctx, sent } = galaxy(content.length, { file: content });
     const preview = previewOf(await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx));
     const budget = budgetAsked(sent, 0);
-    const kept = budget % 2 ? budget : budget - 1;
+    // Past ASCII a byte of a cut line counts three, as the U+FFFD it may stand for; the cut then
+    // steps back to the start of the character it would split.
+    const fit = 1 + Math.floor((budget - 1) / 3);
+    const kept = fit % 2 ? fit : fit - 1;
     expect(preview.preview_lines).toBe(1);
     expect(preview.line_cut).toBe(true);
     expect(preview.next_offset).toBe(kept);
@@ -173,7 +176,8 @@ describe("get_dataset_details with offset", () => {
     expect(previewOf(out)).toEqual({ lines: null, error: "Preview unavailable: nothing could be read from offset 0" });
   });
 
-  it("does not return bytes that are not UTF-8", async () => {
+  it("does not return binary data", async () => {
+    // A gzip header: compressed data holds NUL bytes, which text does not.
     const file = new Uint8Array(5000).fill(0x78);
     file.set([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x0a]);
     const { ctx } = galaxy(5000, { file });
@@ -181,9 +185,43 @@ describe("get_dataset_details with offset", () => {
     expect(previewOf(out)).toEqual({
       lines: null,
       error:
-        "Preview unavailable: the bytes from offset 0 are not UTF-8 text; " +
-        "offset reads uncompressed text datasets only",
+        "Preview unavailable: the bytes from offset 0 hold a NUL byte: this is binary data, as in a " +
+        "compressed or non-text dataset, and offset reads text only",
     });
+  });
+
+  it("replaces a byte that is not UTF-8, and says so", async () => {
+    // A Latin-1 letter in a table: shown as U+FFFD, and the page goes on to the next.
+    const file = new Uint8Array([...encode("caf"), 0xe9, ...encode("\t1\nbar\t2\nbaz\t3\n")]);
+    const { ctx } = galaxy(file.length, { file });
+    const out = await getDatasetDetails({ datasetId: "d1", previewLines: 2, offset: 0 }, ctx);
+    expect(previewOf(out)).toEqual({
+      lines: "caf\ufffd\t1\nbar\t2",
+      preview_lines: 2,
+      next_offset: 13,
+      line_cut: false,
+      invalid_utf8_replaced: true,
+    });
+  });
+
+  it("starts an offset inside a character at the next one", async () => {
+    // Offset 2 is the second byte of "é"; the page starts at the newline after it.
+    const file = encode("té\ntoo\n");
+    const { ctx } = galaxy(file.length, { file });
+    const out = await getDatasetDetails({ datasetId: "d1", offset: 2 }, ctx);
+    expect(previewOf(out)).toEqual({
+      lines: "\ntoo",
+      preview_lines: 2,
+      next_offset: null,
+      line_cut: false,
+      invalid_utf8_replaced: false,
+    });
+  });
+
+  it("moves nowhere on bytes all inside one character", async () => {
+    const { ctx } = galaxy(5000, { status: 206, body: new Uint8Array([0x80, 0x80, 0x80]), contentRange: "bytes 0-2/3" });
+    const out = await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx);
+    expect(previewOf(out).error).toBe("Preview unavailable: nothing could be read from offset 0");
   });
 
   it("does not read a reply that ignored the range", async () => {

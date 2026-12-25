@@ -2623,6 +2623,14 @@ def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
     )
     add(
         "get_dataset_details",
+        "offset_binary_data",
+        "a NUL byte in the range, as compressed data has, which is refused rather than shown",
+        {"dataset_id": "d0000001", "offset": 0},
+        lambda: get_dataset_details_fn("d0000001", offset=0),
+        [sized(10), ranged("\x1f\x00\x08\x00abcd\n\x00", 0, 10)],
+    )
+    add(
+        "get_dataset_details",
         "offset_past_the_end",
         "an offset at the dataset's size, answered from the record without asking for a range",
         {"dataset_id": "d0000001", "offset": 75},

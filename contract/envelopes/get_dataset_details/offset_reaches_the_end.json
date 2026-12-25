@@ -18,7 +18,8 @@
       "lines": "line11\nline12",
       "preview_lines": 2,
       "next_offset": null,
-      "line_cut": false
+      "line_cut": false,
+      "invalid_utf8_replaced": false
     }
   },
   "success": true,

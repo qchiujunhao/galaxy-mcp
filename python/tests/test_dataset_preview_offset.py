@@ -65,6 +65,7 @@ def test_reads_whole_lines_from_the_offset(galaxy):
         "preview_lines": 3,
         "next_offset": 24,
         "line_cut": False,
+        "invalid_utf8_replaced": False,
     }
     gi.make_get_request.assert_not_called()
 
@@ -80,6 +81,7 @@ def test_the_last_lines_have_no_next_offset(galaxy):
         "preview_lines": 2,
         "next_offset": None,
         "line_cut": False,
+        "invalid_utf8_replaced": False,
     }
 
 
@@ -146,16 +148,16 @@ def test_a_record_that_fills_the_result_leaves_no_room(galaxy):
 
 
 def test_control_characters_count_as_their_json_escapes(galaxy):
-    # A NUL is six characters in the result (\u0000), so a line of them fills the budget
-    # six times sooner than a line of letters.
-    content = b"\x00" * 50_000 + b"\n" + b"y" * 10
+    # A control character is six characters in the result (\u0001), so a line of them
+    # fills the budget six times sooner than a line of letters.
+    content = b"\x01" * 50_000 + b"\n" + b"y" * 10
     galaxy(len(content))
     with responses.RequestsMock() as mock:
         serving(mock, content)
         preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
         budget = budget_asked(mock, 0)
 
-    assert preview["lines"] == "\x00" * (budget // 6)
+    assert preview["lines"] == "\x01" * (budget // 6)
     assert preview["next_offset"] == budget // 6
 
 
@@ -168,7 +170,10 @@ def test_a_line_over_the_budget_is_cut_on_a_character(galaxy):
         preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
         budget = budget_asked(mock, 0)
 
-    kept = budget if budget % 2 else budget - 1
+    # Past ASCII a byte of a cut line counts three, as the U+FFFD it may stand for; the cut
+    # then steps back to the start of the character it would split.
+    fit = 1 + (budget - 1) // 3
+    kept = fit if fit % 2 else fit - 1
     assert preview["preview_lines"] == 1
     assert preview["line_cut"] is True
     assert preview["next_offset"] == kept
@@ -202,17 +207,63 @@ def test_a_read_that_moves_nowhere_is_an_error(galaxy):
     }
 
 
-def test_bytes_that_are_not_utf8_are_not_returned(galaxy):
+def test_binary_data_is_not_returned(galaxy):
+    # A gzip header: compressed data holds NUL bytes, which text does not.
     galaxy(5000)
     with responses.RequestsMock() as mock:
         serving(mock, b"\x1f\x8b\x08\x00\x00\n" + b"x" * 4994)
         preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
 
     assert preview == {
-        "error": "Preview unavailable: the bytes from offset 0 are not UTF-8 text; "
-        "offset reads uncompressed text datasets only",
+        "error": "Preview unavailable: the bytes from offset 0 hold a NUL byte: this is binary "
+        "data, as in a compressed or non-text dataset, and offset reads text only",
         "lines": None,
     }
+
+
+def test_a_byte_that_is_not_utf8_is_replaced_and_said(galaxy):
+    # A Latin-1 letter in a table: shown as U+FFFD, and the page goes on to the next.
+    content = b"caf\xe9\t1\nbar\t2\nbaz\t3\n"
+    galaxy(len(content))
+    with responses.RequestsMock() as mock:
+        serving(mock, content)
+        preview = get_dataset_details_fn("dataset123", preview_lines=2, offset=0).data["preview"]
+
+    assert preview == {
+        "lines": "caf\ufffd\t1\nbar\t2",
+        "preview_lines": 2,
+        "next_offset": 13,
+        "line_cut": False,
+        "invalid_utf8_replaced": True,
+    }
+
+
+def test_an_offset_inside_a_character_starts_at_the_next(galaxy):
+    # Offset 2 is the second byte of "é"; the page starts at "t".
+    content = "té\ntoo\n".encode()
+    galaxy(len(content))
+    with responses.RequestsMock() as mock:
+        serving(mock, content)
+        preview = get_dataset_details_fn("dataset123", offset=2).data["preview"]
+
+    assert preview == {
+        "lines": "\ntoo",
+        "preview_lines": 2,
+        "next_offset": None,
+        "line_cut": False,
+        "invalid_utf8_replaced": False,
+    }
+
+
+def test_bytes_all_inside_one_character_move_nowhere(galaxy):
+    galaxy(5000)
+    with responses.RequestsMock() as mock:
+        mock.get(
+            DISPLAY, body=b"\x80\x80\x80", status=206, headers={"Content-Range": "bytes 0-2/3"}
+        )
+        preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
+
+    assert preview["error"] == "Preview unavailable: nothing could be read from offset 0"
 
 
 def test_a_reply_that_ignored_the_range_is_not_read(galaxy):

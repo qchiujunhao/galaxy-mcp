@@ -4072,9 +4072,21 @@ def list_jobs(
 PREVIEW_KEYS_BYTES = 200
 
 
-def _json_text_size(chunk: bytes) -> int:
-    """The bytes chunk takes up inside a JSON string, as pydantic and JSON.stringify write it."""
-    return sum(2 if b in b'"\\\b\t\n\f\r' else 6 if b < 0x20 else 1 for b in chunk)
+def _json_text_size(text: str) -> int:
+    """The bytes text takes up inside a JSON string, as pydantic and JSON.stringify write it.
+
+    Its UTF-8 length, plus one for a quote, a backslash, or \\b \\t \\n \\f \\r, each two
+    bytes there, and five for any other control character, six there (\\u0000).
+    """
+    return len(text.encode()) + sum(
+        1 if c in '"\\\b\t\n\f\r' else 5 if c < " " else 0 for c in text
+    )
+
+
+def _byte_json_size(byte: int) -> int:
+    """At most what one byte of a cut line takes up in the result: a byte outside ASCII is
+    counted three, as the replacement character it may be decoded to."""
+    return 3 if byte >= 0x80 else _json_text_size(chr(byte))
 
 
 def _preview_from_offset(
@@ -4122,8 +4134,17 @@ def _preview_from_offset(
         total = int(response.headers["Content-Range"].rpartition("/")[2])
         data = response.content
     window = data[:budget]
+    if b"\0" in window:
+        raise ValueError(
+            f"the bytes from offset {offset} hold a NUL byte: this is binary data, as in a "
+            "compressed or non-text dataset, and offset reads text only"
+        )
     more = offset + len(window) < total
-    end = 0
+    # An offset inside a character (one not taken from next_offset) starts at the next one.
+    start = 0
+    while start < min(len(window), 3) and (window[start] & 0xC0) == 0x80:
+        start += 1
+    end = start
     spent = 0
     taken = 0
     line_cut = False
@@ -4133,7 +4154,7 @@ def _preview_from_offset(
             break
         # Without a newline, this is the dataset's last line, with none after it.
         stop = newline + 1 if newline >= 0 else len(window)
-        cost = _json_text_size(window[end:stop])
+        cost = _json_text_size(window[end:stop].decode("utf-8", "replace"))
         if spent + cost > budget:
             break
         spent += cost
@@ -4144,29 +4165,31 @@ def _preview_from_offset(
         # start of the character the cut would split. The byte after the cut is a
         # continuation byte only if the cut is inside a character.
         while end < len(window):
-            spent += _json_text_size(window[end : end + 1])
+            spent += _byte_json_size(window[end])
             if spent > budget:
                 break
             end += 1
-        while end > 0 and (data[end] & 0xC0) == 0x80:
+        while end > start and (data[end] & 0xC0) == 0x80:
             end -= 1
         taken = 1
         line_cut = True
-    if end == 0:
+    if end == start:
         # A next_offset equal to the offset would send a caller round in a loop.
         raise ValueError(f"nothing could be read from offset {offset}")
+    # A byte that is not UTF-8 (a Latin-1 letter in a table, say) is shown as U+FFFD and
+    # said, rather than failing the page and leaving no next_offset to read past it.
     try:
-        text = data[:end].decode("utf-8")
+        text = data[start:end].decode("utf-8")
+        replaced = False
     except UnicodeDecodeError:
-        raise ValueError(
-            f"the bytes from offset {offset} are not UTF-8 text; "
-            "offset reads uncompressed text datasets only"
-        ) from None
+        text = data[start:end].decode("utf-8", "replace")
+        replaced = True
     return {
         "lines": text.removesuffix("\n"),
         "preview_lines": taken,
         "next_offset": offset + end if offset + end < total else None,
         "line_cut": line_cut,
+        "invalid_utf8_replaced": replaced,
     }
 
 
@@ -4214,6 +4237,7 @@ def get_dataset_details(
         - next_offset: the byte to pass as offset for the next lines, or None at the end
         - line_cut: the one line returned is longer than a read and was cut; the rest
           of it starts at next_offset
+        - invalid_utf8_replaced: bytes that are not UTF-8 are shown as U+FFFD
     """
     # Refused before anything is sent, and worded whole, as the other reads do.
     if offset is not None:

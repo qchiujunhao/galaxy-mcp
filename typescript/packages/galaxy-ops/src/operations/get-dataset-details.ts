@@ -41,6 +41,8 @@ export interface DatasetPreview {
   next_offset?: number | null;
   /** With offset: the one line returned is longer than a read and was cut; the rest starts at next_offset. */
   line_cut?: boolean;
+  /** With offset: bytes that are not UTF-8 are shown as U+FFFD. */
+  invalid_utf8_replaced?: boolean;
 }
 
 /**
@@ -182,17 +184,28 @@ async function previewFor(
 }
 
 /**
- * The bytes `chunk` takes up inside a JSON string, as JSON.stringify and pydantic write it: a
- * quote, a backslash, a tab or a newline is two, another control character six (\u0000), and
- * any other byte one. server.py's `_json_text_size`.
+ * The bytes `text` takes up inside a JSON string, as JSON.stringify and pydantic write it: its
+ * UTF-8 length, plus one for a quote, a backslash, or \b \t \n \f \r, each two bytes there, and
+ * five for any other control character, six there (\u0000). server.py's `_json_text_size`.
  */
-function jsonTextSize(chunk: Uint8Array): number {
-  let size = 0;
-  for (const b of chunk) {
-    size += b === 0x22 || b === 0x5c || b === 8 || b === 9 || b === 10 || b === 12 || b === 13 ? 2 : b < 0x20 ? 6 : 1;
+function jsonTextSize(text: string): number {
+  let size = new TextEncoder().encode(text).length;
+  for (let k = 0; k < text.length; k += 1) {
+    const c = text.charCodeAt(k);
+    if (c === 0x22 || c === 0x5c || c === 8 || c === 9 || c === 10 || c === 12 || c === 13) size += 1;
+    else if (c < 0x20) size += 5;
   }
   return size;
 }
+
+/**
+ * At most what one byte of a cut line takes up in the result: a byte outside ASCII is counted
+ * three, as the replacement character it may be decoded to. server.py's `_byte_json_size`.
+ */
+const byteJsonSize = (byte: number): number => (byte >= 0x80 ? 3 : jsonTextSize(String.fromCharCode(byte)));
+
+/** UTF-8 with each byte that is not UTF-8 shown as U+FFFD, as Python's "replace" does. */
+const lenient = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /**
  * Up to previewLines whole lines of the dataset from byte `offset`, and where to go on.
@@ -238,8 +251,17 @@ async function previewFromOffset(
     const total = Number(response.headers.get("content-range")!.split("/").pop());
     const data = new Uint8Array(await response.arrayBuffer());
     const window = data.subarray(0, budget);
+    if (window.includes(0)) {
+      throw new Error(
+        `the bytes from offset ${offset} hold a NUL byte: this is binary data, as in a ` +
+          "compressed or non-text dataset, and offset reads text only",
+      );
+    }
     const more = offset + window.length < total;
-    let end = 0;
+    // An offset inside a character (one not taken from next_offset) starts at the next one.
+    let start = 0;
+    while (start < Math.min(window.length, 3) && (window[start]! & 0xc0) === 0x80) start += 1;
+    let end = start;
     let spent = 0;
     let taken = 0;
     let lineCut = false;
@@ -248,7 +270,7 @@ async function previewFromOffset(
       if (newline < 0 && (more || end === window.length)) break;
       // Without a newline, this is the dataset's last line, with none after it.
       const stop = newline >= 0 ? newline + 1 : window.length;
-      const cost = jsonTextSize(window.subarray(end, stop));
+      const cost = jsonTextSize(lenient.decode(window.subarray(end, stop)));
       if (spent + cost > budget) break;
       spent += cost;
       end = stop;
@@ -259,31 +281,34 @@ async function previewFromOffset(
       // of the character the cut would split. The byte after the cut is a continuation byte
       // only if the cut is inside a character.
       while (end < window.length) {
-        spent += jsonTextSize(window.subarray(end, end + 1));
+        spent += byteJsonSize(window[end]!);
         if (spent > budget) break;
         end += 1;
       }
-      while (end > 0 && (data[end]! & 0xc0) === 0x80) end -= 1;
+      while (end > start && (data[end]! & 0xc0) === 0x80) end -= 1;
       taken = 1;
       lineCut = true;
     }
     // A next_offset equal to the offset would send a caller round in a loop.
-    if (end === 0) throw new Error(`nothing could be read from offset ${offset}`);
+    if (end === start) throw new Error(`nothing could be read from offset ${offset}`);
+    // A byte that is not UTF-8 (a Latin-1 letter in a table, say) is shown as U+FFFD and said,
+    // rather than failing the page and leaving no next_offset to read past it. ignoreBOM keeps
+    // a leading U+FEFF, as Python's codec does.
+    const bytes = data.subarray(start, end);
     let text: string;
+    let replaced = false;
     try {
-      // ignoreBOM keeps a leading U+FEFF, as Python's codec does.
-      text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data.subarray(0, end));
+      text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
     } catch {
-      throw new Error(
-        `the bytes from offset ${offset} are not UTF-8 text; ` +
-          "offset reads uncompressed text datasets only",
-      );
+      text = lenient.decode(bytes);
+      replaced = true;
     }
     return {
       lines: text.endsWith("\n") ? text.slice(0, -1) : text,
       preview_lines: taken,
       next_offset: offset + end < total ? offset + end : null,
       line_cut: lineCut,
+      invalid_utf8_replaced: replaced,
     };
   } catch (e) {
     return { lines: null, error: `Preview unavailable: ${e instanceof Error ? e.message : String(e)}` };
@@ -385,7 +410,8 @@ export const getDatasetDetailsOp: Operation<typeof input, DatasetDetailsResult> 
     "previewLines whole lines read from that byte of the dataset itself, as many as fit in the " +
     "result, and " +
     "preview.next_offset is the offset for the next lines, null at the end. preview.line_cut means " +
-    "the one line returned was longer than a read and was cut; the rest of it starts at next_offset.",
+    "the one line returned was longer than a read and was cut; the rest of it starts at next_offset. " +
+    "preview.invalid_utf8_replaced means bytes that are not UTF-8 are shown as U+FFFD.",
   input,
   run,
   project: (d) => ({
