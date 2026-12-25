@@ -4082,9 +4082,44 @@ def _json_text_size(text: str) -> int:
     Its UTF-8 length, plus one for a quote, a backslash, or \\b \\t \\n \\f \\r, each two
     bytes there, and five for any other control character, six there (\\u0000).
     """
-    return len(text.encode()) + sum(
+    return len(text.encode("utf-8", "surrogatepass")) + sum(
         1 if c in '"\\\b\t\n\f\r' else 5 if c < " " else 0 for c in text
     )
+
+
+def _json_size(value: Any) -> int:
+    """At least the bytes value takes up as compact JSON, counted alike by both servers.
+
+    A number counts 24, the longest a double is written in: the two servers write numbers
+    differently (pydantic 1.0 and 1e-05, JavaScript 1 and 0.00001), and a page measured
+    with either would end a few bytes apart. The TypeScript op's jsonSize, so change both.
+    """
+    if value is None or value is True:
+        return 4
+    if value is False:
+        return 5
+    if isinstance(value, (int, float)):
+        return 24
+    if isinstance(value, str):
+        return _json_text_size(value) + 2
+    items: list[int]
+    if isinstance(value, dict):
+        items = [_json_size(str(key)) + 1 + _json_size(item) for key, item in value.items()]
+    else:
+        items = [_json_size(item) for item in value]
+    return 2 + sum(items) + max(len(items) - 1, 0)
+
+
+def _offset_read_budget(result_data: dict[str, Any], message: str) -> int:
+    """What the result without its preview leaves of OUTPUT_BUDGET_BYTES for the text."""
+    envelope = {
+        "data": result_data,
+        "success": True,
+        "message": message,
+        "count": None,
+        "pagination": None,
+    }
+    return OUTPUT_BUDGET_BYTES - PREVIEW_KEYS_BYTES - _json_size(envelope)
 
 
 def _byte_json_size(byte: int) -> int:
@@ -4284,14 +4319,13 @@ def get_dataset_details(
             try:
                 # The text gets what the result without it leaves of the budget: a record
                 # can be large (a VCF's sample names, a wide table's column metadata).
-                without = _serialized_size(GalaxyResult(data=result_data, message=message))
                 result_data["preview"] = _preview_from_offset(
                     gi,
                     dataset_id,
                     dataset_info["file_size"],
                     offset,
                     preview_lines,
-                    OUTPUT_BUDGET_BYTES - PREVIEW_KEYS_BYTES - without,
+                    _offset_read_budget(result_data, message),
                 )
             except Exception as preview_error:
                 logger.warning(f"Could not get preview for dataset {dataset_id}: {preview_error}")

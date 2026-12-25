@@ -44,12 +44,7 @@ import responses
 from bioblend.galaxy import GalaxyInstance
 
 from galaxy_mcp import server
-from galaxy_mcp.server import (
-    OUTPUT_BUDGET_BYTES,
-    PREVIEW_KEYS_BYTES,
-    GalaxyResult,
-    galaxy_state,
-)
+from galaxy_mcp.server import GalaxyResult, _offset_read_budget, galaxy_state
 from galaxy_mcp.version import clear_version_cache
 
 from .mcp_session import LiveMCPSession
@@ -2724,11 +2719,10 @@ def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
     def budget_beside(size: int, **extra: Any) -> int:
         """The text's budget beside this record: the range Galaxy is asked for, less one."""
         rec = {**record, "file_size": size, **extra}
-        without = GalaxyResult(
-            data={"dataset": rec, "dataset_id": "d0000001"},
-            message=f"Retrieved details for dataset '{rec['name']}'",
+        return _offset_read_budget(
+            {"dataset": rec, "dataset_id": "d0000001"},
+            f"Retrieved details for dataset '{rec['name']}'",
         )
-        return OUTPUT_BUDGET_BYTES - PREVIEW_KEYS_BYTES - len(pydantic_core.to_json(without))
 
     # 100 bytes a row, and 102 in the result: the tab and the newline are two each there.
     rows = "".join(f"{n:06d}\t{'x' * 92}\n" for n in range(1000))
@@ -2756,6 +2750,22 @@ def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
                 {**record, "file_size": len(rows), "metadata_sample_names": names},
             ),
             ranged(rows[: tight + 1], 0, len(rows)),
+        ],
+    )
+    # pydantic writes 1.0 and 1e-07 where JavaScript writes 1 and 1e-7. One line longer than
+    # the budget is cut at the budget's last byte, so a measure a byte apart would show.
+    floats = {"metadata_mean": 1.0, "metadata_ratio": 1e-07}
+    one_line = "x" * 60_000
+    floaty = budget_beside(len(one_line), **floats)
+    add(
+        "get_dataset_details",
+        "offset_record_with_floats",
+        "a record holding floats the two servers write apart, measured alike all the same",
+        {"dataset_id": "d0000001", "offset": 0},
+        lambda: get_dataset_details_fn("d0000001", offset=0),
+        [
+            route("/api/datasets/d0000001", {**record, "file_size": len(one_line), **floats}),
+            ranged(one_line[: floaty + 1], 0, len(one_line)),
         ],
     )
     # ASCII then two-byte characters, so the budget ends inside one; the prefix is one byte

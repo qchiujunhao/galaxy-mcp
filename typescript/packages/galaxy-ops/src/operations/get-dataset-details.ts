@@ -199,6 +199,24 @@ function jsonTextSize(text: string): number {
 }
 
 /**
+ * At least the bytes `value` takes up as compact JSON, counted alike by both servers.
+ *
+ * A number counts 24, the longest a double is written in: the two servers write numbers
+ * differently (pydantic 1.0 and 1e-05, JavaScript 1 and 0.00001), and a page measured with
+ * either would end a few bytes apart. server.py's `_json_size`, so change both.
+ */
+function jsonSize(value: unknown): number {
+  if (value === null || value === true) return 4;
+  if (value === false) return 5;
+  if (typeof value === "number") return 24;
+  if (typeof value === "string") return jsonTextSize(value) + 2;
+  const items = Array.isArray(value)
+    ? value.map(jsonSize)
+    : Object.entries(value as Record<string, unknown>).map(([key, item]) => jsonSize(key) + 1 + jsonSize(item));
+  return 2 + items.reduce((a, b) => a + b, 0) + Math.max(items.length - 1, 0);
+}
+
+/**
  * At most what one byte of a cut line takes up in the result: a byte outside ASCII is counted
  * three, as the replacement character it may be decoded to. server.py's `_byte_json_size`.
  */
@@ -399,13 +417,10 @@ async function run(i: In, ctx: GalaxyContext): Promise<DatasetDetailsResult> {
 
   let preview: DatasetPreview;
   if (i.offset != null) {
-    // server.py, get_dataset_details: the text gets what the result without it leaves of the
-    // budget, measured as the MCP text block carries it. A record can be large (a VCF's sample
-    // names, a wide table's column metadata).
-    const without = new TextEncoder().encode(
-      JSON.stringify({ data: wrapped, success: true, message: detailsMessage(wrapped), count: null, pagination: null }),
-    ).length;
-    const budget = OUTPUT_BUDGET_BYTES - PREVIEW_KEYS_BYTES - without;
+    // server.py, _offset_read_budget: the text gets what the result without it leaves of the
+    // budget. A record can be large (a VCF's sample names, a wide table's column metadata).
+    const envelope = { data: wrapped, success: true, message: detailsMessage(wrapped), count: null, pagination: null };
+    const budget = OUTPUT_BUDGET_BYTES - PREVIEW_KEYS_BYTES - jsonSize(envelope);
     preview = await previewFromOffset(ctx, i.datasetId, payload.file_size as number, i.offset, previewLines, budget);
   } else {
     preview = await previewFor(ctx, i.datasetId, previewLines);
