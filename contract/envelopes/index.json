@@ -1549,7 +1549,7 @@
     {
       "tool": "get_dataset_details",
       "case": "offset_past_the_end",
-      "note": "Galaxy's 416, reported in the preview with the size its Content-Range gives",
+      "note": "an offset at the dataset's size, answered from the record without asking for a range",
       "outcome": "success",
       "input": {
         "dataset_id": "d0000001",
@@ -1572,28 +1572,28 @@
     },
     {
       "tool": "get_dataset_details",
-      "case": "offset_cut_by_the_window",
-      "note": "more lines asked for than 64 KiB holds; the line the window cuts is left for next time",
+      "case": "offset_cut_by_the_budget",
+      "note": "more lines asked for than the budget holds, counted as JSON escapes them",
       "outcome": "success",
       "input": {
         "dataset_id": "d0000001",
         "preview_lines": 5000,
         "offset": 0
       },
-      "envelope": "get_dataset_details/offset_cut_by_the_window.json",
-      "replies": "get_dataset_details/offset_cut_by_the_window.galaxy.json"
+      "envelope": "get_dataset_details/offset_cut_by_the_budget.json",
+      "replies": "get_dataset_details/offset_cut_by_the_budget.galaxy.json"
     },
     {
       "tool": "get_dataset_details",
-      "case": "offset_line_longer_than_the_window",
-      "note": "one line longer than the window, cut on a character rather than inside one",
+      "case": "offset_line_over_the_budget",
+      "note": "one line longer than the budget, cut on a character rather than inside one",
       "outcome": "success",
       "input": {
         "dataset_id": "d0000001",
         "offset": 0
       },
-      "envelope": "get_dataset_details/offset_line_longer_than_the_window.json",
-      "replies": "get_dataset_details/offset_line_longer_than_the_window.galaxy.json"
+      "envelope": "get_dataset_details/offset_line_over_the_budget.json",
+      "replies": "get_dataset_details/offset_line_over_the_budget.galaxy.json"
     },
     {
       "tool": "get_tool_details",

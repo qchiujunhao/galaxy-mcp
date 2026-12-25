@@ -44,7 +44,7 @@ import responses
 from bioblend.galaxy import GalaxyInstance
 
 from galaxy_mcp import server
-from galaxy_mcp.server import PREVIEW_WINDOW_BYTES, GalaxyResult, galaxy_state
+from galaxy_mcp.server import PREVIEW_OFFSET_BUDGET, GalaxyResult, galaxy_state
 from galaxy_mcp.version import clear_version_cache
 
 from .mcp_session import LiveMCPSession
@@ -2556,11 +2556,14 @@ def dataset_details_cases(add: AddCase) -> None:
 def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
     """A read from a byte offset: a range of /display, cut to whole lines.
 
-    Each reply is what Galaxy sends for the range asked for -- the bytes from the offset
-    to one past the window, or to the end of the file -- with the Content-Range that
-    says where they sit, which is where the size comes from.
+    The range is asked for up to the dataset's size, which the record gives, so each record
+    here carries the size of the file it stands for. Each reply is what Galaxy sends for
+    that range: the bytes from the offset to one past the budget, or to the end of the file.
     """
     twelve = "".join(f"line{n}\n" for n in range(1, 13))
+
+    def sized(size: int) -> dict[str, Any]:
+        return route("/api/datasets/d0000001", {**record, "file_size": size})
 
     def ranged(content: str, offset: int, size: int) -> dict[str, Any]:
         sent = content.encode()
@@ -2578,7 +2581,7 @@ def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
         "three lines from the start of the second, and where the fifth starts",
         {"dataset_id": "d0000001", "preview_lines": 3, "offset": 6},
         lambda: get_dataset_details_fn("d0000001", preview_lines=3, offset=6),
-        [route("/api/datasets/d0000001", record), ranged(twelve[6:], 6, len(twelve))],
+        [sized(len(twelve)), ranged(twelve[6:], 6, len(twelve))],
     )
     add(
         "get_dataset_details",
@@ -2586,24 +2589,15 @@ def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
         "fewer lines left than asked for, so there is no next_offset",
         {"dataset_id": "d0000001", "offset": 61},
         lambda: get_dataset_details_fn("d0000001", offset=61),
-        [route("/api/datasets/d0000001", record), ranged(twelve[61:], 61, len(twelve))],
+        [sized(len(twelve)), ranged(twelve[61:], 61, len(twelve))],
     )
     add(
         "get_dataset_details",
         "offset_past_the_end",
-        "Galaxy's 416, reported in the preview with the size its Content-Range gives",
+        "an offset at the dataset's size, answered from the record without asking for a range",
         {"dataset_id": "d0000001", "offset": 75},
         lambda: get_dataset_details_fn("d0000001", offset=75),
-        [
-            route("/api/datasets/d0000001", record),
-            route(
-                "/api/datasets/d0000001/display",
-                None,
-                status=416,
-                headers={"Content-Range": "bytes */75"},
-                body_text="<html><title>416 Requested Range Not Satisfiable</title></html>",
-            ),
-        ],
+        [sized(len(twelve))],
     )
     add(
         "get_dataset_details",
@@ -2612,7 +2606,7 @@ def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
         {"dataset_id": "d0000001", "offset": 0},
         lambda: get_dataset_details_fn("d0000001", offset=0),
         [
-            route("/api/datasets/d0000001", record),
+            sized(len(twelve)),
             route(
                 "/api/datasets/d0000001/display",
                 None,
@@ -2621,33 +2615,27 @@ def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
             ),
         ],
     )
+    # 100 bytes a row, and 102 in the result: the tab and the newline are two each there.
     rows = "".join(f"{n:06d}\t{'x' * 92}\n" for n in range(1000))
     add(
         "get_dataset_details",
-        "offset_cut_by_the_window",
-        "more lines asked for than 64 KiB holds; the line the window cuts is left for next time",
+        "offset_cut_by_the_budget",
+        "more lines asked for than the budget holds, counted as JSON escapes them",
         {"dataset_id": "d0000001", "preview_lines": 5000, "offset": 0},
         lambda: get_dataset_details_fn("d0000001", preview_lines=5000, offset=0),
-        [
-            route("/api/datasets/d0000001", record),
-            ranged(rows[: PREVIEW_WINDOW_BYTES + 1], 0, len(rows)),
-        ],
+        [sized(len(rows)), ranged(rows[: PREVIEW_OFFSET_BUDGET + 1], 0, len(rows))],
     )
-    # "a" then two-byte characters, so the window ends inside one.
-    long_line = "a" + "é" * PREVIEW_WINDOW_BYTES
+    # "a" then two-byte characters, so the budget ends inside one.
+    long_line = ("a" + "é" * PREVIEW_OFFSET_BUDGET).encode()
     add(
         "get_dataset_details",
-        "offset_line_longer_than_the_window",
-        "one line longer than the window, cut on a character rather than inside one",
+        "offset_line_over_the_budget",
+        "one line longer than the budget, cut on a character rather than inside one",
         {"dataset_id": "d0000001", "offset": 0},
         lambda: get_dataset_details_fn("d0000001", offset=0),
         [
-            route("/api/datasets/d0000001", record),
-            ranged(
-                long_line.encode()[: PREVIEW_WINDOW_BYTES + 1].decode(errors="ignore"),
-                0,
-                len(long_line.encode()),
-            ),
+            sized(len(long_line)),
+            ranged(long_line[: PREVIEW_OFFSET_BUDGET + 1].decode(), 0, len(long_line)),
         ],
     )
 

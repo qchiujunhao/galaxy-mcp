@@ -4066,24 +4066,34 @@ def list_jobs(
         raise ValueError(base) from e
 
 
-# The most of a dataset one read from an offset returns. Even if every byte were escaped
-# to two characters in the JSON result, 128 KiB of text plus the dataset record stays
-# under the 150,000 characters a client keeps of one tool result.
-PREVIEW_WINDOW_BYTES = 64 * 1024
+# How much of a dataset one read from an offset returns, counted as the text takes up in the
+# JSON result: a quote, a backslash, a tab or a newline is two bytes there, another control
+# character six (\u0000), and any other byte one. With the dataset record it stays inside
+# OUTPUT_BUDGET_BYTES.
+PREVIEW_OFFSET_BUDGET = 40_000
+
+
+def _json_text_size(chunk: bytes) -> int:
+    """The bytes chunk takes up inside a JSON string, as pydantic and JSON.stringify write it."""
+    return sum(2 if b in b'"\\\b\t\n\f\r' else 6 if b < 0x20 else 1 for b in chunk)
 
 
 def _preview_from_offset(
-    gi: GalaxyInstance, dataset_id: str, offset: int, preview_lines: int
+    gi: GalaxyInstance, dataset_id: str, size: int, offset: int, preview_lines: int
 ) -> dict[str, Any]:
     """Up to preview_lines whole lines of the dataset from byte offset, and where to go on.
 
     get_content_as_text only reads from the start, so this asks /display -- the raw file,
-    which Galaxy and its proxy serve with byte ranges -- for one byte past the window. A
-    line cut by the window is left for the next read, so next_offset is always the start
-    of a line; a single line longer than the window is cut on a character boundary
-    instead, so the read still moves on. The TypeScript op's previewFromOffset is this
-    function byte for byte, so change both.
+    which Galaxy and its proxy serve with byte ranges -- for the budget's worth of bytes and
+    one more, ending at the dataset's size because Galaxy before 26.1.2 refuses a range that
+    runs past the end. A line that does not fit is left for the next read, so next_offset is
+    the start of a line, unless one line alone is over the budget: that line is cut on a
+    character boundary, so the read still moves on. The TypeScript op's previewFromOffset is
+    this function byte for byte, so change both.
     """
+    if offset >= size:
+        raise ValueError(f"offset {offset} is at or past the end of the dataset ({size} bytes)")
+    last = min(offset + PREVIEW_OFFSET_BUDGET, size - 1)
     # make_get_request sends bioblend's own headers and takes no others, so the request
     # goes out with a copy of them, read under the lock that guards them. Uncompressed,
     # because a proxy that compresses the reply (nginx, for a text/plain dataset) drops the
@@ -4091,7 +4101,7 @@ def _preview_from_offset(
     with _gi_lock:
         headers = {
             **gi.json_headers,
-            "Range": f"bytes={offset}-{offset + PREVIEW_WINDOW_BYTES}",
+            "Range": f"bytes={offset}-{last}",
             "Accept-Encoding": "identity",
         }
     # Streamed, so a Galaxy that ignored the range is not read to the end.
@@ -4103,31 +4113,36 @@ def _preview_from_offset(
         allow_redirects=False,
         stream=True,
     ) as response:
-        size = response.headers.get("Content-Range", "").rpartition("/")[2]
-        if response.status_code == 416:
-            raise ValueError(f"offset {offset} is at or past the end of the dataset ({size} bytes)")
         response.raise_for_status()
         if response.status_code != 206:
             raise ValueError(f"Galaxy answered the range request with HTTP {response.status_code}")
         data = response.content
-    window = data[:PREVIEW_WINDOW_BYTES]
-    more = offset + len(window) < int(size)
+    window = data[:PREVIEW_OFFSET_BUDGET]
+    more = offset + len(window) < size
     end = 0
+    spent = 0
     taken = 0
     while taken < preview_lines:
         newline = window.find(b"\n", end)
-        if newline < 0:
-            if not more and end < len(window):
-                # The dataset's last line, with no newline after it.
-                end = len(window)
-                taken += 1
+        if newline < 0 and (more or end == len(window)):
             break
-        end = newline + 1
+        # Without a newline, this is the dataset's last line, with none after it.
+        stop = newline + 1 if newline >= 0 else len(window)
+        cost = _json_text_size(window[end:stop])
+        if spent + cost > PREVIEW_OFFSET_BUDGET:
+            break
+        spent += cost
+        end = stop
         taken += 1
     if taken == 0:
-        # No newline in the whole window. The byte after the cut is a continuation byte
-        # only if the cut is inside a character; walk back to that character's lead byte.
-        end = len(window)
+        # The first line alone is over the budget: as much of it as fits, cut back to the
+        # start of the character the cut would split. The byte after the cut is a
+        # continuation byte only if the cut is inside a character.
+        while end < len(window):
+            spent += _json_text_size(window[end : end + 1])
+            if spent > PREVIEW_OFFSET_BUDGET:
+                break
+            end += 1
         while end > 0 and (data[end] & 0xC0) == 0x80:
             end -= 1
         taken = 1
@@ -4141,7 +4156,7 @@ def _preview_from_offset(
     return {
         "lines": text.removesuffix("\n"),
         "preview_lines": taken,
-        "next_offset": offset + end if offset + end < int(size) else None,
+        "next_offset": offset + end if offset + end < size else None,
     }
 
 
@@ -4163,7 +4178,7 @@ def get_dataset_details(
         preview_lines: Number of lines to include in the content preview (default: 10)
         offset: Read the dataset from this byte instead: 0 for the start, then the
                preview's next_offset to go on. Each read returns up to preview_lines whole
-               lines and at most 64 KiB
+               lines and at most about 40 KB
 
     Returns:
         GalaxyResult with dataset metadata (name, size, state, extension) and optional
@@ -4184,7 +4199,7 @@ def get_dataset_details(
           statement about how much of the dataset this is.
 
         With offset, data.preview is read from that byte of the dataset itself:
-        - lines: whole lines from there (a line longer than 64 KiB is cut)
+        - lines: whole lines from there, at most about 40 KB (a longer line is cut)
         - preview_lines: how many lines that came to
         - next_offset: the byte to pass as offset for the next lines, or None at the end
     """
@@ -4208,7 +4223,9 @@ def get_dataset_details(
         # Add content preview if requested and dataset is in 'ok' state
         if include_preview and dataset_info.get("state") == "ok" and offset is not None:
             try:
-                result_data["preview"] = _preview_from_offset(gi, dataset_id, offset, preview_lines)
+                result_data["preview"] = _preview_from_offset(
+                    gi, dataset_id, dataset_info["file_size"], offset, preview_lines
+                )
             except Exception as preview_error:
                 logger.warning(f"Could not get preview for dataset {dataset_id}: {preview_error}")
                 result_data["preview"] = {

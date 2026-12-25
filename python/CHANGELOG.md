@@ -57,8 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `get_dataset_details` takes an optional `offset` to read a text dataset past its start.
-  The preview is then up to `preview_lines` whole lines from that byte, at most 64 KiB, with
-  `next_offset` for the next read (`None` at the end). Without `offset` the preview is
+  The preview is then up to `preview_lines` whole lines from that byte, at most about 40 KB,
+  with `next_offset` for the next read (`None` at the end). Without `offset` the preview is
   unchanged. An offset past the end, or bytes that are not UTF-8 text, such as a compressed
   dataset, are reported in the preview. A negative offset, or `preview_lines` below 1 with an
   offset, is refused before anything is sent.

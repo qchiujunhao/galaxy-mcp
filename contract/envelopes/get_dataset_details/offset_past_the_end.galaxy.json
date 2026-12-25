@@ -13,7 +13,7 @@
         "name": "reads.txt",
         "state": "ok",
         "extension": "txt",
-        "file_size": 1024,
+        "file_size": 75,
         "history_id": "h0000",
         "deleted": false,
         "visible": true,
@@ -21,16 +21,6 @@
         "misc_info": null,
         "model_class": "HistoryDatasetAssociation"
       }
-    },
-    {
-      "method": "GET",
-      "path": "/api/datasets/d0000001/display",
-      "query": {},
-      "status": 416,
-      "headers": {
-        "Content-Range": "bytes */75"
-      },
-      "bodyText": "<html><title>416 Requested Range Not Satisfiable</title></html>"
     }
   ]
 }

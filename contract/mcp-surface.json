@@ -473,7 +473,7 @@
               }
             ],
             "default": null,
-            "description": "Read the dataset from this byte instead: 0 for the start, then the\n   preview's next_offset to go on. Each read returns up to preview_lines whole\n   lines and at most 64 KiB"
+            "description": "Read the dataset from this byte instead: 0 for the start, then the\n   preview's next_offset to go on. Each read returns up to preview_lines whole\n   lines and at most about 40 KB"
           }
         },
         "required": [
