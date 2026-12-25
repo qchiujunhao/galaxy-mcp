@@ -260,6 +260,8 @@ async function previewFromOffset(
       while (end > 0 && (data[end]! & 0xc0) === 0x80) end -= 1;
       taken = 1;
     }
+    // A next_offset equal to the offset would send a caller round in a loop.
+    if (end === 0) throw new Error(`nothing could be read from offset ${offset}`);
     let text: string;
     try {
       // ignoreBOM keeps a leading U+FEFF, as Python's codec does.

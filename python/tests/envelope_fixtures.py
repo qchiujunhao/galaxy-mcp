@@ -2601,6 +2601,23 @@ def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
     )
     add(
         "get_dataset_details",
+        "offset_reply_with_nothing_in_it",
+        "a range answered with no bytes, which must not hand back the same offset to go on from",
+        {"dataset_id": "d0000001", "offset": 6},
+        lambda: get_dataset_details_fn("d0000001", offset=6),
+        [
+            sized(len(twelve)),
+            route(
+                "/api/datasets/d0000001/display",
+                None,
+                status=206,
+                headers={"Content-Range": f"bytes 6-74/{len(twelve)}"},
+                body_text="",
+            ),
+        ],
+    )
+    add(
+        "get_dataset_details",
         "offset_past_the_end",
         "an offset at the dataset's size, answered from the record without asking for a range",
         {"dataset_id": "d0000001", "offset": 75},

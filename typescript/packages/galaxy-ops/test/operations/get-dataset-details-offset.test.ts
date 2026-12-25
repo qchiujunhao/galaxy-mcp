@@ -123,6 +123,13 @@ describe("get_dataset_details with offset", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("makes a read that moves nowhere an error", async () => {
+    // A next_offset equal to the offset would send a caller round in a loop.
+    const { ctx } = galaxy(5000, { status: 206, body: new Uint8Array([]), contentRange: "bytes 0-2/5000" });
+    const out = await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx);
+    expect(previewOf(out)).toEqual({ lines: null, error: "Preview unavailable: nothing could be read from offset 0" });
+  });
+
   it("does not return bytes that are not UTF-8", async () => {
     const { ctx } = galaxy(5000, ranged(new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x0a]), 0, 5000));
     const out = await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx);

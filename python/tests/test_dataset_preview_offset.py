@@ -135,6 +135,19 @@ def test_an_offset_at_or_past_the_end_is_not_sent(galaxy, size, offset):
     }
 
 
+def test_a_read_that_moves_nowhere_is_an_error(galaxy):
+    # A next_offset equal to the offset would send a caller round in a loop.
+    galaxy(5000)
+    with responses.RequestsMock() as mock:
+        mock.get(DISPLAY, body=b"", status=206, headers={"Content-Range": "bytes 0-2/5000"})
+        preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
+
+    assert preview == {
+        "error": "Preview unavailable: nothing could be read from offset 0",
+        "lines": None,
+    }
+
+
 def test_bytes_that_are_not_utf8_are_not_returned(galaxy):
     galaxy(5000)
     with responses.RequestsMock() as mock:

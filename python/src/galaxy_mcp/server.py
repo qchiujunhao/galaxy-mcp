@@ -4149,6 +4149,9 @@ def _preview_from_offset(
         while end > 0 and (data[end] & 0xC0) == 0x80:
             end -= 1
         taken = 1
+    if end == 0:
+        # A next_offset equal to the offset would send a caller round in a loop.
+        raise ValueError(f"nothing could be read from offset {offset}")
     try:
         text = data[:end].decode("utf-8")
     except UnicodeDecodeError:
