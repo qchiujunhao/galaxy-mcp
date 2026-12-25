@@ -2605,6 +2605,22 @@ def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
             ),
         ],
     )
+    add(
+        "get_dataset_details",
+        "offset_read_failed",
+        "Galaxy refused the range, which is said in the words the request library uses",
+        {"dataset_id": "d0000001", "offset": 0},
+        lambda: get_dataset_details_fn("d0000001", offset=0),
+        [
+            route("/api/datasets/d0000001", record),
+            route(
+                "/api/datasets/d0000001/display",
+                None,
+                status=404,
+                body_text='{"err_msg": "File Not Found.", "err_code": 404001}',
+            ),
+        ],
+    )
     rows = "".join(f"{n:06d}\t{'x' * 92}\n" for n in range(1000))
     add(
         "get_dataset_details",

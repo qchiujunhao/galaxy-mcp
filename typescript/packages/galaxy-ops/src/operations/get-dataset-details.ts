@@ -2,6 +2,8 @@ import { z } from "zod";
 import type { GetJson } from "../bindings";
 import type { GalaxyContext } from "../context";
 import { httpError, GalaxyValidationError } from "../errors";
+import { httpFailureFacts } from "../http-failure";
+import { pyLibraryText } from "../python-failure";
 import { pyGet, pyStr } from "../python-values";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, InputOf, Operation } from "./types";
@@ -205,7 +207,8 @@ async function previewFromOffset(
     if (response.status === 416) {
       throw new Error(`offset ${offset} is at or past the end of the dataset (${size} bytes)`);
     }
-    if (error !== undefined || !response.ok) throw httpError(response, error);
+    // requests' raise_for_status text, which is what the Python side reports.
+    if (!response.ok) throw new Error(pyLibraryText("raise-for-status", httpFailureFacts(response)!));
     if (response.status !== 206) {
       await response.body?.cancel();
       throw new Error(`Galaxy answered the range request with HTTP ${response.status}`);
