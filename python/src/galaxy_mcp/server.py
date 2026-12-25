@@ -4141,11 +4141,6 @@ def _preview_from_offset(
         total = int(response.headers["Content-Range"].rpartition("/")[2])
         data = response.content
     window = data[:budget]
-    if b"\0" in window:
-        raise ValueError(
-            f"the bytes from offset {offset} hold a NUL byte: this is binary data, as in a "
-            "compressed or non-text dataset, and offset reads text only"
-        )
     more = offset + len(window) < total
     end = 0
     spent = 0
@@ -4180,6 +4175,12 @@ def _preview_from_offset(
     if end == 0:
         # A next_offset equal to the offset would send a caller round in a loop.
         raise ValueError(f"nothing could be read from offset {offset}")
+    # Only the bytes the page returns: a NUL further on is the next page's to report.
+    if b"\0" in data[:end]:
+        raise ValueError(
+            f"the bytes from offset {offset} hold a NUL byte: this is binary data, as in a "
+            "compressed or non-text dataset, and offset reads text only"
+        )
     # A byte that is not UTF-8 (a Latin-1 letter in a table, say, or the rest of a character
     # an offset fell inside) is shown as U+FFFD and said, rather than failing the page and
     # leaving no next_offset to read past it.

@@ -239,6 +239,17 @@ def test_binary_data_is_not_returned(galaxy):
     }
 
 
+def test_a_nul_past_the_page_leaves_the_page_alone(galaxy):
+    content = TWELVE + b"\x00tail"
+    galaxy(len(content))
+    with responses.RequestsMock() as mock:
+        serving(mock, content)
+        preview = get_dataset_details_fn("dataset123", preview_lines=3, offset=0).data["preview"]
+
+    assert preview["lines"] == "line1\nline2\nline3"
+    assert preview["next_offset"] == 18
+
+
 def test_a_byte_that_is_not_utf8_is_replaced_and_said(galaxy):
     # A Latin-1 letter in a table: shown as U+FFFD, and the page goes on to the next.
     content = b"caf\xe9\t1\nbar\t2\nbaz\t3\n"

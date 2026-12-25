@@ -253,12 +253,6 @@ async function previewFromOffset(
     const total = Number(response.headers.get("content-range")!.split("/").pop());
     const data = new Uint8Array(await response.arrayBuffer());
     const window = data.subarray(0, budget);
-    if (window.includes(0)) {
-      throw new Error(
-        `the bytes from offset ${offset} hold a NUL byte: this is binary data, as in a ` +
-          "compressed or non-text dataset, and offset reads text only",
-      );
-    }
     const more = offset + window.length < total;
     let end = 0;
     let spent = 0;
@@ -291,6 +285,13 @@ async function previewFromOffset(
     }
     // A next_offset equal to the offset would send a caller round in a loop.
     if (end === 0) throw new Error(`nothing could be read from offset ${offset}`);
+    // Only the bytes the page returns: a NUL further on is the next page's to report.
+    if (data.subarray(0, end).includes(0)) {
+      throw new Error(
+        `the bytes from offset ${offset} hold a NUL byte: this is binary data, as in a ` +
+          "compressed or non-text dataset, and offset reads text only",
+      );
+    }
     // A byte that is not UTF-8 (a Latin-1 letter in a table, say, or the rest of a character an
     // offset fell inside) is shown as U+FFFD and said, rather than failing the page and leaving
     // no next_offset to read past it. ignoreBOM keeps a leading U+FEFF, as Python's codec does.

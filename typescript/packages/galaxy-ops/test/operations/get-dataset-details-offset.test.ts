@@ -203,6 +203,14 @@ describe("get_dataset_details with offset", () => {
     });
   });
 
+  it("leaves a page alone when a NUL comes after it", async () => {
+    const file = new Uint8Array([...TWELVE, 0, ...encode("tail")]);
+    const { ctx } = galaxy(file.length, { file });
+    const preview = previewOf(await getDatasetDetails({ datasetId: "d1", previewLines: 3, offset: 0 }, ctx));
+    expect(preview.lines).toBe("line1\nline2\nline3");
+    expect(preview.next_offset).toBe(18);
+  });
+
   it("replaces a byte that is not UTF-8, and says so", async () => {
     // A Latin-1 letter in a table: shown as U+FFFD, and the page goes on to the next.
     const file = new Uint8Array([...encode("caf"), 0xe9, ...encode("\t1\nbar\t2\nbaz\t3\n")]);

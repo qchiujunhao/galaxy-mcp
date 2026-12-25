@@ -2673,6 +2673,14 @@ def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
     )
     add(
         "get_dataset_details",
+        "offset_nul_past_the_page",
+        "a NUL after the lines asked for, which leaves those lines to be read",
+        {"dataset_id": "d0000001", "preview_lines": 3, "offset": 0},
+        lambda: get_dataset_details_fn("d0000001", preview_lines=3, offset=0),
+        [sized(len(twelve) + 5), ranged(twelve + "\x00tail", 0, len(twelve) + 5)],
+    )
+    add(
+        "get_dataset_details",
         "offset_past_the_end",
         "an offset at the dataset's size, answered from the record without asking for a range",
         {"dataset_id": "d0000001", "offset": 75},
