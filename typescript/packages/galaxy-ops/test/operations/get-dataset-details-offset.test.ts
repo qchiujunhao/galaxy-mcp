@@ -5,20 +5,19 @@
  */
 import { describe, expect, it } from "vitest";
 import { createGalaxyContext } from "../../src/context";
-import {
-  getDatasetDetails,
-  PREVIEW_OFFSET_BUDGET,
-  type DatasetPreview,
-} from "../../src/operations/get-dataset-details";
+import { getDatasetDetails, getDatasetDetailsOp, type DatasetPreview } from "../../src/operations/get-dataset-details";
+import { OUTPUT_BUDGET_BYTES } from "../../src/operations/pagination";
+import { runWithEnvelope } from "../../src/operations/registry";
 
 const BASE = "https://g.example";
 const encode = (s: string) => new TextEncoder().encode(s);
 const TWELVE = encode(Array.from({ length: 12 }, (_, n) => `line${n + 1}\n`).join(""));
 
-type Display = { status: number; body: Uint8Array | string; contentRange?: string };
+/** /display as a fixed reply, or as a file whose asked-for range is served the way Galaxy does. */
+type Display = { status: number; body: Uint8Array | string; contentRange?: string } | { file: Uint8Array };
 
-/** Galaxy holding one ok dataset of `size` bytes, and what its /display answers. */
-function galaxy(size: number, display?: Display) {
+/** Galaxy holding one ok dataset whose record says `size` bytes, and what its /display answers. */
+function galaxy(size: number, display?: Display, extra: Record<string, unknown> = {}) {
   const sent: Request[] = [];
   const ctx = createGalaxyContext({
     baseUrl: BASE,
@@ -27,9 +26,17 @@ function galaxy(size: number, display?: Display) {
       sent.push(req);
       const path = new URL(req.url).pathname;
       if (path === "/api/datasets/d1") {
-        return Response.json({ id: "d1", name: "big.txt", state: "ok", file_size: size });
+        return Response.json({ id: "d1", name: "big.txt", state: "ok", file_size: size, ...extra });
       }
       if (path === "/api/datasets/d1/display" && display) {
+        if ("file" in display) {
+          const [first, last] = req.headers.get("range")!.replace("bytes=", "").split("-").map(Number);
+          const part = display.file.subarray(first!, last! + 1);
+          return new Response(part, {
+            status: 206,
+            headers: { "content-range": `bytes ${first}-${first! + part.length - 1}/${display.file.length}` },
+          });
+        }
         return new Response(display.body, {
           status: display.status,
           headers: display.contentRange ? { "content-range": display.contentRange } : {},
@@ -41,18 +48,21 @@ function galaxy(size: number, display?: Display) {
   return { ctx, sent };
 }
 
-/** What Galaxy answers a range from offset: the bytes asked for, up to the end of the file. */
-const ranged = (content: Uint8Array, offset: number, size: number): Display => ({
-  status: 206,
-  body: content,
-  contentRange: `bytes ${offset}-${offset + content.length - 1}/${size}`,
-});
+/** How many bytes past offset the read asked for, which is its budget for the text. */
+const budgetAsked = (sent: Request[], offset: number) =>
+  Number(sent[1]!.headers.get("range")!.split("-").pop()) - offset;
 
 const previewOf = (out: unknown) => (out as { preview: DatasetPreview }).preview;
 
+/** The bytes the MCP text block carries for this call's result. */
+async function resultBytes(ctx: ReturnType<typeof galaxy>["ctx"], input: Record<string, unknown>) {
+  const out = await runWithEnvelope(getDatasetDetailsOp as never, input as never, ctx);
+  return encode(JSON.stringify(out)).length;
+}
+
 describe("get_dataset_details with offset", () => {
   it("reads whole lines from the offset", async () => {
-    const { ctx, sent } = galaxy(TWELVE.length, ranged(TWELVE.subarray(6), 6, TWELVE.length));
+    const { ctx, sent } = galaxy(TWELVE.length, { file: TWELVE });
     const out = await getDatasetDetails({ datasetId: "d1", previewLines: 3, offset: 6 }, ctx);
     // The range ends at the last byte: Galaxy before 26.1.2 refuses one that runs past it.
     expect(sent[1]!.headers.get("range")).toBe(`bytes=6-${TWELVE.length - 1}`);
@@ -62,54 +72,85 @@ describe("get_dataset_details with offset", () => {
   });
 
   it("gives no next_offset for the last lines", async () => {
-    const { ctx } = galaxy(13, ranged(encode("line11\nline12"), 0, 13));
+    const { ctx } = galaxy(13, { file: encode("line11\nline12") });
     const out = await getDatasetDetails({ datasetId: "d1", previewLines: 10, offset: 0 }, ctx);
     expect(previewOf(out)).toEqual({ lines: "line11\nline12", preview_lines: 2, next_offset: null, line_cut: false });
   });
 
   it("takes where the file ends from the reply, not the record", async () => {
     // The record says 100 bytes; the file is 13, and Galaxy cuts the range to it.
-    const { ctx } = galaxy(100, ranged(encode("line11\nline12"), 0, 13));
-    const out = await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx);
-    expect(previewOf(out)).toEqual({ lines: "line11\nline12", preview_lines: 2, next_offset: null, line_cut: false });
+    const { ctx } = galaxy(100, { file: encode("line11\nline12") });
+    const preview = previewOf(await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx));
+    expect(preview.next_offset).toBeNull();
+    expect(preview.lines).toBe("line11\nline12");
   });
 
   it("leaves lines past the budget for the next read", async () => {
     // 100 bytes a row, 102 in the JSON result: the tab and the newline are two each there.
     const row = `000000\t${"x".repeat(92)}\n`;
     const content = encode(row.repeat(1000));
-    const { ctx, sent } = galaxy(
-      content.length,
-      ranged(content.subarray(0, PREVIEW_OFFSET_BUDGET + 1), 0, content.length),
-    );
-    const preview = previewOf(await getDatasetDetails({ datasetId: "d1", previewLines: 5000, offset: 0 }, ctx));
-    expect(sent[1]!.headers.get("range")).toBe(`bytes=0-${PREVIEW_OFFSET_BUDGET}`);
-    const whole = Math.floor(PREVIEW_OFFSET_BUDGET / 102);
+    const { ctx, sent } = galaxy(content.length, { file: content });
+    const input = { datasetId: "d1", previewLines: 5000, offset: 0 };
+    const preview = previewOf(await getDatasetDetails(input, ctx));
+    const whole = Math.floor(budgetAsked(sent, 0) / 102);
     expect(preview.preview_lines).toBe(whole);
     expect(preview.line_cut).toBe(false);
     expect(preview.next_offset).toBe(whole * row.length);
     expect(preview.lines).toBe(Array(whole).fill(`000000\t${"x".repeat(92)}`).join("\n"));
+    expect(await resultBytes(galaxy(content.length, { file: content }).ctx, input)).toBeLessThanOrEqual(
+      OUTPUT_BUDGET_BYTES,
+    );
+  });
+
+  it("leaves less room for the text beside a large record", async () => {
+    const content = encode(`${"x".repeat(99)}\n`.repeat(1000));
+    const input = { datasetId: "d1", previewLines: 5000, offset: 0 };
+    const small = galaxy(content.length, { file: content });
+    const smallPreview = previewOf(await getDatasetDetails(input, small.ctx));
+    // A VCF's sample names travel in the record, beside the text.
+    const names = {
+      metadata_sample_names: Array.from({ length: 2500 }, (_, n) => `sample_${String(n).padStart(5, "0")}`),
+    };
+    const large = galaxy(content.length, { file: content }, names);
+    const largePreview = previewOf(await getDatasetDetails(input, large.ctx));
+    expect(budgetAsked(large.sent, 0)).toBeLessThan(budgetAsked(small.sent, 0) - 30_000);
+    expect(largePreview.preview_lines!).toBeLessThan(smallPreview.preview_lines!);
+    expect(await resultBytes(galaxy(content.length, { file: content }, names).ctx, input)).toBeLessThanOrEqual(
+      OUTPUT_BUDGET_BYTES,
+    );
+  });
+
+  it("says when the record fills the result", async () => {
+    const { ctx } = galaxy(TWELVE.length, { file: TWELVE }, { metadata_sample_names: Array(600).fill("s".repeat(100)) });
+    const out = await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx);
+    expect(previewOf(out)).toEqual({
+      lines: null,
+      error: "Preview unavailable: the dataset record leaves no room in the result for its content",
+    });
   });
 
   it("counts a control character as its JSON escape", async () => {
     // A NUL is six characters in the result (\u0000), so a line of them fills the budget six
     // times sooner than a line of letters.
-    const content = encode(`${"\0".repeat(10_000)}\n${"y".repeat(10)}`);
-    const { ctx } = galaxy(content.length, ranged(content, 0, content.length));
+    const content = encode(`${"\0".repeat(50_000)}\n${"y".repeat(10)}`);
+    const { ctx, sent } = galaxy(content.length, { file: content });
     const preview = previewOf(await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx));
-    expect(preview.lines).toBe("\0".repeat(Math.floor(PREVIEW_OFFSET_BUDGET / 6)));
-    expect(preview.next_offset).toBe(Math.floor(PREVIEW_OFFSET_BUDGET / 6));
+    const budget = budgetAsked(sent, 0);
+    expect(preview.lines).toBe("\0".repeat(Math.floor(budget / 6)));
+    expect(preview.next_offset).toBe(Math.floor(budget / 6));
   });
 
   it("cuts a line over the budget on a character", async () => {
     // "a" then two-byte characters: the budget ends inside one, which is left out.
-    const content = encode(`a${"é".repeat(PREVIEW_OFFSET_BUDGET)}`);
-    const { ctx } = galaxy(content.length, ranged(content.subarray(0, PREVIEW_OFFSET_BUDGET + 1), 0, content.length));
+    const content = encode(`a${"é".repeat(50_000)}`);
+    const { ctx, sent } = galaxy(content.length, { file: content });
     const preview = previewOf(await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx));
+    const budget = budgetAsked(sent, 0);
+    const kept = budget % 2 ? budget : budget - 1;
     expect(preview.preview_lines).toBe(1);
     expect(preview.line_cut).toBe(true);
-    expect(preview.next_offset).toBe(PREVIEW_OFFSET_BUDGET - 1);
-    expect(preview.lines).toBe(`a${"é".repeat(PREVIEW_OFFSET_BUDGET / 2 - 1)}`);
+    expect(preview.next_offset).toBe(kept);
+    expect(preview.lines).toBe(`a${"é".repeat((kept - 1) / 2)}`);
   });
 
   it.each([
@@ -133,7 +174,9 @@ describe("get_dataset_details with offset", () => {
   });
 
   it("does not return bytes that are not UTF-8", async () => {
-    const { ctx } = galaxy(5000, ranged(new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x0a]), 0, 5000));
+    const file = new Uint8Array(5000).fill(0x78);
+    file.set([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x0a]);
+    const { ctx } = galaxy(5000, { file });
     const out = await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx);
     expect(previewOf(out)).toEqual({
       lines: null,

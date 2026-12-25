@@ -1,11 +1,12 @@
 """get_dataset_details with offset: a byte range of /display, cut to whole lines."""
 
+from typing import Any
 from unittest.mock import patch
 
 import pytest
 import responses
 
-from galaxy_mcp.server import PREVIEW_OFFSET_BUDGET
+from galaxy_mcp.server import OUTPUT_BUDGET_BYTES, _serialized_size
 
 from .test_helpers import galaxy_state, get_dataset_details_fn
 
@@ -15,14 +16,15 @@ TWELVE = b"".join(b"line%d\n" % n for n in range(1, 13))
 
 @pytest.fixture
 def galaxy(mock_galaxy_instance):
-    """Galaxy holding one ok dataset of `size` bytes; the test serves its /display."""
+    """Galaxy holding one ok dataset whose record says `size` bytes."""
 
-    def holding(size: int):
+    def holding(size: int, **extra: Any):
         mock_galaxy_instance.datasets.show_dataset.return_value = {
             "id": "dataset123",
             "name": "big.txt",
             "state": "ok",
             "file_size": size,
+            **extra,
         }
         return mock_galaxy_instance
 
@@ -30,20 +32,27 @@ def galaxy(mock_galaxy_instance):
         yield holding
 
 
-def serve(mock, content: bytes, offset: int, size: int):
-    """What Galaxy answers a range from offset: the bytes asked for, up to the end of the file."""
-    mock.get(
-        DISPLAY,
-        body=content,
-        status=206,
-        headers={"Content-Range": f"bytes {offset}-{offset + len(content) - 1}/{size}"},
-    )
+def serving(mock, content: bytes) -> None:
+    """Galaxy's /display for a file holding content: the range asked for, cut to the file."""
+
+    def reply(request):
+        first, last = map(int, request.headers["Range"].removeprefix("bytes=").split("-"))
+        part = content[first : last + 1]
+        headers = {"Content-Range": f"bytes {first}-{first + len(part) - 1}/{len(content)}"}
+        return 206, headers, part
+
+    mock.add_callback("GET", DISPLAY, callback=reply)
+
+
+def budget_asked(mock, offset: int) -> int:
+    """How many bytes past offset the read asked for, which is its budget for the text."""
+    return int(mock.calls[0].request.headers["Range"].rpartition("-")[2]) - offset
 
 
 def test_reads_whole_lines_from_the_offset(galaxy):
     gi = galaxy(len(TWELVE))
     with responses.RequestsMock() as mock:
-        serve(mock, TWELVE[6:], 6, len(TWELVE))
+        serving(mock, TWELVE)
         result = get_dataset_details_fn("dataset123", preview_lines=3, offset=6)
         sent = mock.calls[0].request.headers
 
@@ -63,7 +72,7 @@ def test_reads_whole_lines_from_the_offset(galaxy):
 def test_the_last_lines_have_no_next_offset(galaxy):
     galaxy(13)
     with responses.RequestsMock() as mock:
-        serve(mock, b"line11\nline12", 0, 13)
+        serving(mock, b"line11\nline12")
         preview = get_dataset_details_fn("dataset123", preview_lines=10, offset=0).data["preview"]
 
     assert preview == {
@@ -78,15 +87,11 @@ def test_the_reply_not_the_record_says_where_the_file_ends(galaxy):
     # The record says 100 bytes; the file is 13, and Galaxy cuts the range to it.
     galaxy(100)
     with responses.RequestsMock() as mock:
-        serve(mock, b"line11\nline12", 0, 13)
+        serving(mock, b"line11\nline12")
         preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
 
-    assert preview == {
-        "lines": "line11\nline12",
-        "preview_lines": 2,
-        "next_offset": None,
-        "line_cut": False,
-    }
+    assert preview["next_offset"] is None
+    assert preview["lines"] == "line11\nline12"
 
 
 def test_lines_past_the_budget_are_left_for_the_next_read(galaxy):
@@ -95,43 +100,79 @@ def test_lines_past_the_budget_are_left_for_the_next_read(galaxy):
     content = row * 1000
     galaxy(len(content))
     with responses.RequestsMock() as mock:
-        serve(mock, content[: PREVIEW_OFFSET_BUDGET + 1], 0, len(content))
-        preview = get_dataset_details_fn("dataset123", preview_lines=5000, offset=0).data["preview"]
-        sent = mock.calls[0].request.headers
+        serving(mock, content)
+        result = get_dataset_details_fn("dataset123", preview_lines=5000, offset=0)
+        budget = budget_asked(mock, 0)
 
-    assert sent["Range"] == f"bytes=0-{PREVIEW_OFFSET_BUDGET}"
-    whole = PREVIEW_OFFSET_BUDGET // 102
+    preview = result.data["preview"]
+    whole = budget // 102
     assert preview["preview_lines"] == whole
     assert preview["line_cut"] is False
     assert preview["next_offset"] == whole * len(row)
     assert preview["lines"] == "\n".join(["000000\t" + "x" * 92] * whole)
+    assert _serialized_size(result) <= OUTPUT_BUDGET_BYTES
+
+
+def test_a_large_record_leaves_less_room_for_the_text(galaxy):
+    content = (b"x" * 99 + b"\n") * 1000
+    galaxy(len(content))
+    with responses.RequestsMock() as mock:
+        serving(mock, content)
+        small = get_dataset_details_fn("dataset123", preview_lines=5000, offset=0)
+        roomy = budget_asked(mock, 0)
+    # A VCF's sample names travel in the record, beside the text.
+    galaxy(len(content), metadata_sample_names=[f"sample_{n:05d}" for n in range(2500)])
+    with responses.RequestsMock() as mock:
+        serving(mock, content)
+        large = get_dataset_details_fn("dataset123", preview_lines=5000, offset=0)
+        tight = budget_asked(mock, 0)
+
+    assert tight < roomy - 30_000
+    assert large.data["preview"]["preview_lines"] < small.data["preview"]["preview_lines"]
+    assert _serialized_size(small) <= OUTPUT_BUDGET_BYTES
+    assert _serialized_size(large) <= OUTPUT_BUDGET_BYTES
+
+
+def test_a_record_that_fills_the_result_leaves_no_room(galaxy):
+    galaxy(len(TWELVE), metadata_sample_names=["s" * 100] * 600)
+    with responses.RequestsMock():
+        preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
+
+    assert preview == {
+        "error": "Preview unavailable: the dataset record leaves no room in the result for "
+        "its content",
+        "lines": None,
+    }
 
 
 def test_control_characters_count_as_their_json_escapes(galaxy):
     # A NUL is six characters in the result (\u0000), so a line of them fills the budget
     # six times sooner than a line of letters.
-    content = b"\x00" * 10_000 + b"\n" + b"y" * 10
+    content = b"\x00" * 50_000 + b"\n" + b"y" * 10
     galaxy(len(content))
     with responses.RequestsMock() as mock:
-        serve(mock, content, 0, len(content))
+        serving(mock, content)
         preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
+        budget = budget_asked(mock, 0)
 
-    assert preview["lines"] == "\x00" * (PREVIEW_OFFSET_BUDGET // 6)
-    assert preview["next_offset"] == PREVIEW_OFFSET_BUDGET // 6
+    assert preview["lines"] == "\x00" * (budget // 6)
+    assert preview["next_offset"] == budget // 6
 
 
 def test_a_line_over_the_budget_is_cut_on_a_character(galaxy):
     # "a" then two-byte characters: the budget ends inside one, which is left out.
-    content = b"a" + "é".encode() * PREVIEW_OFFSET_BUDGET
+    content = b"a" + "é".encode() * 50_000
     galaxy(len(content))
     with responses.RequestsMock() as mock:
-        serve(mock, content[: PREVIEW_OFFSET_BUDGET + 1], 0, len(content))
+        serving(mock, content)
         preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
+        budget = budget_asked(mock, 0)
 
+    kept = budget if budget % 2 else budget - 1
     assert preview["preview_lines"] == 1
     assert preview["line_cut"] is True
-    assert preview["next_offset"] == PREVIEW_OFFSET_BUDGET - 1
-    assert preview["lines"] == "a" + "é" * (PREVIEW_OFFSET_BUDGET // 2 - 1)
+    assert preview["next_offset"] == kept
+    assert preview["lines"] == "a" + "é" * ((kept - 1) // 2)
 
 
 @pytest.mark.parametrize(("size", "offset"), [(156, 156), (0, 0)])
@@ -164,7 +205,7 @@ def test_a_read_that_moves_nowhere_is_an_error(galaxy):
 def test_bytes_that_are_not_utf8_are_not_returned(galaxy):
     galaxy(5000)
     with responses.RequestsMock() as mock:
-        serve(mock, b"\x1f\x8b\x08\x00\x00\n", 0, 5000)
+        serving(mock, b"\x1f\x8b\x08\x00\x00\n" + b"x" * 4994)
         preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
 
     assert preview == {

@@ -200,7 +200,7 @@
         "kind": "missing-builtin-param",
         "observed": "python=type=integer required=false default=none",
         "status": "intentional",
-        "reason": "Ours reads a text dataset past its start: whole lines from a byte offset, a range of /display of about 40 KB at most, with the offset to go on from. Galaxy's has only the fixed `peek`, so a long log, report or table can be read no further than its first lines."
+        "reason": "Ours reads a text dataset past its start: whole lines from a byte offset, a range of /display as large as fits in the result, with the offset to go on from. Galaxy's has only the fixed `peek`, so a long log, report or table can be read no further than its first lines."
       },
       {
         "tool": "get_histories",

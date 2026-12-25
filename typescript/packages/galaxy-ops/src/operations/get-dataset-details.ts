@@ -5,6 +5,7 @@ import { httpError, GalaxyValidationError } from "../errors";
 import { httpFailureFacts } from "../http-failure";
 import { pyLibraryText } from "../python-failure";
 import { pyGet, pyStr } from "../python-values";
+import { OUTPUT_BUDGET_BYTES } from "./pagination";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, InputOf, Operation } from "./types";
 
@@ -63,11 +64,11 @@ export interface DatasetDetailsResult {
 const DEFAULT_PREVIEW_LINES = 10;
 
 /**
- * How much of a dataset one read from an offset returns, counted as the text takes up in the
- * JSON result (see jsonTextSize). With the dataset record it stays inside OUTPUT_BUDGET_BYTES.
- * server.py's PREVIEW_OFFSET_BUDGET.
+ * What a read from an offset leaves out of OUTPUT_BUDGET_BYTES for the preview's own keys and
+ * numbers. The rest, after the dataset record, is the budget for the text, counted as the text
+ * takes up in the JSON result (jsonTextSize). server.py's PREVIEW_KEYS_BYTES.
  */
-export const PREVIEW_OFFSET_BUDGET = 40_000;
+export const PREVIEW_KEYS_BYTES = 200;
 
 const input = {
   datasetId: z.string().describe("Encoded dataset id"),
@@ -89,7 +90,7 @@ const input = {
     .nullish()
     .describe(
       "Read the dataset from this byte instead: 0 for the start, then the preview's next_offset " +
-        "to go on. Each read returns up to previewLines whole lines and at most about 40 KB",
+        "to go on. Each read returns up to previewLines whole lines, as many as fit in the result",
     ),
 };
 type In = { datasetId: string; includePreview?: boolean; previewLines?: number; offset?: number | null };
@@ -198,7 +199,7 @@ function jsonTextSize(chunk: Uint8Array): number {
  *
  * server.py's `_preview_from_offset`, byte for byte, so change both. get_content_as_text only
  * reads from the start, so this asks /display -- the raw file, which Galaxy and its proxy serve
- * with byte ranges -- for the budget's worth of bytes and one more, ending at the dataset's size
+ * with byte ranges -- for budget bytes and one more, ending at the dataset's size
  * because Galaxy before 26.1.2 refuses a range that runs past the end. A line that does not fit
  * is left for the next read, so next_offset is the start of a line, unless one line alone is over
  * the budget: that line is cut on a character boundary, so the read still moves on. A failure is
@@ -210,12 +211,14 @@ async function previewFromOffset(
   size: number,
   offset: number,
   previewLines: number,
+  budget: number,
 ): Promise<DatasetPreview> {
   try {
     if (offset >= size) {
       throw new Error(`offset ${offset} is at or past the end of the dataset (${size} bytes)`);
     }
-    const last = Math.min(offset + PREVIEW_OFFSET_BUDGET, size - 1);
+    if (budget < 1) throw new Error("the dataset record leaves no room in the result for its content");
+    const last = Math.min(offset + budget, size - 1);
     const { response } = await ctx.client.GET("/api/datasets/{history_content_id}/display", {
       params: { path: { history_content_id: datasetId } },
       // Uncompressed, because a proxy that compresses the reply (nginx, for a text/plain
@@ -234,7 +237,7 @@ async function previewFromOffset(
     // where the range was asked to end.
     const total = Number(response.headers.get("content-range")!.split("/").pop());
     const data = new Uint8Array(await response.arrayBuffer());
-    const window = data.subarray(0, PREVIEW_OFFSET_BUDGET);
+    const window = data.subarray(0, budget);
     const more = offset + window.length < total;
     let end = 0;
     let spent = 0;
@@ -246,7 +249,7 @@ async function previewFromOffset(
       // Without a newline, this is the dataset's last line, with none after it.
       const stop = newline >= 0 ? newline + 1 : window.length;
       const cost = jsonTextSize(window.subarray(end, stop));
-      if (spent + cost > PREVIEW_OFFSET_BUDGET) break;
+      if (spent + cost > budget) break;
       spent += cost;
       end = stop;
       taken += 1;
@@ -257,7 +260,7 @@ async function previewFromOffset(
       // only if the cut is inside a character.
       while (end < window.length) {
         spent += jsonTextSize(window.subarray(end, end + 1));
-        if (spent > PREVIEW_OFFSET_BUDGET) break;
+        if (spent > budget) break;
         end += 1;
       }
       while (end > 0 && (data[end]! & 0xc0) === 0x80) end -= 1;
@@ -318,6 +321,13 @@ async function notADataset(
   }
 }
 
+/**
+ * server.py, get_dataset_details: the dataset's own name through dict.get, so a record with no
+ * name is named by the id that was asked for.
+ */
+const detailsMessage = (d: DatasetDetailsResult): string =>
+  `Retrieved details for dataset '${pyStr(pyGet(d.dataset, "name", d.dataset_id))}'`;
+
 async function run(i: In, ctx: GalaxyContext): Promise<DatasetDetailsResult> {
   const previewLines = i.previewLines ?? DEFAULT_PREVIEW_LINES;
   // server.py, get_dataset_details: refused before anything is sent, and worded whole, as the
@@ -343,10 +353,19 @@ async function run(i: In, ctx: GalaxyContext): Promise<DatasetDetailsResult> {
   const wrapped: DatasetDetailsResult = { dataset: payload, dataset_id: i.datasetId };
   if (!includePreview || payload.state !== "ok") return wrapped;
 
-  const preview =
-    i.offset != null
-      ? await previewFromOffset(ctx, i.datasetId, payload.file_size as number, i.offset, previewLines)
-      : await previewFor(ctx, i.datasetId, previewLines);
+  let preview: DatasetPreview;
+  if (i.offset != null) {
+    // server.py, get_dataset_details: the text gets what the result without it leaves of the
+    // budget, measured as the MCP text block carries it. A record can be large (a VCF's sample
+    // names, a wide table's column metadata).
+    const without = new TextEncoder().encode(
+      JSON.stringify({ data: wrapped, success: true, message: detailsMessage(wrapped), count: null, pagination: null }),
+    ).length;
+    const budget = OUTPUT_BUDGET_BYTES - PREVIEW_KEYS_BYTES - without;
+    preview = await previewFromOffset(ctx, i.datasetId, payload.file_size as number, i.offset, previewLines, budget);
+  } else {
+    preview = await previewFor(ctx, i.datasetId, previewLines);
+  }
   return { ...wrapped, preview };
 }
 
@@ -363,7 +382,8 @@ export const getDatasetDetailsOp: Operation<typeof input, DatasetDetailsResult> 
     "preview.content_truncated_by_galaxy is Galaxy's own flag, set from the stored byte size " +
     "while the read counts decoded characters -- read it as what Galaxy said, not as a " +
     "statement about how much of the dataset this is. With offset, the preview is up to " +
-    "previewLines whole lines read from that byte of the dataset itself, at most about 40 KB, and " +
+    "previewLines whole lines read from that byte of the dataset itself, as many as fit in the " +
+    "result, and " +
     "preview.next_offset is the offset for the next lines, null at the end. preview.line_cut means " +
     "the one line returned was longer than a read and was cut; the rest of it starts at next_offset.",
   input,
@@ -372,7 +392,7 @@ export const getDatasetDetailsOp: Operation<typeof input, DatasetDetailsResult> 
     // server.py, get_dataset_details: the dataset's own name through dict.get, so a
     // record with no name is named by the id that was asked for. The state is in
     // `data` and this line does not repeat it.
-    message: `Retrieved details for dataset '${pyStr(pyGet(d.dataset as unknown as Record<string, unknown>, "name", d.dataset_id))}'`,
+    message: detailsMessage(d),
   }),
   // server.py, get_dataset_details: a 404 says what to check, and the collection the id
   // turned out to name is refused at the throw site, because that answer needs a request.

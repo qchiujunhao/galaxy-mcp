@@ -44,7 +44,12 @@ import responses
 from bioblend.galaxy import GalaxyInstance
 
 from galaxy_mcp import server
-from galaxy_mcp.server import PREVIEW_OFFSET_BUDGET, GalaxyResult, galaxy_state
+from galaxy_mcp.server import (
+    OUTPUT_BUDGET_BYTES,
+    PREVIEW_KEYS_BYTES,
+    GalaxyResult,
+    galaxy_state,
+)
 from galaxy_mcp.version import clear_version_cache
 
 from .mcp_session import LiveMCPSession
@@ -2640,18 +2645,50 @@ def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
             ),
         ],
     )
+
+    def budget_beside(size: int, **extra: Any) -> int:
+        """The text's budget beside this record: the range Galaxy is asked for, less one."""
+        rec = {**record, "file_size": size, **extra}
+        without = GalaxyResult(
+            data={"dataset": rec, "dataset_id": "d0000001"},
+            message=f"Retrieved details for dataset '{rec['name']}'",
+        )
+        return OUTPUT_BUDGET_BYTES - PREVIEW_KEYS_BYTES - len(pydantic_core.to_json(without))
+
     # 100 bytes a row, and 102 in the result: the tab and the newline are two each there.
     rows = "".join(f"{n:06d}\t{'x' * 92}\n" for n in range(1000))
+    budget = budget_beside(len(rows))
     add(
         "get_dataset_details",
         "offset_cut_by_the_budget",
         "more lines asked for than the budget holds, counted as JSON escapes them",
         {"dataset_id": "d0000001", "preview_lines": 5000, "offset": 0},
         lambda: get_dataset_details_fn("d0000001", preview_lines=5000, offset=0),
-        [sized(len(rows)), ranged(rows[: PREVIEW_OFFSET_BUDGET + 1], 0, len(rows))],
+        [sized(len(rows)), ranged(rows[: budget + 1], 0, len(rows))],
     )
-    # "a" then two-byte characters, so the budget ends inside one.
-    long_line = ("a" + "é" * PREVIEW_OFFSET_BUDGET).encode()
+    # A VCF's sample names travel in the record and leave the text that much less room.
+    names = [f"sample_{n:05d}" for n in range(2500)]
+    tight = budget_beside(len(rows), metadata_sample_names=names)
+    add(
+        "get_dataset_details",
+        "offset_room_left_by_the_record",
+        "a record carrying 2,500 sample names, which the text gets the rest of the budget beside",
+        {"dataset_id": "d0000001", "preview_lines": 5000, "offset": 0},
+        lambda: get_dataset_details_fn("d0000001", preview_lines=5000, offset=0),
+        [
+            route(
+                "/api/datasets/d0000001",
+                {**record, "file_size": len(rows), "metadata_sample_names": names},
+            ),
+            ranged(rows[: tight + 1], 0, len(rows)),
+        ],
+    )
+    # ASCII then two-byte characters, so the budget ends inside one; the prefix is one byte
+    # or two, so that the range Galaxy is asked for ends on a character.
+    line_budget = budget_beside(2 * budget + 1)
+    prefix = "a" if line_budget % 2 == 0 else "ab"
+    long_line = (prefix + "é" * budget).encode()
+    assert budget_beside(len(long_line)) == line_budget
     add(
         "get_dataset_details",
         "offset_line_over_the_budget",
@@ -2660,7 +2697,7 @@ def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
         lambda: get_dataset_details_fn("d0000001", offset=0),
         [
             sized(len(long_line)),
-            ranged(long_line[: PREVIEW_OFFSET_BUDGET + 1].decode(), 0, len(long_line)),
+            ranged(long_line[: line_budget + 1].decode(), 0, len(long_line)),
         ],
     )
 

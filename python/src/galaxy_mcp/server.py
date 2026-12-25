@@ -4066,11 +4066,10 @@ def list_jobs(
         raise ValueError(base) from e
 
 
-# How much of a dataset one read from an offset returns, counted as the text takes up in the
-# JSON result: a quote, a backslash, a tab or a newline is two bytes there, another control
-# character six (\u0000), and any other byte one. With the dataset record it stays inside
-# OUTPUT_BUDGET_BYTES.
-PREVIEW_OFFSET_BUDGET = 40_000
+# What a read from an offset leaves out of OUTPUT_BUDGET_BYTES for the preview's own keys
+# and numbers. The rest, after the dataset record, is the budget for the text, counted as
+# the text takes up in the JSON result (_json_text_size).
+PREVIEW_KEYS_BYTES = 200
 
 
 def _json_text_size(chunk: bytes) -> int:
@@ -4079,12 +4078,12 @@ def _json_text_size(chunk: bytes) -> int:
 
 
 def _preview_from_offset(
-    gi: GalaxyInstance, dataset_id: str, size: int, offset: int, preview_lines: int
+    gi: GalaxyInstance, dataset_id: str, size: int, offset: int, preview_lines: int, budget: int
 ) -> dict[str, Any]:
     """Up to preview_lines whole lines of the dataset from byte offset, and where to go on.
 
     get_content_as_text only reads from the start, so this asks /display -- the raw file,
-    which Galaxy and its proxy serve with byte ranges -- for the budget's worth of bytes and
+    which Galaxy and its proxy serve with byte ranges -- for budget bytes and
     one more, ending at the dataset's size because Galaxy before 26.1.2 refuses a range that
     runs past the end. A line that does not fit is left for the next read, so next_offset is
     the start of a line, unless one line alone is over the budget: that line is cut on a
@@ -4093,7 +4092,9 @@ def _preview_from_offset(
     """
     if offset >= size:
         raise ValueError(f"offset {offset} is at or past the end of the dataset ({size} bytes)")
-    last = min(offset + PREVIEW_OFFSET_BUDGET, size - 1)
+    if budget < 1:
+        raise ValueError("the dataset record leaves no room in the result for its content")
+    last = min(offset + budget, size - 1)
     # make_get_request sends bioblend's own headers and takes no others, so the request
     # goes out with a copy of them, read under the lock that guards them. Uncompressed,
     # because a proxy that compresses the reply (nginx, for a text/plain dataset) drops the
@@ -4120,7 +4121,7 @@ def _preview_from_offset(
         # is only where the range was asked to end.
         total = int(response.headers["Content-Range"].rpartition("/")[2])
         data = response.content
-    window = data[:PREVIEW_OFFSET_BUDGET]
+    window = data[:budget]
     more = offset + len(window) < total
     end = 0
     spent = 0
@@ -4133,7 +4134,7 @@ def _preview_from_offset(
         # Without a newline, this is the dataset's last line, with none after it.
         stop = newline + 1 if newline >= 0 else len(window)
         cost = _json_text_size(window[end:stop])
-        if spent + cost > PREVIEW_OFFSET_BUDGET:
+        if spent + cost > budget:
             break
         spent += cost
         end = stop
@@ -4144,7 +4145,7 @@ def _preview_from_offset(
         # continuation byte only if the cut is inside a character.
         while end < len(window):
             spent += _json_text_size(window[end : end + 1])
-            if spent > PREVIEW_OFFSET_BUDGET:
+            if spent > budget:
                 break
             end += 1
         while end > 0 and (data[end] & 0xC0) == 0x80:
@@ -4187,7 +4188,7 @@ def get_dataset_details(
         preview_lines: Number of lines to include in the content preview (default: 10)
         offset: Read the dataset from this byte instead: 0 for the start, then the
                preview's next_offset to go on. Each read returns up to preview_lines whole
-               lines and at most about 40 KB
+               lines, as many as fit in the result beside the dataset record
 
     Returns:
         GalaxyResult with dataset metadata (name, size, state, extension) and optional
@@ -4208,7 +4209,7 @@ def get_dataset_details(
           statement about how much of the dataset this is.
 
         With offset, data.preview is read from that byte of the dataset itself:
-        - lines: whole lines from there, at most about 40 KB
+        - lines: whole lines from there, as many as fit in the result
         - preview_lines: how many lines that came to
         - next_offset: the byte to pass as offset for the next lines, or None at the end
         - line_cut: the one line returned is longer than a read and was cut; the rest
@@ -4230,12 +4231,21 @@ def get_dataset_details(
         dataset_info = gi.datasets.show_dataset(dataset_id)
 
         result_data: dict[str, Any] = {"dataset": dataset_info, "dataset_id": dataset_id}
+        message = f"Retrieved details for dataset '{dataset_info.get('name', dataset_id)}'"
 
         # Add content preview if requested and dataset is in 'ok' state
         if include_preview and dataset_info.get("state") == "ok" and offset is not None:
             try:
+                # The text gets what the result without it leaves of the budget: a record
+                # can be large (a VCF's sample names, a wide table's column metadata).
+                without = _serialized_size(GalaxyResult(data=result_data, message=message))
                 result_data["preview"] = _preview_from_offset(
-                    gi, dataset_id, dataset_info["file_size"], offset, preview_lines
+                    gi,
+                    dataset_id,
+                    dataset_info["file_size"],
+                    offset,
+                    preview_lines,
+                    OUTPUT_BUDGET_BYTES - PREVIEW_KEYS_BYTES - without,
                 )
             except Exception as preview_error:
                 logger.warning(f"Could not get preview for dataset {dataset_id}: {preview_error}")
@@ -4295,11 +4305,7 @@ def get_dataset_details(
                     "lines": None,
                 }
 
-        return GalaxyResult(
-            data=result_data,
-            success=True,
-            message=f"Retrieved details for dataset '{dataset_info.get('name', dataset_id)}'",
-        )
+        return GalaxyResult(data=result_data, success=True, message=message)
 
     except Exception as e:
         # If show_dataset failed, check if this might be a collection ID
