@@ -212,6 +212,20 @@ def test_a_reply_shorter_than_its_range_is_read_to_its_end(galaxy):
     }
 
 
+@pytest.mark.parametrize("headers", [{}, {"Content-Range": "bytes 0-2/*"}])
+def test_a_reply_that_does_not_give_the_size_is_an_error(galaxy, headers):
+    galaxy(5000)
+    with responses.RequestsMock() as mock:
+        mock.get(DISPLAY, body=b"abc", status=206, headers=headers)
+        preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
+
+    assert preview == {
+        "error": "Preview unavailable: Galaxy's range reply does not give the dataset's size "
+        "in Content-Range",
+        "lines": None,
+    }
+
+
 def test_a_read_that_moves_nowhere_is_an_error(galaxy):
     # A next_offset equal to the offset would send a caller round in a loop.
     galaxy(5000)

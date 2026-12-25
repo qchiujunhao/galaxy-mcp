@@ -182,6 +182,15 @@ describe("get_dataset_details with offset", () => {
     });
   });
 
+  it.each([[undefined], ["bytes 0-2/*"]])("makes a reply with no size an error (%s)", async (contentRange) => {
+    const { ctx } = galaxy(5000, { status: 206, body: encode("abc"), contentRange });
+    const out = await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx);
+    expect(previewOf(out)).toEqual({
+      lines: null,
+      error: "Preview unavailable: Galaxy's range reply does not give the dataset's size in Content-Range",
+    });
+  });
+
   it("makes a read that moves nowhere an error", async () => {
     // A next_offset equal to the offset would send a caller round in a loop.
     const { ctx } = galaxy(5000, { status: 206, body: new Uint8Array([]), contentRange: "bytes 0-2/5000" });

@@ -2623,6 +2623,23 @@ def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
     )
     add(
         "get_dataset_details",
+        "offset_reply_without_a_size",
+        "a 206 that does not say how long the dataset is, so nothing past it can be trusted",
+        {"dataset_id": "d0000001", "offset": 0},
+        lambda: get_dataset_details_fn("d0000001", offset=0),
+        [
+            sized(5000),
+            route(
+                "/api/datasets/d0000001/display",
+                None,
+                status=206,
+                headers={"Content-Range": "bytes 0-2/*"},
+                body_text="abc",
+            ),
+        ],
+    )
+    add(
+        "get_dataset_details",
         "offset_reply_with_nothing_in_it",
         "a range answered with no bytes, which must not hand back the same offset to go on from",
         {"dataset_id": "d0000001", "offset": 6},

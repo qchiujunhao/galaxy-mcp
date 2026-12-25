@@ -1,0 +1,26 @@
+{
+  "data": {
+    "dataset": {
+      "id": "d0000001",
+      "name": "reads.txt",
+      "state": "ok",
+      "extension": "txt",
+      "file_size": 5000,
+      "history_id": "h0000",
+      "deleted": false,
+      "visible": true,
+      "hid": 1,
+      "misc_info": null,
+      "model_class": "HistoryDatasetAssociation"
+    },
+    "dataset_id": "d0000001",
+    "preview": {
+      "error": "Preview unavailable: Galaxy's range reply does not give the dataset's size in Content-Range",
+      "lines": null
+    }
+  },
+  "success": true,
+  "message": "Retrieved details for dataset 'reads.txt'",
+  "count": null,
+  "pagination": null
+}

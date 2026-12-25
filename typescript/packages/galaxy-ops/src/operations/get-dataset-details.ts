@@ -250,7 +250,14 @@ async function previewFromOffset(
     }
     // The file's own size, which is what the reply was cut to: the record's file_size is only
     // where the range was asked to end.
-    const total = Number(response.headers.get("content-range")!.split("/").pop());
+    // A missing header, or one with no size ("bytes 0-9/*", or one a browser does not expose
+    // across origins), cannot say where the dataset ends, so no next_offset could be trusted.
+    const found = /^bytes \d+-\d+\/(\d+)$/.exec(response.headers.get("content-range") ?? "");
+    if (!found) {
+      await response.body?.cancel();
+      throw new Error("Galaxy's range reply does not give the dataset's size in Content-Range");
+    }
+    const total = Number(found[1]);
     const data = new Uint8Array(await response.arrayBuffer());
     const window = data.subarray(0, budget);
     const more = offset + window.length < total;

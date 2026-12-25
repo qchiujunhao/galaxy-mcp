@@ -4071,6 +4071,10 @@ def list_jobs(
 # the text takes up in the JSON result (_json_text_size).
 PREVIEW_KEYS_BYTES = 200
 
+# A 206 whose Content-Range is missing, or gives no size ("bytes 0-9/*"), cannot say where the
+# dataset ends, so no next_offset could be trusted.
+_NO_RANGE_SIZE = "Galaxy's range reply does not give the dataset's size in Content-Range"
+
 
 def _json_text_size(text: str) -> int:
     """The bytes text takes up inside a JSON string, as pydantic and JSON.stringify write it.
@@ -4138,7 +4142,10 @@ def _preview_from_offset(
             raise ValueError(f"Galaxy answered the range request with HTTP {response.status_code}")
         # The file's own size, which is what the reply was cut to: the record's file_size
         # is only where the range was asked to end.
-        total = int(response.headers["Content-Range"].rpartition("/")[2])
+        found = re.fullmatch(r"bytes \d+-\d+/(\d+)", response.headers.get("Content-Range", ""))
+        if found is None:
+            raise ValueError(_NO_RANGE_SIZE)
+        total = int(found[1])
         data = response.content
     window = data[:budget]
     more = offset + len(window) < total
