@@ -195,7 +195,9 @@ async function previewFromOffset(
   try {
     const { error, response } = await ctx.client.GET("/api/datasets/{history_content_id}/display", {
       params: { path: { history_content_id: datasetId } },
-      headers: { Range: `bytes=${offset}-${offset + PREVIEW_WINDOW_BYTES}` },
+      // Uncompressed, because a proxy that compresses the reply (nginx, for a text/plain
+      // dataset) drops the range and sends the whole file.
+      headers: { Range: `bytes=${offset}-${offset + PREVIEW_WINDOW_BYTES}`, "Accept-Encoding": "identity" },
       // A stream, so a Galaxy that ignored the range is not read to the end.
       parseAs: "stream",
     });

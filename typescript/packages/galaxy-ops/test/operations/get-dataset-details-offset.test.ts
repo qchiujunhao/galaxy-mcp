@@ -55,6 +55,7 @@ describe("get_dataset_details with offset", () => {
     const { ctx, sent } = galaxy(ranged(TWELVE.subarray(6), 6, TWELVE.length));
     const out = await getDatasetDetails({ datasetId: "d1", previewLines: 3, offset: 6 }, ctx);
     expect(sent[1]!.headers.get("range")).toBe(`bytes=6-${6 + PREVIEW_WINDOW_BYTES}`);
+    expect(sent[1]!.headers.get("accept-encoding")).toBe("identity");
     expect(sent[1]!.headers.get("x-api-key")).toBe("K");
     expect(previewOf(out)).toEqual({ lines: "line2\nline3\nline4", preview_lines: 3, next_offset: 24 });
   });

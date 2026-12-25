@@ -4085,9 +4085,15 @@ def _preview_from_offset(
     function byte for byte, so change both.
     """
     # make_get_request sends bioblend's own headers and takes no others, so the request
-    # goes out with a copy of them, read under the lock that guards them.
+    # goes out with a copy of them, read under the lock that guards them. Uncompressed,
+    # because a proxy that compresses the reply (nginx, for a text/plain dataset) drops the
+    # range and sends the whole file.
     with _gi_lock:
-        headers = {**gi.json_headers, "Range": f"bytes={offset}-{offset + PREVIEW_WINDOW_BYTES}"}
+        headers = {
+            **gi.json_headers,
+            "Range": f"bytes={offset}-{offset + PREVIEW_WINDOW_BYTES}",
+            "Accept-Encoding": "identity",
+        }
     # Streamed, so a Galaxy that ignored the range is not read to the end.
     with requests.get(
         f"{gi.url}/datasets/{quote(dataset_id, safe='')}/display",

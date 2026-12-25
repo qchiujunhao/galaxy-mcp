@@ -41,6 +41,7 @@ def test_reads_whole_lines_from_the_offset(connected):
         sent = mock.calls[0].request.headers
 
     assert sent["Range"] == f"bytes=6-{6 + PREVIEW_WINDOW_BYTES}"
+    assert sent["Accept-Encoding"] == "identity"
     assert sent["x-api-key"] == "test_key"
     assert result.data["preview"] == {
         "lines": "line2\nline3\nline4",
