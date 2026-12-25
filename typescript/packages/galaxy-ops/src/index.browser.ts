@@ -66,6 +66,10 @@ export { getHistoriesOp, getHistories, type Histories } from "./operations/get-h
 export { listHistoryIdsOp, listHistoryIds, type HistoryRef } from "./operations/list-history-ids";
 export { getHistoryDetailsOp, getHistoryDetails, type HistoryDetail } from "./operations/get-history-details";
 export { createHistoryOp, createHistory, type CreatedHistory } from "./operations/create-history";
+// In a browser, get_dataset_details' offset read cannot ask for an uncompressed reply:
+// Accept-Encoding is a header a page may not set. Behind a proxy that compresses text (nginx,
+// for a text/plain dataset) the range is then dropped, and the preview reports the 200 as an
+// error. Reads without offset are not affected.
 export {
   getDatasetDetailsOp,
   getDatasetDetails,
