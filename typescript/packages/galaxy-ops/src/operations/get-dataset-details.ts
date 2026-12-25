@@ -34,6 +34,8 @@ export interface DatasetPreview {
   content_truncated_by_galaxy?: boolean;
   /** Why there are no lines. */
   error?: string;
+  /** With offset: the byte to pass as offset for the next lines, or null at the end. */
+  next_offset?: number | null;
 }
 
 /**
@@ -56,6 +58,13 @@ export interface DatasetDetailsResult {
 
 const DEFAULT_PREVIEW_LINES = 10;
 
+/**
+ * The most of a dataset one read from an offset returns. Even if every byte were escaped to
+ * two characters in the JSON result, 128 KiB of text plus the dataset record stays under the
+ * 150,000 characters a client keeps of one tool result.
+ */
+export const PREVIEW_WINDOW_BYTES = 64 * 1024;
+
 const input = {
   datasetId: z.string().describe("Encoded dataset id"),
   includePreview: z
@@ -70,8 +79,16 @@ const input = {
     .int()
     .default(DEFAULT_PREVIEW_LINES)
     .describe(`Number of lines to include in the content preview (default: ${DEFAULT_PREVIEW_LINES})`),
+  offset: z
+    .number()
+    .int()
+    .nullish()
+    .describe(
+      "Read the dataset from this byte instead: 0 for the start, then the preview's next_offset " +
+        "to go on. Each read returns up to previewLines whole lines and at most 64 KiB",
+    ),
 };
-type In = { datasetId: string; includePreview?: boolean; previewLines?: number };
+type In = { datasetId: string; includePreview?: boolean; previewLines?: number; offset?: number | null };
 
 /**
  * A JSON object, which is what Python's `body.get(...)` needs -- not a list, a string, a
@@ -160,6 +177,83 @@ async function previewFor(
 }
 
 /**
+ * Up to previewLines whole lines of the dataset from byte `offset`, and where to go on.
+ *
+ * server.py's `_preview_from_offset`, byte for byte, so change both. get_content_as_text only
+ * reads from the start, so this asks /display -- the raw file, which Galaxy and its proxy serve
+ * with byte ranges -- for one byte past the window. A line cut by the window is left for the
+ * next read, so next_offset is always the start of a line; a single line longer than the window
+ * is cut on a character boundary instead, so the read still moves on. A failure is reported in
+ * the preview, as the peek's is.
+ */
+async function previewFromOffset(
+  ctx: GalaxyContext,
+  datasetId: string,
+  offset: number,
+  previewLines: number,
+): Promise<DatasetPreview> {
+  try {
+    const { error, response } = await ctx.client.GET("/api/datasets/{history_content_id}/display", {
+      params: { path: { history_content_id: datasetId } },
+      headers: { Range: `bytes=${offset}-${offset + PREVIEW_WINDOW_BYTES}` },
+      // A stream, so a Galaxy that ignored the range is not read to the end.
+      parseAs: "stream",
+    });
+    const size = (response.headers.get("content-range") ?? "").split("/").pop()!;
+    if (response.status === 416) {
+      throw new Error(`offset ${offset} is at or past the end of the dataset (${size} bytes)`);
+    }
+    if (error !== undefined || !response.ok) throw httpError(response, error);
+    if (response.status !== 206) {
+      await response.body?.cancel();
+      throw new Error(`Galaxy answered the range request with HTTP ${response.status}`);
+    }
+    const data = new Uint8Array(await response.arrayBuffer());
+    const window = data.subarray(0, PREVIEW_WINDOW_BYTES);
+    const more = offset + window.length < Number(size);
+    let end = 0;
+    let taken = 0;
+    while (taken < previewLines) {
+      const newline = window.indexOf(10, end);
+      if (newline < 0) {
+        if (!more && end < window.length) {
+          // The dataset's last line, with no newline after it.
+          end = window.length;
+          taken += 1;
+        }
+        break;
+      }
+      end = newline + 1;
+      taken += 1;
+    }
+    if (taken === 0) {
+      // No newline in the whole window. The byte after the cut is a continuation byte only if
+      // the cut is inside a character; walk back to that character's lead byte.
+      end = window.length;
+      while (end > 0 && (data[end]! & 0xc0) === 0x80) end -= 1;
+      taken = 1;
+    }
+    let text: string;
+    try {
+      // ignoreBOM keeps a leading U+FEFF, as Python's codec does.
+      text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data.subarray(0, end));
+    } catch {
+      throw new Error(
+        `the bytes from offset ${offset} are not UTF-8 text; ` +
+          "offset reads uncompressed text datasets only",
+      );
+    }
+    return {
+      lines: text.endsWith("\n") ? text.slice(0, -1) : text,
+      preview_lines: taken,
+      next_offset: offset + end < Number(size) ? offset + end : null,
+    };
+  } catch (e) {
+    return { lines: null, error: `Preview unavailable: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
+/**
  * What to say when the dataset could not be read: possibly that it is not a dataset.
  *
  * server.py, get_dataset_details: before reporting the failure it asks the collections API
@@ -191,6 +285,19 @@ async function notADataset(
 }
 
 async function run(i: In, ctx: GalaxyContext): Promise<DatasetDetailsResult> {
+  const previewLines = i.previewLines ?? DEFAULT_PREVIEW_LINES;
+  // server.py, get_dataset_details: refused before anything is sent, and worded whole, as the
+  // other reads do. The integer checks are for a programmatic caller who came in past zod.
+  if (i.offset != null) {
+    if (!Number.isInteger(i.offset) || i.offset < 0) {
+      throw new GalaxyValidationError(`offset must be 0 or greater (got ${i.offset})`);
+    }
+    if (!Number.isInteger(previewLines) || previewLines < 1) {
+      throw new GalaxyValidationError(
+        `preview_lines must be at least 1 when offset is given (got ${previewLines})`,
+      );
+    }
+  }
   const { data, error, response } = await ctx.client.GET("/api/datasets/{dataset_id}", {
     params: { path: { dataset_id: i.datasetId } },
   });
@@ -198,12 +305,15 @@ async function run(i: In, ctx: GalaxyContext): Promise<DatasetDetailsResult> {
   const dataset = data as DatasetDetail;
 
   const includePreview = i.includePreview ?? true;
-  const previewLines = i.previewLines ?? DEFAULT_PREVIEW_LINES;
   const payload = dataset as Record<string, unknown>;
   const wrapped: DatasetDetailsResult = { dataset: payload, dataset_id: i.datasetId };
   if (!includePreview || payload.state !== "ok") return wrapped;
 
-  return { ...wrapped, preview: await previewFor(ctx, i.datasetId, previewLines) };
+  const preview =
+    i.offset != null
+      ? await previewFromOffset(ctx, i.datasetId, i.offset, previewLines)
+      : await previewFor(ctx, i.datasetId, previewLines);
+  return { ...wrapped, preview };
 }
 
 export const getDatasetDetailsOp: Operation<typeof input, DatasetDetailsResult> = {
@@ -218,7 +328,9 @@ export const getDatasetDetailsOp: Operation<typeof input, DatasetDetailsResult> 
     "preview.truncated means the line slice cut the text Galaxy sent; and " +
     "preview.content_truncated_by_galaxy is Galaxy's own flag, set from the stored byte size " +
     "while the read counts decoded characters -- read it as what Galaxy said, not as a " +
-    "statement about how much of the dataset this is.",
+    "statement about how much of the dataset this is. With offset, the preview is up to " +
+    "previewLines whole lines read from that byte of the dataset itself, at most 64 KiB (a longer " +
+    "line is cut), and preview.next_offset is the offset for the next lines, null at the end.",
   input,
   run,
   project: (d) => ({
