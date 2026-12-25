@@ -228,9 +228,12 @@ async function previewFromOffset(
       await response.body?.cancel();
       throw new Error(`Galaxy answered the range request with HTTP ${response.status}`);
     }
+    // The file's own size, which is what the reply was cut to: the record's file_size is only
+    // where the range was asked to end.
+    const total = Number(response.headers.get("content-range")!.split("/").pop());
     const data = new Uint8Array(await response.arrayBuffer());
     const window = data.subarray(0, PREVIEW_OFFSET_BUDGET);
-    const more = offset + window.length < size;
+    const more = offset + window.length < total;
     let end = 0;
     let spent = 0;
     let taken = 0;
@@ -270,7 +273,7 @@ async function previewFromOffset(
     return {
       lines: text.endsWith("\n") ? text.slice(0, -1) : text,
       preview_lines: taken,
-      next_offset: offset + end < size ? offset + end : null,
+      next_offset: offset + end < total ? offset + end : null,
     };
   } catch (e) {
     return { lines: null, error: `Preview unavailable: ${e instanceof Error ? e.message : String(e)}` };

@@ -4116,9 +4116,12 @@ def _preview_from_offset(
         response.raise_for_status()
         if response.status_code != 206:
             raise ValueError(f"Galaxy answered the range request with HTTP {response.status_code}")
+        # The file's own size, which is what the reply was cut to: the record's file_size
+        # is only where the range was asked to end.
+        total = int(response.headers["Content-Range"].rpartition("/")[2])
         data = response.content
     window = data[:PREVIEW_OFFSET_BUDGET]
-    more = offset + len(window) < size
+    more = offset + len(window) < total
     end = 0
     spent = 0
     taken = 0
@@ -4156,7 +4159,7 @@ def _preview_from_offset(
     return {
         "lines": text.removesuffix("\n"),
         "preview_lines": taken,
-        "next_offset": offset + end if offset + end < size else None,
+        "next_offset": offset + end if offset + end < total else None,
     }
 
 

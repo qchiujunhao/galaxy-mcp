@@ -68,6 +68,16 @@ def test_the_last_lines_have_no_next_offset(galaxy):
     assert preview == {"lines": "line11\nline12", "preview_lines": 2, "next_offset": None}
 
 
+def test_the_reply_not_the_record_says_where_the_file_ends(galaxy):
+    # The record says 100 bytes; the file is 13, and Galaxy cuts the range to it.
+    galaxy(100)
+    with responses.RequestsMock() as mock:
+        serve(mock, b"line11\nline12", 0, 13)
+        preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
+
+    assert preview == {"lines": "line11\nline12", "preview_lines": 2, "next_offset": None}
+
+
 def test_lines_past_the_budget_are_left_for_the_next_read(galaxy):
     # 100 bytes a row, 102 in the JSON result: the tab and the newline are two each there.
     row = b"000000\t" + b"x" * 92 + b"\n"

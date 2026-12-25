@@ -2593,6 +2593,14 @@ def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
     )
     add(
         "get_dataset_details",
+        "offset_file_shorter_than_its_record",
+        "a record that says 100 bytes for a 75-byte file: the reply's size decides the end",
+        {"dataset_id": "d0000001", "offset": 61},
+        lambda: get_dataset_details_fn("d0000001", offset=61),
+        [sized(100), ranged(twelve[61:], 61, len(twelve))],
+    )
+    add(
+        "get_dataset_details",
         "offset_past_the_end",
         "an offset at the dataset's size, answered from the record without asking for a range",
         {"dataset_id": "d0000001", "offset": 75},

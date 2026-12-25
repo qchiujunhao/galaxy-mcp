@@ -67,6 +67,13 @@ describe("get_dataset_details with offset", () => {
     expect(previewOf(out)).toEqual({ lines: "line11\nline12", preview_lines: 2, next_offset: null });
   });
 
+  it("takes where the file ends from the reply, not the record", async () => {
+    // The record says 100 bytes; the file is 13, and Galaxy cuts the range to it.
+    const { ctx } = galaxy(100, ranged(encode("line11\nline12"), 0, 13));
+    const out = await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx);
+    expect(previewOf(out)).toEqual({ lines: "line11\nline12", preview_lines: 2, next_offset: null });
+  });
+
   it("leaves lines past the budget for the next read", async () => {
     // 100 bytes a row, 102 in the JSON result: the tab and the newline are two each there.
     const row = `000000\t${"x".repeat(92)}\n`;
