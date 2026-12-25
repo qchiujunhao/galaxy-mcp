@@ -285,6 +285,10 @@ def test_a_reply_that_ignored_the_range_is_not_read(galaxy):
             {"offset": 0, "preview_lines": 0},
             "preview_lines must be at least 1 when offset is given (got 0)",
         ),
+        (
+            {"offset": 0, "include_preview": False},
+            "offset reads into the preview, so it needs include_preview",
+        ),
     ],
 )
 def test_bad_arguments_are_refused_before_anything_is_sent(galaxy, arguments, refusal):
@@ -294,6 +298,18 @@ def test_bad_arguments_are_refused_before_anything_is_sent(galaxy, arguments, re
 
     assert str(refused.value) == refusal
     gi.datasets.show_dataset.assert_not_called()
+
+
+def test_a_dataset_not_ok_says_why_there_is_no_page(galaxy):
+    gi = galaxy(len(TWELVE))
+    gi.datasets.show_dataset.return_value["state"] = "running"
+    with responses.RequestsMock():
+        preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
+
+    assert preview == {
+        "lines": None,
+        "error": "No preview: the dataset is in the 'running' state, not 'ok'",
+    }
 
 
 def test_no_offset_still_takes_the_peek(galaxy):

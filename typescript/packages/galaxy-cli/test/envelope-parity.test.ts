@@ -284,6 +284,7 @@ const EXIT_CODES: Record<string, number> = {
   "get_dataset_details/is_a_collection": 64,
   "get_dataset_details/negative_offset": 64,
   "get_dataset_details/offset_with_no_lines": 64,
+  "get_dataset_details/offset_without_a_preview": 64,
   "create_collection/pair_without_a_reverse": 64,
   "create_collection/unknown_element_key": 64,
   "extract_workflow_from_history/encoded_id_where_a_hid_belongs": 64,

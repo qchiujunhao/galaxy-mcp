@@ -4247,6 +4247,8 @@ def get_dataset_details(
             raise ValueError(
                 f"preview_lines must be at least 1 when offset is given (got {preview_lines})"
             )
+        if not include_preview:
+            raise ValueError("offset reads into the preview, so it needs include_preview")
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
 
@@ -4258,7 +4260,14 @@ def get_dataset_details(
         message = f"Retrieved details for dataset '{dataset_info.get('name', dataset_id)}'"
 
         # Add content preview if requested and dataset is in 'ok' state
-        if include_preview and dataset_info.get("state") == "ok" and offset is not None:
+        if offset is not None and dataset_info.get("state") != "ok":
+            # Said, so a caller paging through the dataset learns why no page came back.
+            result_data["preview"] = {
+                "lines": None,
+                "error": f"No preview: the dataset is in the '{dataset_info.get('state')}' "
+                "state, not 'ok'",
+            }
+        elif include_preview and dataset_info.get("state") == "ok" and offset is not None:
             try:
                 # The text gets what the result without it leaves of the budget: a record
                 # can be large (a VCF's sample names, a wide table's column metadata).

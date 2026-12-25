@@ -2623,6 +2623,14 @@ def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
     )
     add(
         "get_dataset_details",
+        "offset_on_a_dataset_not_ok",
+        "a dataset still running, which gives no page and says why",
+        {"dataset_id": "d0000001", "offset": 0},
+        lambda: get_dataset_details_fn("d0000001", offset=0),
+        [route("/api/datasets/d0000001", {**record, "state": "running"})],
+    )
+    add(
+        "get_dataset_details",
         "offset_binary_data",
         "a NUL byte in the range, as compressed data has, which is refused rather than shown",
         {"dataset_id": "d0000001", "offset": 0},
@@ -6027,6 +6035,13 @@ def argument_refusal_cases(add: AddFailure) -> None:
         "offset_with_no_lines",
         "a read from an offset that asks for no lines would never move on",
         {"dataset_id": "d0000001", "offset": 0, "preview_lines": 0},
+        [],
+    )
+    add(
+        "get_dataset_details",
+        "offset_without_a_preview",
+        "an offset with include_preview false, which would otherwise be dropped unsaid",
+        {"dataset_id": "d0000001", "offset": 0, "include_preview": False},
         [],
     )
     add(

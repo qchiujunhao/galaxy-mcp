@@ -230,9 +230,16 @@ describe("get_dataset_details with offset", () => {
     expect(previewOf(out).error).toBe("Preview unavailable: Galaxy answered the range request with HTTP 200");
   });
 
+  it("says why a dataset that is not ok gives no page", async () => {
+    const { ctx } = galaxy(TWELVE.length, undefined, { state: "running" });
+    const out = await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx);
+    expect(previewOf(out)).toEqual({ lines: null, error: "No preview: the dataset is in the 'running' state, not 'ok'" });
+  });
+
   it.each([
     [{ offset: -1 }, "offset must be 0 or greater (got -1)"],
     [{ offset: 0, previewLines: 0 }, "preview_lines must be at least 1 when offset is given (got 0)"],
+    [{ offset: 0, includePreview: false }, "offset reads into the preview, so it needs include_preview"],
   ])("refuses %o before anything is sent", async (args, refusal) => {
     const { ctx, sent } = galaxy(TWELVE.length);
     await expect(getDatasetDetails({ datasetId: "d1", ...args }, ctx)).rejects.toThrow(refusal);

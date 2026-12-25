@@ -366,6 +366,9 @@ async function run(i: In, ctx: GalaxyContext): Promise<DatasetDetailsResult> {
         `preview_lines must be at least 1 when offset is given (got ${previewLines})`,
       );
     }
+    if (i.includePreview === false) {
+      throw new GalaxyValidationError("offset reads into the preview, so it needs include_preview");
+    }
   }
   const { data, error, response } = await ctx.client.GET("/api/datasets/{dataset_id}", {
     params: { path: { dataset_id: i.datasetId } },
@@ -376,6 +379,14 @@ async function run(i: In, ctx: GalaxyContext): Promise<DatasetDetailsResult> {
   const includePreview = i.includePreview ?? true;
   const payload = dataset as Record<string, unknown>;
   const wrapped: DatasetDetailsResult = { dataset: payload, dataset_id: i.datasetId };
+  if (i.offset != null && payload.state !== "ok") {
+    // server.py, get_dataset_details: said, so a caller paging through the dataset learns why no
+    // page came back.
+    return {
+      ...wrapped,
+      preview: { lines: null, error: `No preview: the dataset is in the '${pyStr(payload.state)}' state, not 'ok'` },
+    };
+  }
   if (!includePreview || payload.state !== "ok") return wrapped;
 
   let preview: DatasetPreview;
