@@ -4066,9 +4066,85 @@ def list_jobs(
         raise ValueError(base) from e
 
 
+# The most of a dataset one read from an offset returns. Even if every byte were escaped
+# to two characters in the JSON result, 128 KiB of text plus the dataset record stays
+# under the 150,000 characters a client keeps of one tool result.
+PREVIEW_WINDOW_BYTES = 64 * 1024
+
+
+def _preview_from_offset(
+    gi: GalaxyInstance, dataset_id: str, offset: int, preview_lines: int
+) -> dict[str, Any]:
+    """Up to preview_lines whole lines of the dataset from byte offset, and where to go on.
+
+    get_content_as_text only reads from the start, so this asks /display -- the raw file,
+    which Galaxy and its proxy serve with byte ranges -- for one byte past the window. A
+    line cut by the window is left for the next read, so next_offset is always the start
+    of a line; a single line longer than the window is cut on a character boundary
+    instead, so the read still moves on. The TypeScript op's previewFromOffset is this
+    function byte for byte, so change both.
+    """
+    # make_get_request sends bioblend's own headers and takes no others, so the request
+    # goes out with a copy of them, read under the lock that guards them.
+    with _gi_lock:
+        headers = {**gi.json_headers, "Range": f"bytes={offset}-{offset + PREVIEW_WINDOW_BYTES}"}
+    # Streamed, so a Galaxy that ignored the range is not read to the end.
+    with requests.get(
+        f"{gi.url}/datasets/{quote(dataset_id, safe='')}/display",
+        headers=headers,
+        timeout=gi.timeout,
+        verify=gi.verify,
+        allow_redirects=False,
+        stream=True,
+    ) as response:
+        size = response.headers.get("Content-Range", "").rpartition("/")[2]
+        if response.status_code == 416:
+            raise ValueError(f"offset {offset} is at or past the end of the dataset ({size} bytes)")
+        response.raise_for_status()
+        if response.status_code != 206:
+            raise ValueError(f"Galaxy answered the range request with HTTP {response.status_code}")
+        data = response.content
+    window = data[:PREVIEW_WINDOW_BYTES]
+    more = offset + len(window) < int(size)
+    end = 0
+    taken = 0
+    while taken < preview_lines:
+        newline = window.find(b"\n", end)
+        if newline < 0:
+            if not more and end < len(window):
+                # The dataset's last line, with no newline after it.
+                end = len(window)
+                taken += 1
+            break
+        end = newline + 1
+        taken += 1
+    if taken == 0:
+        # No newline in the whole window. The byte after the cut is a continuation byte
+        # only if the cut is inside a character; walk back to that character's lead byte.
+        end = len(window)
+        while end > 0 and (data[end] & 0xC0) == 0x80:
+            end -= 1
+        taken = 1
+    try:
+        text = data[:end].decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError(
+            f"the bytes from offset {offset} are not UTF-8 text; "
+            "offset reads uncompressed text datasets only"
+        ) from None
+    return {
+        "lines": text.removesuffix("\n"),
+        "preview_lines": taken,
+        "next_offset": offset + end if offset + end < int(size) else None,
+    }
+
+
 @mcp.tool(tags={"datasets", "read", "core"})
 def get_dataset_details(
-    dataset_id: str, include_preview: bool = True, preview_lines: int = 10
+    dataset_id: str,
+    include_preview: bool = True,
+    preview_lines: int = 10,
+    offset: int | None = None,
 ) -> GalaxyResult:
     """
     Get detailed information about a specific dataset, optionally including a content preview
@@ -4079,6 +4155,9 @@ def get_dataset_details(
         include_preview: Whether to include a preview of the dataset content showing first N lines
                         (default: True, only works for datasets in 'ok' state)
         preview_lines: Number of lines to include in the content preview (default: 10)
+        offset: Read the dataset from this byte instead: 0 for the start, then the
+               preview's next_offset to go on. Each read returns up to preview_lines whole
+               lines and at most 64 KiB
 
     Returns:
         GalaxyResult with dataset metadata (name, size, state, extension) and optional
@@ -4097,7 +4176,20 @@ def get_dataset_details(
           be clipped with the flag false, and uncompressed multibyte text can come
           back whole with the flag true. Read it as what Galaxy said, not as a
           statement about how much of the dataset this is.
+
+        With offset, data.preview is read from that byte of the dataset itself:
+        - lines: whole lines from there (a line longer than 64 KiB is cut)
+        - preview_lines: how many lines that came to
+        - next_offset: the byte to pass as offset for the next lines, or None at the end
     """
+    # Refused before anything is sent, and worded whole, as the other reads do.
+    if offset is not None:
+        if offset < 0:
+            raise ValueError(f"offset must be 0 or greater (got {offset})")
+        if preview_lines < 1:
+            raise ValueError(
+                f"preview_lines must be at least 1 when offset is given (got {preview_lines})"
+            )
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
 
@@ -4108,7 +4200,16 @@ def get_dataset_details(
         result_data: dict[str, Any] = {"dataset": dataset_info, "dataset_id": dataset_id}
 
         # Add content preview if requested and dataset is in 'ok' state
-        if include_preview and dataset_info.get("state") == "ok":
+        if include_preview and dataset_info.get("state") == "ok" and offset is not None:
+            try:
+                result_data["preview"] = _preview_from_offset(gi, dataset_id, offset, preview_lines)
+            except Exception as preview_error:
+                logger.warning(f"Could not get preview for dataset {dataset_id}: {preview_error}")
+                result_data["preview"] = {
+                    "error": f"Preview unavailable: {str(preview_error)}",
+                    "lines": None,
+                }
+        elif include_preview and dataset_info.get("state") == "ok":
             try:
                 # Galaxy's own preview route, which reads about a megabyte of text
                 # (hda_manager.text_data_truncated, MAX_PEEK_SIZE) rather than the
