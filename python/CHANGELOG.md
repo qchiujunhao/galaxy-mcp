@@ -57,11 +57,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `get_dataset_details` takes an optional `offset` to read a text dataset past its start.
-  The preview is then up to `preview_lines` whole lines from that byte, at most about 40 KB,
-  with `next_offset` for the next read (`None` at the end). Without `offset` the preview is
-  unchanged. An offset past the end, or bytes that are not UTF-8 text, such as a compressed
-  dataset, are reported in the preview. A negative offset, or `preview_lines` below 1 with an
-  offset, is refused before anything is sent.
+  The preview is then up to `preview_lines` whole lines from that byte, as many as fit in the
+  result beside the dataset record, with `next_offset` for the next read (`None` at the end).
+  `line_cut` says the one line returned was longer than a read and continues at
+  `next_offset`; `invalid_utf8_replaced` says bytes that are not UTF-8 are shown as U+FFFD.
+  An offset past the end, binary data such as a compressed dataset, and a dataset not in
+  the `ok` state are reported in the preview. A negative offset, `preview_lines` below 1
+  with an offset, or an offset with `include_preview=False` is refused before anything is
+  sent. Without `offset` the preview is unchanged.
 - `create_collection` groups datasets already in a history into a new `list`, `paired` or
   `list:paired` collection (`POST /api/histories/{id}/contents`), so reads uploaded one file
   at a time can go to a workflow or a batch tool run as one input. Each element is an object:

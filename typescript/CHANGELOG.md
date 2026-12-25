@@ -9,9 +9,13 @@ entry covers all three; where something only affects one surface, it says which.
 ### `get_dataset_details` reads a text dataset past its start
 
 An optional `offset` (`--offset` on the CLI) reads from that byte: the preview is then up to
-`previewLines` whole lines, at most about 40 KB, with `next_offset` for the next read (`null` at
-the end). Both servers ask Galaxy for a byte range of the dataset and answer alike. Without
-`offset` the preview is unchanged.
+`previewLines` whole lines, as many as fit in the result beside the dataset record, with
+`next_offset` for the next read (`null` at the end), `line_cut` when the one line returned was
+cut, and `invalid_utf8_replaced` when bytes that are not UTF-8 are shown as U+FFFD. Binary data
+is refused in the preview, and an offset with `includePreview` false before anything is sent.
+Both servers ask Galaxy for a byte range of the dataset and answer alike. In the browser build a
+proxy that compresses text makes the read fail, as a page cannot ask for an uncompressed reply.
+Without `offset` the preview is unchanged.
 
 ### `gxy api` reads any Galaxy API path with your login
 
