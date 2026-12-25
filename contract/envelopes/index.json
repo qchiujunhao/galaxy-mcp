@@ -1,8 +1,8 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 318,
-  "failureCaseCount": 114,
+  "caseCount": 325,
+  "failureCaseCount": 116,
   "cases": [
     {
       "tool": "search_tools_by_name",
@@ -1520,6 +1520,68 @@
       },
       "envelope": "get_dataset_details/state_not_ok.json",
       "replies": "get_dataset_details/state_not_ok.galaxy.json"
+    },
+    {
+      "tool": "get_dataset_details",
+      "case": "offset_whole_lines",
+      "note": "three lines from the start of the second, and where the fifth starts",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000001",
+        "preview_lines": 3,
+        "offset": 6
+      },
+      "envelope": "get_dataset_details/offset_whole_lines.json",
+      "replies": "get_dataset_details/offset_whole_lines.galaxy.json"
+    },
+    {
+      "tool": "get_dataset_details",
+      "case": "offset_reaches_the_end",
+      "note": "fewer lines left than asked for, so there is no next_offset",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000001",
+        "offset": 61
+      },
+      "envelope": "get_dataset_details/offset_reaches_the_end.json",
+      "replies": "get_dataset_details/offset_reaches_the_end.galaxy.json"
+    },
+    {
+      "tool": "get_dataset_details",
+      "case": "offset_past_the_end",
+      "note": "Galaxy's 416, reported in the preview with the size its Content-Range gives",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000001",
+        "offset": 75
+      },
+      "envelope": "get_dataset_details/offset_past_the_end.json",
+      "replies": "get_dataset_details/offset_past_the_end.galaxy.json"
+    },
+    {
+      "tool": "get_dataset_details",
+      "case": "offset_cut_by_the_window",
+      "note": "more lines asked for than 64 KiB holds; the line the window cuts is left for next time",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000001",
+        "preview_lines": 5000,
+        "offset": 0
+      },
+      "envelope": "get_dataset_details/offset_cut_by_the_window.json",
+      "replies": "get_dataset_details/offset_cut_by_the_window.galaxy.json"
+    },
+    {
+      "tool": "get_dataset_details",
+      "case": "offset_line_longer_than_the_window",
+      "note": "one line longer than the window, cut on a character rather than inside one",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000001",
+        "offset": 0
+      },
+      "envelope": "get_dataset_details/offset_line_longer_than_the_window.json",
+      "replies": "get_dataset_details/offset_line_longer_than_the_window.galaxy.json"
     },
     {
       "tool": "get_tool_details",
@@ -3884,6 +3946,31 @@
         "log_bytes": -1
       },
       "envelope": "get_job_logs/negative_log_bytes.json",
+      "replies": "get_invocations/malformed_id.galaxy.json"
+    },
+    {
+      "tool": "get_dataset_details",
+      "case": "negative_offset",
+      "note": "a byte before the start of the dataset",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "d0000001",
+        "offset": -1
+      },
+      "envelope": "get_dataset_details/negative_offset.json",
+      "replies": "get_invocations/malformed_id.galaxy.json"
+    },
+    {
+      "tool": "get_dataset_details",
+      "case": "offset_with_no_lines",
+      "note": "a read from an offset that asks for no lines would never move on",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "d0000001",
+        "offset": 0,
+        "preview_lines": 0
+      },
+      "envelope": "get_dataset_details/offset_with_no_lines.json",
       "replies": "get_invocations/malformed_id.galaxy.json"
     },
     {

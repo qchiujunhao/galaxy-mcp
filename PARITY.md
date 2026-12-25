@@ -28,13 +28,13 @@ Two differences with that server are recorded once here rather than as a row per
 
 | Status | Differences |
 | --- | --- |
-| `intentional` | `15` |
+| `intentional` | `16` |
 | `pending-port` | `0` |
 | `pending-decision` | `4` |
 | `unreviewed-gap` | `57` |
-| **total** | `76` |
+| **total** | `77` |
 
-These are counted apart and ratcheted apart -- at 57 -- because they are not this repository's to close on its own: each one is a rename, an addition or a removal somebody has to agree with galaxyproject/galaxy. 19 have been ruled on so far; the rest have not.
+These are counted apart and ratcheted apart -- at 57 -- because they are not this repository's to close on its own: each one is a rename, an addition or a removal somebody has to agree with galaxyproject/galaxy. 20 have been ruled on so far; the rest have not.
 
 ## What each surface is missing
 
@@ -74,8 +74,9 @@ A row per tool, then a row per parameter the surfaces disagree about. `--` means
 | `extract_workflow_from_history` |  | `5` | `write (tag)` | `write (hint)` | -- | `vs built-in: missing-builtin-tool` | `unreviewed-gap` | Only here: POST /api/workflows with from_history_id, which turns jobs already run in a history into a stored workflow so one chain of tools can be invoked on every remaining input instead of being re-submitted tool call by tool call. Galaxy's server can run and invoke but has no way to make a workflow out of what an agent has just done by hand. The form's dataset_ids and dataset_collection_ids are hids (workflow/extract.py reads them with int()), which is why the parameters here are dataset_hids and collection_hids; a built-in version would do well to keep that naming. |
 | `get_collection_details` |  | `6` | `read (tag)` | `read (hint)` | `write (mcp default)` |  |  |  |
 | `get_collection_details` | `max_elements` |  | `type=integer required=false default=100` | `type=integer required=false default=100` | `type=integer required=false default=500` | `vs built-in: default-mismatch` | `unreviewed-gap` | Both cap the elements returned and the caps differ: 100 here, 500 there. |
-| `get_dataset_details` |  | `8` | `read (tag)` | `read (hint)` | `write (mcp default)` |  |  |  |
+| `get_dataset_details` |  | `15` | `read (tag)` | `read (hint)` | `write (mcp default)` |  |  |  |
 | `get_dataset_details` | `include_preview` |  | `type=boolean required=false default=true` | `type=boolean required=false default=true` | -- | `vs built-in: missing-builtin-param` | `unreviewed-gap` | Ours can put the first N lines of the dataset's text in the answer, read through get_content_as_text; Galaxy's serialises the `detailed` view, which carries `peek` -- the stored few-line snippet Galaxy renders for text-like datatypes -- but no way to ask for the content itself or to leave the peek out. |
+| `get_dataset_details` | `offset` |  | `type=integer required=false default=none` | `type=integer required=false default=none` | -- | `vs built-in: missing-builtin-param` | `intentional` | Ours reads a text dataset past its start: whole lines from a byte offset, a range of /display at most 64 KiB long, with the offset to go on from. Galaxy's has only the fixed `peek`, so a long log, report or table can be read no further than its first lines. |
 | `get_dataset_details` | `preview_lines` |  | `type=integer required=false default=10` | `type=integer required=false default=10` | -- | `vs built-in: missing-builtin-param` | `unreviewed-gap` | How many lines ours reads; Galaxy's `peek` is a fixed snippet with no line count to choose. |
 | `get_galaxy_connections` |  | `1` | `read (tag)` | `read (hint)` | -- | `vs built-in: missing-builtin-tool` | `intentional` | Only here: ours can hold several Galaxies and this lists them. The built-in is served by the one Galaxy it runs in, so there is nothing to list. |
 | `get_histories` |  | `10` | `read (tag)` | `read (hint)` | `write (mcp default)` |  |  |  |

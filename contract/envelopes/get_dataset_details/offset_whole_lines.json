@@ -1,0 +1,27 @@
+{
+  "data": {
+    "dataset": {
+      "id": "d0000001",
+      "name": "reads.txt",
+      "state": "ok",
+      "extension": "txt",
+      "file_size": 1024,
+      "history_id": "h0000",
+      "deleted": false,
+      "visible": true,
+      "hid": 1,
+      "misc_info": null,
+      "model_class": "HistoryDatasetAssociation"
+    },
+    "dataset_id": "d0000001",
+    "preview": {
+      "lines": "line2\nline3\nline4",
+      "preview_lines": 3,
+      "next_offset": 24
+    }
+  },
+  "success": true,
+  "message": "Retrieved details for dataset 'reads.txt'",
+  "count": null,
+  "pagination": null
+}

@@ -44,7 +44,7 @@ import responses
 from bioblend.galaxy import GalaxyInstance
 
 from galaxy_mcp import server
-from galaxy_mcp.server import GalaxyResult, galaxy_state
+from galaxy_mcp.server import PREVIEW_WINDOW_BYTES, GalaxyResult, galaxy_state
 from galaxy_mcp.version import clear_version_cache
 
 from .mcp_session import LiveMCPSession
@@ -2548,6 +2548,90 @@ def dataset_details_cases(add: AddCase) -> None:
                 "/api/datasets/d0000003",
                 {**record, "id": "d0000003", "name": "half.txt", "state": "running"},
             )
+        ],
+    )
+    dataset_details_offset_cases(add, record)
+
+
+def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
+    """A read from a byte offset: a range of /display, cut to whole lines.
+
+    Each reply is what Galaxy sends for the range asked for -- the bytes from the offset
+    to one past the window, or to the end of the file -- with the Content-Range that
+    says where they sit, which is where the size comes from.
+    """
+    twelve = "".join(f"line{n}\n" for n in range(1, 13))
+
+    def ranged(content: str, offset: int, size: int) -> dict[str, Any]:
+        sent = content.encode()
+        return route(
+            "/api/datasets/d0000001/display",
+            None,
+            status=206,
+            headers={"Content-Range": f"bytes {offset}-{offset + len(sent) - 1}/{size}"},
+            body_text=content,
+        )
+
+    add(
+        "get_dataset_details",
+        "offset_whole_lines",
+        "three lines from the start of the second, and where the fifth starts",
+        {"dataset_id": "d0000001", "preview_lines": 3, "offset": 6},
+        lambda: get_dataset_details_fn("d0000001", preview_lines=3, offset=6),
+        [route("/api/datasets/d0000001", record), ranged(twelve[6:], 6, len(twelve))],
+    )
+    add(
+        "get_dataset_details",
+        "offset_reaches_the_end",
+        "fewer lines left than asked for, so there is no next_offset",
+        {"dataset_id": "d0000001", "offset": 61},
+        lambda: get_dataset_details_fn("d0000001", offset=61),
+        [route("/api/datasets/d0000001", record), ranged(twelve[61:], 61, len(twelve))],
+    )
+    add(
+        "get_dataset_details",
+        "offset_past_the_end",
+        "Galaxy's 416, reported in the preview with the size its Content-Range gives",
+        {"dataset_id": "d0000001", "offset": 75},
+        lambda: get_dataset_details_fn("d0000001", offset=75),
+        [
+            route("/api/datasets/d0000001", record),
+            route(
+                "/api/datasets/d0000001/display",
+                None,
+                status=416,
+                headers={"Content-Range": "bytes */75"},
+                body_text="<html><title>416 Requested Range Not Satisfiable</title></html>",
+            ),
+        ],
+    )
+    rows = "".join(f"{n:06d}\t{'x' * 92}\n" for n in range(1000))
+    add(
+        "get_dataset_details",
+        "offset_cut_by_the_window",
+        "more lines asked for than 64 KiB holds; the line the window cuts is left for next time",
+        {"dataset_id": "d0000001", "preview_lines": 5000, "offset": 0},
+        lambda: get_dataset_details_fn("d0000001", preview_lines=5000, offset=0),
+        [
+            route("/api/datasets/d0000001", record),
+            ranged(rows[: PREVIEW_WINDOW_BYTES + 1], 0, len(rows)),
+        ],
+    )
+    # "a" then two-byte characters, so the window ends inside one.
+    long_line = "a" + "é" * PREVIEW_WINDOW_BYTES
+    add(
+        "get_dataset_details",
+        "offset_line_longer_than_the_window",
+        "one line longer than the window, cut on a character rather than inside one",
+        {"dataset_id": "d0000001", "offset": 0},
+        lambda: get_dataset_details_fn("d0000001", offset=0),
+        [
+            route("/api/datasets/d0000001", record),
+            ranged(
+                long_line.encode()[: PREVIEW_WINDOW_BYTES + 1].decode(errors="ignore"),
+                0,
+                len(long_line.encode()),
+            ),
         ],
     )
 
@@ -5855,6 +5939,20 @@ def argument_refusal_cases(add: AddFailure) -> None:
         "negative_log_bytes",
         "a budget below zero means nothing; 0 is the spelling for uncut",
         {"job_id": "0123456789abcdef", "log_bytes": -1},
+        [],
+    )
+    add(
+        "get_dataset_details",
+        "negative_offset",
+        "a byte before the start of the dataset",
+        {"dataset_id": "d0000001", "offset": -1},
+        [],
+    )
+    add(
+        "get_dataset_details",
+        "offset_with_no_lines",
+        "a read from an offset that asks for no lines would never move on",
+        {"dataset_id": "d0000001", "offset": 0, "preview_lines": 0},
         [],
     )
     add(

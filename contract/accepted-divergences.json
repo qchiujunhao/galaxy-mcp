@@ -195,6 +195,14 @@
         "reason": "How many lines ours reads; Galaxy's `peek` is a fixed snippet with no line count to choose."
       },
       {
+        "tool": "get_dataset_details",
+        "param": "offset",
+        "kind": "missing-builtin-param",
+        "observed": "python=type=integer required=false default=none",
+        "status": "intentional",
+        "reason": "Ours reads a text dataset past its start: whole lines from a byte offset, a range of /display at most 64 KiB long, with the offset to go on from. Galaxy's has only the fixed `peek`, so a long log, report or table can be read no further than its first lines."
+      },
+      {
         "tool": "get_histories",
         "param": "limit",
         "kind": "default-mismatch",
