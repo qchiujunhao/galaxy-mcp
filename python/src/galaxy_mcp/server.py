@@ -82,7 +82,7 @@ from galaxy_mcp.tool_inputs import (
     schema_has_inputs,
     summarize_tool_inputs,
 )
-from galaxy_mcp.tus_upload import upload_via_tus
+from galaxy_mcp.tus_upload import is_redirect_status, redirect_refusal, upload_via_tus
 from galaxy_mcp.version import (
     GalaxyVersion,
     GalaxyVersionError,
@@ -4126,6 +4126,13 @@ def _preview_from_offset(
         allow_redirects=False,
         stream=True,
     ) as response:
+        # Worded as the TypeScript client words a redirect it refuses.
+        if is_redirect_status(response.status_code):
+            raise ValueError(
+                redirect_refusal(
+                    response.status_code, response.headers.get("Location"), response.url
+                )
+            )
         response.raise_for_status()
         if response.status_code != 206:
             raise ValueError(f"Galaxy answered the range request with HTTP {response.status_code}")

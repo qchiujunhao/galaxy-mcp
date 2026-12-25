@@ -224,6 +224,14 @@ describe("get_dataset_details with offset", () => {
     expect(previewOf(out).error).toBe("Preview unavailable: nothing could be read from offset 0");
   });
 
+  it("does not follow a redirect", async () => {
+    const { ctx } = galaxy(TWELVE.length, { status: 302, body: "" });
+    const out = await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx);
+    expect(previewOf(out).error).toBe(
+      "Preview unavailable: Galaxy answered 302 and redirects are not followed -- check GALAXY_URL",
+    );
+  });
+
   it("does not read a reply that ignored the range", async () => {
     const { ctx } = galaxy(TWELVE.length, { status: 200, body: TWELVE });
     const out = await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx);

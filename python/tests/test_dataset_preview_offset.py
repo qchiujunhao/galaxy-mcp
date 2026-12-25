@@ -266,6 +266,18 @@ def test_bytes_all_inside_one_character_move_nowhere(galaxy):
     assert preview["error"] == "Preview unavailable: nothing could be read from offset 0"
 
 
+def test_a_redirect_is_not_followed(galaxy):
+    galaxy(len(TWELVE))
+    with responses.RequestsMock() as mock:
+        mock.get(DISPLAY, status=302, headers={"Location": "https://objects.example/x?sig=1"})
+        preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
+
+    assert preview["error"] == (
+        "Preview unavailable: Galaxy answered 302 and redirects are not followed; "
+        "Galaxy redirected to https://objects.example/x -- check GALAXY_URL"
+    )
+
+
 def test_a_reply_that_ignored_the_range_is_not_read(galaxy):
     galaxy(len(TWELVE))
     with responses.RequestsMock() as mock:

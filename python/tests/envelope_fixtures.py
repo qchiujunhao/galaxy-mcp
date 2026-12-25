@@ -2631,6 +2631,23 @@ def dataset_details_offset_cases(add: AddCase, record: dict[str, Any]) -> None:
     )
     add(
         "get_dataset_details",
+        "offset_redirected",
+        "a range answered with a redirect, which is not followed and is said the same both ways",
+        {"dataset_id": "d0000001", "offset": 0},
+        lambda: get_dataset_details_fn("d0000001", offset=0),
+        [
+            sized(len(twelve)),
+            route(
+                "/api/datasets/d0000001/display",
+                None,
+                status=302,
+                headers={"Location": "https://objects.example/d0000001?signature=secret"},
+                body_text="",
+            ),
+        ],
+    )
+    add(
+        "get_dataset_details",
         "offset_binary_data",
         "a NUL byte in the range, as compressed data has, which is refused rather than shown",
         {"dataset_id": "d0000001", "offset": 0},

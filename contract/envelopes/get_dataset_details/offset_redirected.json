@@ -1,0 +1,26 @@
+{
+  "data": {
+    "dataset": {
+      "id": "d0000001",
+      "name": "reads.txt",
+      "state": "ok",
+      "extension": "txt",
+      "file_size": 75,
+      "history_id": "h0000",
+      "deleted": false,
+      "visible": true,
+      "hid": 1,
+      "misc_info": null,
+      "model_class": "HistoryDatasetAssociation"
+    },
+    "dataset_id": "d0000001",
+    "preview": {
+      "error": "Preview unavailable: Galaxy answered 302 and redirects are not followed; Galaxy redirected to https://objects.example/d0000001 -- check GALAXY_URL",
+      "lines": null
+    }
+  },
+  "success": true,
+  "message": "Retrieved details for dataset 'reads.txt'",
+  "count": null,
+  "pagination": null
+}
