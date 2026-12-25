@@ -4170,13 +4170,14 @@ def _preview_from_offset(
     if taken == 0:
         # The first line alone is over the budget: as much of it as fits, cut back to the
         # start of the character the cut would split. The byte after the cut is a
-        # continuation byte only if the cut is inside a character.
+        # continuation byte only if the cut is inside a character; a reply shorter than
+        # its range has no byte after it to look at.
         while end < len(window):
             spent += _byte_json_size(window[end])
             if spent > budget:
                 break
             end += 1
-        while end > start and (data[end] & 0xC0) == 0x80:
+        while end > start and end < len(data) and (data[end] & 0xC0) == 0x80:
             end -= 1
         taken = 1
         line_cut = True

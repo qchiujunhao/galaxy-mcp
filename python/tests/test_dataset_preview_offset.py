@@ -194,6 +194,24 @@ def test_an_offset_at_or_past_the_end_is_not_sent(galaxy, size, offset):
     }
 
 
+def test_a_reply_shorter_than_its_range_is_read_to_its_end(galaxy):
+    # Ten bytes and no newline, from a file the reply says is 5000 bytes long.
+    galaxy(5000)
+    with responses.RequestsMock() as mock:
+        mock.get(
+            DISPLAY, body=b"abcdefghij", status=206, headers={"Content-Range": "bytes 0-9/5000"}
+        )
+        preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
+
+    assert preview == {
+        "lines": "abcdefghij",
+        "preview_lines": 1,
+        "next_offset": 10,
+        "line_cut": True,
+        "invalid_utf8_replaced": False,
+    }
+
+
 def test_a_read_that_moves_nowhere_is_an_error(galaxy):
     # A next_offset equal to the offset would send a caller round in a loop.
     galaxy(5000)

@@ -169,6 +169,19 @@ describe("get_dataset_details with offset", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("reads a reply shorter than its range to its end", async () => {
+    // Ten bytes and no newline, from a file the reply says is 5000 bytes long.
+    const { ctx } = galaxy(5000, { status: 206, body: encode("abcdefghij"), contentRange: "bytes 0-9/5000" });
+    const out = await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx);
+    expect(previewOf(out)).toEqual({
+      lines: "abcdefghij",
+      preview_lines: 1,
+      next_offset: 10,
+      line_cut: true,
+      invalid_utf8_replaced: false,
+    });
+  });
+
   it("makes a read that moves nowhere an error", async () => {
     // A next_offset equal to the offset would send a caller round in a loop.
     const { ctx } = galaxy(5000, { status: 206, body: new Uint8Array([]), contentRange: "bytes 0-2/5000" });

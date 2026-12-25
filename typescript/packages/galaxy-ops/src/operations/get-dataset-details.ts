@@ -281,13 +281,14 @@ async function previewFromOffset(
     if (taken === 0) {
       // The first line alone is over the budget: as much of it as fits, cut back to the start
       // of the character the cut would split. The byte after the cut is a continuation byte
-      // only if the cut is inside a character.
+      // only if the cut is inside a character; a reply shorter than its range has no byte after
+      // it to look at.
       while (end < window.length) {
         spent += byteJsonSize(window[end]!);
         if (spent > budget) break;
         end += 1;
       }
-      while (end > start && (data[end]! & 0xc0) === 0x80) end -= 1;
+      while (end > start && end < data.length && (data[end]! & 0xc0) === 0x80) end -= 1;
       taken = 1;
       lineCut = true;
     }
