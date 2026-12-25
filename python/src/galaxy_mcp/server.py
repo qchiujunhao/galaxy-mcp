@@ -4147,11 +4147,7 @@ def _preview_from_offset(
             "compressed or non-text dataset, and offset reads text only"
         )
     more = offset + len(window) < total
-    # An offset inside a character (one not taken from next_offset) starts at the next one.
-    start = 0
-    while start < min(len(window), 3) and (window[start] & 0xC0) == 0x80:
-        start += 1
-    end = start
+    end = 0
     spent = 0
     taken = 0
     line_cut = False
@@ -4177,20 +4173,21 @@ def _preview_from_offset(
             if spent > budget:
                 break
             end += 1
-        while end > start and end < len(data) and (data[end] & 0xC0) == 0x80:
+        while end > 0 and end < len(data) and (data[end] & 0xC0) == 0x80:
             end -= 1
         taken = 1
         line_cut = True
-    if end == start:
+    if end == 0:
         # A next_offset equal to the offset would send a caller round in a loop.
         raise ValueError(f"nothing could be read from offset {offset}")
-    # A byte that is not UTF-8 (a Latin-1 letter in a table, say) is shown as U+FFFD and
-    # said, rather than failing the page and leaving no next_offset to read past it.
+    # A byte that is not UTF-8 (a Latin-1 letter in a table, say, or the rest of a character
+    # an offset fell inside) is shown as U+FFFD and said, rather than failing the page and
+    # leaving no next_offset to read past it.
     try:
-        text = data[start:end].decode("utf-8")
+        text = data[:end].decode("utf-8")
         replaced = False
     except UnicodeDecodeError:
-        text = data[start:end].decode("utf-8", "replace")
+        text = data[:end].decode("utf-8", "replace")
         replaced = True
     return {
         "lines": text.removesuffix("\n"),

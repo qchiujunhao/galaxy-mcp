@@ -217,24 +217,27 @@ describe("get_dataset_details with offset", () => {
     });
   });
 
-  it("starts an offset inside a character at the next one", async () => {
-    // Offset 2 is the second byte of "é"; the page starts at the newline after it.
+  it("shows the rest of a character an offset fell inside as replaced", async () => {
+    // Offset 2 is the second byte of "é", which is shown as U+FFFD rather than dropped.
     const file = encode("té\ntoo\n");
     const { ctx } = galaxy(file.length, { file });
     const out = await getDatasetDetails({ datasetId: "d1", offset: 2 }, ctx);
     expect(previewOf(out)).toEqual({
-      lines: "\ntoo",
+      lines: "\ufffd\ntoo",
       preview_lines: 2,
       next_offset: null,
       line_cut: false,
-      invalid_utf8_replaced: false,
+      invalid_utf8_replaced: true,
     });
   });
 
-  it("moves nowhere on bytes all inside one character", async () => {
-    const { ctx } = galaxy(5000, { status: 206, body: new Uint8Array([0x80, 0x80, 0x80]), contentRange: "bytes 0-2/3" });
-    const out = await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx);
-    expect(previewOf(out).error).toBe("Preview unavailable: nothing could be read from offset 0");
+  it("keeps a Latin-1 byte at the start of a page", async () => {
+    // A cp1252 degree sign (0xB0) at the start of the file: shown as U+FFFD, never dropped.
+    const file = new Uint8Array([0xb0, ...encode("C\tok\n")]);
+    const { ctx } = galaxy(file.length, { file });
+    const preview = previewOf(await getDatasetDetails({ datasetId: "d1", offset: 0 }, ctx));
+    expect(preview.lines).toBe("\ufffdC\tok");
+    expect(preview.invalid_utf8_replaced).toBe(true);
   });
 
   it("does not follow a redirect", async () => {

@@ -260,10 +260,7 @@ async function previewFromOffset(
       );
     }
     const more = offset + window.length < total;
-    // An offset inside a character (one not taken from next_offset) starts at the next one.
-    let start = 0;
-    while (start < Math.min(window.length, 3) && (window[start]! & 0xc0) === 0x80) start += 1;
-    let end = start;
+    let end = 0;
     let spent = 0;
     let taken = 0;
     let lineCut = false;
@@ -288,16 +285,16 @@ async function previewFromOffset(
         if (spent > budget) break;
         end += 1;
       }
-      while (end > start && end < data.length && (data[end]! & 0xc0) === 0x80) end -= 1;
+      while (end > 0 && end < data.length && (data[end]! & 0xc0) === 0x80) end -= 1;
       taken = 1;
       lineCut = true;
     }
     // A next_offset equal to the offset would send a caller round in a loop.
-    if (end === start) throw new Error(`nothing could be read from offset ${offset}`);
-    // A byte that is not UTF-8 (a Latin-1 letter in a table, say) is shown as U+FFFD and said,
-    // rather than failing the page and leaving no next_offset to read past it. ignoreBOM keeps
-    // a leading U+FEFF, as Python's codec does.
-    const bytes = data.subarray(start, end);
+    if (end === 0) throw new Error(`nothing could be read from offset ${offset}`);
+    // A byte that is not UTF-8 (a Latin-1 letter in a table, say, or the rest of a character an
+    // offset fell inside) is shown as U+FFFD and said, rather than failing the page and leaving
+    // no next_offset to read past it. ignoreBOM keeps a leading U+FEFF, as Python's codec does.
+    const bytes = data.subarray(0, end);
     let text: string;
     let replaced = false;
     try {

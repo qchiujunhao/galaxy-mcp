@@ -256,8 +256,8 @@ def test_a_byte_that_is_not_utf8_is_replaced_and_said(galaxy):
     }
 
 
-def test_an_offset_inside_a_character_starts_at_the_next(galaxy):
-    # Offset 2 is the second byte of "é"; the page starts at "t".
+def test_an_offset_inside_a_character_shows_its_rest_as_replaced(galaxy):
+    # Offset 2 is the second byte of "é", which is shown as U+FFFD rather than dropped.
     content = "té\ntoo\n".encode()
     galaxy(len(content))
     with responses.RequestsMock() as mock:
@@ -265,23 +265,24 @@ def test_an_offset_inside_a_character_starts_at_the_next(galaxy):
         preview = get_dataset_details_fn("dataset123", offset=2).data["preview"]
 
     assert preview == {
-        "lines": "\ntoo",
+        "lines": "\ufffd\ntoo",
         "preview_lines": 2,
         "next_offset": None,
         "line_cut": False,
-        "invalid_utf8_replaced": False,
+        "invalid_utf8_replaced": True,
     }
 
 
-def test_bytes_all_inside_one_character_move_nowhere(galaxy):
-    galaxy(5000)
+def test_a_page_that_starts_with_a_latin1_byte_keeps_it(galaxy):
+    # A cp1252 degree sign (0xB0) at the start of the file: shown as U+FFFD, never dropped.
+    content = b"\xb0C\tok\n"
+    galaxy(len(content))
     with responses.RequestsMock() as mock:
-        mock.get(
-            DISPLAY, body=b"\x80\x80\x80", status=206, headers={"Content-Range": "bytes 0-2/3"}
-        )
+        serving(mock, content)
         preview = get_dataset_details_fn("dataset123", offset=0).data["preview"]
 
-    assert preview["error"] == "Preview unavailable: nothing could be read from offset 0"
+    assert preview["lines"] == "\ufffdC\tok"
+    assert preview["invalid_utf8_replaced"] is True
 
 
 def test_a_redirect_is_not_followed(galaxy):
