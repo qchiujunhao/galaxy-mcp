@@ -6,6 +6,24 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### `download_dataset` streams the dataset
+
+The content goes to disk as it arrives, so a dataset of any size takes the same small amount of
+memory. Before, all of it was held in memory, even without `filePath`, where only its size is
+reported.
+
+- With `filePath` the download goes to a temporary file beside the target and is moved into place
+  once complete. One that fails or is cancelled leaves the old file as it was. The file keeps its
+  permissions, and a symlink is written through.
+- A path that cannot be written is refused before anything is fetched, as in the Python server: a
+  directory, a device or FIFO, a read-only file, a directory that is missing or read-only, or a
+  symlink loop.
+- The result has `file_size` with `filePath` too.
+- The context's `signal` (Ctrl-C on the CLI) cancels the download.
+- An empty dataset is a download of 0 bytes. Before, it failed with `HTTP 200`. A Galaxy that left
+  the sending to its web proxy (`X-Accel-Redirect` or `X-Sendfile`) also answers with no content, and
+  that is an error saying to connect through the proxy.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body

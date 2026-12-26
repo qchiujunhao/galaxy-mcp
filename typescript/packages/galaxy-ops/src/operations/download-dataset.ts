@@ -1,11 +1,12 @@
-// Note: the /api/datasets/{dataset_id}/display endpoint supports `parseAs: "arrayBuffer"` which is
-// not reflected in the typed openapi-fetch client. We cast ctx.client.GET to `any` to pass parseAs
-// through -- this is intentional and localized to this file.
-
-import { writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { accessSync, constants, createWriteStream, openSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { chmod, rename, rm } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, sep } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
-import { classifyHttp, GalaxyConnectionError } from "../errors";
+import { classifyHttp, GalaxyConnectionError, GalaxyError, GalaxyValidationError } from "../errors";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, InputOf, Operation } from "./types";
 
@@ -14,7 +15,7 @@ export interface DownloadDatasetResult {
   file_path?: string;
   suggested_filename: string;
   content_available: boolean;
-  file_size?: number;
+  file_size: number;
   dataset_info: {
     name?: string;
     extension?: string;
@@ -70,10 +71,115 @@ type In = {
   requireOkState?: boolean;
 };
 
+/** Set by a Galaxy that leaves the sending to nginx or Apache: a 200 with no content of its own. */
+const PROXY_OFFLOAD_HEADERS = ["X-Accel-Redirect", "X-Sendfile"];
+
+/** `path` with its symlinks followed, for a file that need not exist yet. */
+function resolveSymlinks(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+  }
+  const directory = realpathSync.native(dirname(path));
+  const file = join(directory, basename(path));
+  let link: string;
+  try {
+    link = readlinkSync(file);
+  } catch {
+    return file; // Not a link: a new file.
+  }
+  return resolveSymlinks(isAbsolute(link) ? link : `${directory}${sep}${link}`);
+}
+
+function writable(path: string, mode = constants.W_OK): boolean {
+  try {
+    accessSync(path, mode);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Where a download lands and the mode of the file it replaces, or a refusal: the Python server's
+ * checks and sentences. The finished file is moved into place, which would replace a device or a
+ * read-only file that a plain write leaves alone.
+ */
+function downloadTarget(filePath: string, datasetId: string): { path: string; mode?: number } {
+  const refuse = (why: string) => new GalaxyValidationError(`Failed to download dataset '${datasetId}': ${why}`);
+  if (filePath.endsWith("/") || filePath.endsWith(sep)) {
+    throw refuse(`'${filePath}' ends in a separator, so it names a directory.`);
+  }
+  let path: string;
+  try {
+    path = resolveSymlinks(filePath);
+  } catch (err) {
+    const { code, message } = err as NodeJS.ErrnoException;
+    if (code === "ELOOP") throw refuse(`'${filePath}' is a symlink that does not resolve (a loop?).`);
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      throw refuse(`The directory for '${filePath}' does not exist.`);
+    }
+    throw refuse(message);
+  }
+  const existing = statSync(path, { throwIfNoEntry: false });
+  if (existing?.isDirectory()) throw refuse(`'${filePath}' is a directory, not a file path.`);
+  if (existing && !existing.isFile()) throw refuse(`'${filePath}' exists and is not a regular file.`);
+  if (existing && !writable(path)) throw refuse(`'${filePath}' exists and is not writable.`);
+  if (!writable(dirname(path), constants.W_OK | constants.X_OK)) {
+    throw refuse(`The directory for '${filePath}' is not writable.`);
+  }
+  return { path, mode: existing && existing.mode & 0o7777 };
+}
+
+/** Write the body beside the target and move it into place only once it is complete. */
+async function saveBody(
+  body: Readable,
+  target: { path: string; mode?: number },
+  signal?: AbortSignal,
+): Promise<number> {
+  const temporary = join(dirname(target.path), `.galaxy-mcp-download-${randomUUID()}.part`);
+  // Not an awaited open: a body that fails before the pipeline listens would crash the process.
+  const sink = createWriteStream(temporary, { fd: openSync(temporary, "wx", target.mode) });
+  try {
+    await pipeline(body, sink, { signal });
+    // The umask may have taken bits off the mode given to open.
+    if (target.mode !== undefined) await chmod(temporary, target.mode);
+    await rename(temporary, target.path);
+    return sink.bytesWritten;
+  } catch (err) {
+    await rm(temporary, { force: true });
+    throw err;
+  }
+}
+
+async function measureBody(body: Readable, signal?: AbortSignal): Promise<number> {
+  let size = 0;
+  await pipeline(
+    body,
+    async (chunks: AsyncIterable<Uint8Array>) => {
+      for await (const chunk of chunks) size += chunk.length;
+    },
+    { signal },
+  );
+  return size;
+}
+
+/** A full disk is not Galaxy's failure, so only a dropped or cancelled transfer is `connection`. */
+function downloadFailure(datasetId: string, err: NodeJS.ErrnoException): GalaxyError {
+  const failed = `Failed to download dataset '${datasetId}':`;
+  if (err.syscall) return new GalaxyError(`${failed} ${err.message}`);
+  const said = `${failed} the transfer stopped before it was complete (${err.message})`;
+  return new GalaxyConnectionError(said, undefined, err);
+}
+
 async function run(i: In, ctx: GalaxyContext): Promise<DownloadDatasetResult> {
+  const target = i.filePath ? downloadTarget(i.filePath, i.datasetId) : undefined;
+
   // Fetch metadata
   const { data: meta, error: metaError, response: metaResp } = await ctx.client.GET("/api/datasets/{dataset_id}", {
     params: { path: { dataset_id: i.datasetId } },
+    signal: ctx.signal,
   });
   if (metaError || !meta) throw classifyHttp(metaResp.status, metaError);
 
@@ -86,14 +192,35 @@ async function run(i: In, ctx: GalaxyContext): Promise<DownloadDatasetResult> {
     throw new GalaxyConnectionError(`dataset ${i.datasetId} not ready (state=${state})`, 409);
   }
 
-  // Fetch content via display endpoint. legacyGet can't be used here because it doesn't support
-  // parseAs -- it always parses JSON. The cast to any is intentional and localized to this call.
-  // We still throw a typed error on failure so callers get the same error shape as everywhere else.
-  const { data: rawData, error: dlError, response: dlResp } = await (ctx.client.GET as any)(
-    "/api/datasets/{dataset_id}/display",
-    { params: { path: { dataset_id: i.datasetId }, query: { to_ext: ext } }, parseAs: "arrayBuffer" },
-  );
-  if (dlError || !rawData) throw classifyHttp(dlResp.status, dlError);
+  // legacyGet always parses JSON, and the bindings type this route without its parameters, so
+  // the client is called directly and untyped.
+  const { data, error, response } = await (ctx.client.GET as any)("/api/datasets/{dataset_id}/display", {
+    params: { path: { dataset_id: i.datasetId }, query: { to_ext: ext } },
+    parseAs: "stream",
+    signal: ctx.signal,
+  });
+  if (response.status !== 200) throw classifyHttp(response.status, error);
+  const offload = PROXY_OFFLOAD_HEADERS.find((header) => response.headers.has(header));
+  if (offload) {
+    throw new GalaxyValidationError(
+      `Failed to download dataset '${i.datasetId}': Galaxy handed this dataset to its web proxy to serve ` +
+        `(${offload}), so the address this server connects to answered with no content. Connect through the ` +
+        "proxy -- Galaxy's public URL -- instead of the application port.",
+    );
+  }
+
+  // openapi-fetch gives no body for a reply of length 0, which is an empty dataset.
+  const body = data ? Readable.fromWeb(data) : Readable.from([]);
+  let file_size: number;
+  try {
+    // The signal goes to the body too: once the reply's headers are in, the request may be
+    // garbage collected, and its signal with it.
+    file_size = target ? await saveBody(body, target, ctx.signal) : await measureBody(body, ctx.signal);
+  } catch (err) {
+    throw downloadFailure(i.datasetId, err as NodeJS.ErrnoException);
+  } finally {
+    body.destroy(); // Closes the connection when the file could not even be opened.
+  }
 
   // Build suggested filename
   const dotExt = `.${ext}`;
@@ -108,17 +235,17 @@ async function run(i: In, ctx: GalaxyContext): Promise<DownloadDatasetResult> {
   };
 
   if (i.filePath) {
-    await writeFile(i.filePath, Buffer.from(rawData as ArrayBuffer));
     return {
       dataset_id: i.datasetId,
       file_path: i.filePath,
       suggested_filename,
       content_available: false,
+      file_size,
       dataset_info,
     };
   }
 
-  // No filePath, so the buffer is measured and dropped -- `content_available` says the fetch
+  // No filePath, so the body is measured and dropped -- `content_available` says the fetch
   // worked, not that the bytes are in here. Python answers the same way (its in-memory branch
   // returns the length and not the content), so filePath is the only route to the bytes on
   // either surface.
@@ -126,7 +253,7 @@ async function run(i: In, ctx: GalaxyContext): Promise<DownloadDatasetResult> {
     dataset_id: i.datasetId,
     suggested_filename,
     content_available: true,
-    file_size: (rawData as ArrayBuffer).byteLength,
+    file_size,
     dataset_info,
   };
 }
