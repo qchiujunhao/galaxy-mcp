@@ -1,0 +1,154 @@
+{
+  "$comment": "Canned Galaxy replies -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. Matched by method and path; where a route declares a query, every declared parameter must match, and the most specific matching route wins.",
+  "baseUrl": "https://galaxy.example/",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/dataset_collections/dc000006",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "id": "dc000006",
+        "name": "Cohort",
+        "collection_type": "list:list:paired",
+        "element_count": 2,
+        "populated": false,
+        "populated_state": "new",
+        "history_content_type": "dataset_collection",
+        "elements": [
+          {
+            "id": "dce0",
+            "element_index": 0,
+            "element_identifier": "tumor",
+            "element_type": "dataset_collection",
+            "columns": null,
+            "model_class": "DatasetCollectionElement",
+            "object": {
+              "id": "dc000007",
+              "model_class": "DatasetCollection",
+              "collection_type": "list:paired",
+              "elements": [
+                {
+                  "id": "dce0",
+                  "element_index": 0,
+                  "element_identifier": "sample1",
+                  "element_type": "dataset_collection",
+                  "columns": null,
+                  "model_class": "DatasetCollectionElement",
+                  "object": {
+                    "id": "dc000008",
+                    "model_class": "DatasetCollection",
+                    "collection_type": "paired",
+                    "elements": [
+                      {
+                        "id": "dce0",
+                        "element_index": 0,
+                        "element_identifier": "forward",
+                        "element_type": "hda",
+                        "columns": null,
+                        "model_class": "DatasetCollectionElement",
+                        "object": {
+                          "id": "d0001",
+                          "model_class": "HistoryDatasetAssociation",
+                          "hda_ldda": "hda",
+                          "name": "sample1_R1.fastq.gz",
+                          "state": "ok",
+                          "file_ext": "fastqsanger.gz",
+                          "file_size": 1024,
+                          "history_id": "h0000"
+                        }
+                      },
+                      {
+                        "id": "dce1",
+                        "element_index": 1,
+                        "element_identifier": "reverse",
+                        "element_type": "hda",
+                        "columns": null,
+                        "model_class": "DatasetCollectionElement",
+                        "object": {
+                          "id": "d0002",
+                          "model_class": "HistoryDatasetAssociation",
+                          "hda_ldda": "hda",
+                          "name": "sample1_R2.fastq.gz",
+                          "state": "ok",
+                          "file_ext": "fastqsanger.gz",
+                          "file_size": 1024,
+                          "history_id": "h0000"
+                        }
+                      }
+                    ],
+                    "populated": true,
+                    "element_count": 2
+                  }
+                },
+                {
+                  "id": "dce1",
+                  "element_index": 1,
+                  "element_identifier": "sample2",
+                  "element_type": "dataset_collection",
+                  "columns": null,
+                  "model_class": "DatasetCollectionElement",
+                  "object": {
+                    "id": "dc000009",
+                    "model_class": "DatasetCollection",
+                    "collection_type": "paired",
+                    "elements": [
+                      {
+                        "id": "dce0",
+                        "element_index": 0,
+                        "element_identifier": "forward",
+                        "element_type": "hda",
+                        "columns": null,
+                        "model_class": "DatasetCollectionElement",
+                        "object": {
+                          "id": "d0003",
+                          "model_class": "HistoryDatasetAssociation",
+                          "hda_ldda": "hda",
+                          "name": "sample2_R1.fastq.gz",
+                          "state": "ok",
+                          "file_ext": "fastqsanger.gz",
+                          "file_size": 1024,
+                          "history_id": "h0000"
+                        }
+                      },
+                      {
+                        "id": "dce1",
+                        "element_index": 1,
+                        "element_identifier": "reverse",
+                        "element_type": null,
+                        "columns": null,
+                        "model_class": "DatasetCollectionElement",
+                        "object": null
+                      }
+                    ],
+                    "populated": false,
+                    "element_count": 2
+                  }
+                }
+              ],
+              "populated": false,
+              "element_count": 2
+            }
+          },
+          {
+            "id": "dce1",
+            "element_index": 1,
+            "element_identifier": "normal",
+            "element_type": "dataset_collection",
+            "columns": null,
+            "model_class": "DatasetCollectionElement",
+            "object": {
+              "id": "dc000010",
+              "model_class": "DatasetCollection",
+              "collection_type": "list:paired",
+              "elements": [],
+              "populated": true,
+              "element_count": 0
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

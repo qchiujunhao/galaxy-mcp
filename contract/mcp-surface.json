@@ -429,7 +429,7 @@
           "max_elements": {
             "default": 100,
             "type": "integer",
-            "description": "Maximum number of collection elements to return (default: 100)\n         Set lower for large collections to avoid overwhelming output"
+            "description": "Maximum number of collection elements to return (default: 100)\n         Set lower for large collections to avoid overwhelming output.\n         In a nested collection each dataset counts as one"
           }
         },
         "required": [

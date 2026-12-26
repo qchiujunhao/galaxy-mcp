@@ -645,7 +645,7 @@
     },
     {
       "id": "collections.list_paired.nested",
-      "note": "A nested collection's elements are themselves collections: the element type says so and the dataset-only fields come back empty rather than being recursed into, on both servers.",
+      "note": "A nested collection is one row per dataset, each with the identifiers that lead to it and an id get_dataset_details takes; max_elements counts the datasets.",
       "fixtures": [
         {"as": "h", "history": {}},
         {
@@ -672,19 +672,32 @@
           "call": "get_collection_details",
           "args": {"collection_id": "${c.id}"},
           "expect": [
-            {"path": "count", "equals": 2},
+            {"path": "count", "equals": 4},
             {"path": "data.collection.collection_type", "equals": "list:paired"},
             {"path": "data.collection.element_count", "equals": 2},
             {"path": "data.elements_truncated", "equals": false},
-            {"path": "data.elements.0.element_identifier", "equals": "sample1"},
-            {"path": "data.elements.1.element_identifier", "equals": "sample2"},
+            {"path": "data.elements.0.identifier_path", "equals": ["sample1", "forward"]},
+            {"path": "data.elements.3.identifier_path", "equals": ["sample2", "reverse"]},
             {
               "path": "data.elements",
               "each": [
-                {"path": "element_type", "equals": "dataset_collection"},
+                {"path": "element_type", "equals": "hda"},
+                {"path": "state", "equals": "ok"},
                 {"path": "object_id", "matches": "^[0-9a-f]{16}$"}
               ]
             }
+          ],
+          "save": {"reverse2": "data.elements.3.object_id"},
+          "parity": "exact"
+        },
+        {"verify": {"dataset_text": "${reverse2}"}, "expect": [{"path": "content", "equals": "r2\n"}]},
+        {
+          "call": "get_collection_details",
+          "args": {"collection_id": "${c.id}", "max_elements": 3},
+          "expect": [
+            {"path": "count", "equals": 3},
+            {"path": "data.elements_truncated", "equals": true},
+            {"path": "data.note", "contains": "Showing 3 of 4 rows"}
           ],
           "parity": "exact"
         }

@@ -12,7 +12,7 @@
         "id": "dc000002",
         "name": "Paired samples",
         "collection_type": "list:paired",
-        "element_count": 1,
+        "element_count": 2,
         "populated": true,
         "populated_state": "ok",
         "history_content_type": "dataset_collection",
@@ -20,26 +20,29 @@
           {
             "id": "dce0",
             "element_index": 0,
-            "element_identifier": "pair0",
+            "element_identifier": "sample1",
             "element_type": "dataset_collection",
+            "columns": null,
             "model_class": "DatasetCollectionElement",
             "object": {
               "id": "dc000003",
+              "model_class": "DatasetCollection",
               "collection_type": "paired",
-              "element_count": 2,
-              "populated": true,
               "elements": [
                 {
                   "id": "dce0",
                   "element_index": 0,
-                  "element_identifier": "sample0",
+                  "element_identifier": "forward",
                   "element_type": "hda",
+                  "columns": null,
                   "model_class": "DatasetCollectionElement",
                   "object": {
-                    "id": "d0000",
-                    "name": "sample0.txt",
+                    "id": "d0001",
+                    "model_class": "HistoryDatasetAssociation",
+                    "hda_ldda": "hda",
+                    "name": "sample1_R1.fastq.gz",
                     "state": "ok",
-                    "file_ext": "txt",
+                    "file_ext": "fastqsanger.gz",
                     "file_size": 1024,
                     "history_id": "h0000"
                   }
@@ -47,19 +50,77 @@
                 {
                   "id": "dce1",
                   "element_index": 1,
-                  "element_identifier": "sample1",
+                  "element_identifier": "reverse",
                   "element_type": "hda",
+                  "columns": null,
                   "model_class": "DatasetCollectionElement",
                   "object": {
-                    "id": "d0001",
-                    "name": "sample1.txt",
+                    "id": "d0002",
+                    "model_class": "HistoryDatasetAssociation",
+                    "hda_ldda": "hda",
+                    "name": "sample1_R2.fastq.gz",
                     "state": "ok",
-                    "file_ext": "txt",
+                    "file_ext": "fastqsanger.gz",
                     "file_size": 1024,
                     "history_id": "h0000"
                   }
                 }
-              ]
+              ],
+              "populated": true,
+              "element_count": 2
+            }
+          },
+          {
+            "id": "dce1",
+            "element_index": 1,
+            "element_identifier": "sample2",
+            "element_type": "dataset_collection",
+            "columns": null,
+            "model_class": "DatasetCollectionElement",
+            "object": {
+              "id": "dc000005",
+              "model_class": "DatasetCollection",
+              "collection_type": "paired",
+              "elements": [
+                {
+                  "id": "dce0",
+                  "element_index": 0,
+                  "element_identifier": "forward",
+                  "element_type": "hda",
+                  "columns": null,
+                  "model_class": "DatasetCollectionElement",
+                  "object": {
+                    "id": "d0003",
+                    "model_class": "HistoryDatasetAssociation",
+                    "hda_ldda": "hda",
+                    "name": "sample2_R1.fastq.gz",
+                    "state": "ok",
+                    "file_ext": "fastqsanger.gz",
+                    "file_size": 1024,
+                    "history_id": "h0000"
+                  }
+                },
+                {
+                  "id": "dce1",
+                  "element_index": 1,
+                  "element_identifier": "reverse",
+                  "element_type": "hda",
+                  "columns": null,
+                  "model_class": "DatasetCollectionElement",
+                  "object": {
+                    "id": "d0004",
+                    "model_class": "HistoryDatasetAssociation",
+                    "hda_ldda": "hda",
+                    "name": "sample2_R2.fastq.gz",
+                    "state": "ok",
+                    "file_ext": "fastqsanger.gz",
+                    "file_size": 1024,
+                    "history_id": "h0000"
+                  }
+                }
+              ],
+              "populated": true,
+              "element_count": 2
             }
           }
         ]

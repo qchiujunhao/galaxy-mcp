@@ -1,8 +1,8 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 318,
-  "failureCaseCount": 114,
+  "caseCount": 321,
+  "failureCaseCount": 115,
   "cases": [
     {
       "tool": "search_tools_by_name",
@@ -1247,13 +1247,36 @@
     {
       "tool": "get_collection_details",
       "case": "nested_collection",
-      "note": "a list of pairs, where an element's object is another collection and is not walked",
+      "note": "a list of pairs, answered as one row per dataset with the identifiers that lead to it",
       "outcome": "success",
       "input": {
         "collection_id": "dc000002"
       },
       "envelope": "get_collection_details/nested_collection.json",
       "replies": "get_collection_details/nested_collection.galaxy.json"
+    },
+    {
+      "tool": "get_collection_details",
+      "case": "nested_truncated",
+      "note": "max_elements counts datasets, not pairs, and the note says how many were left out",
+      "outcome": "success",
+      "input": {
+        "collection_id": "dc000002",
+        "max_elements": 3
+      },
+      "envelope": "get_collection_details/nested_truncated.json",
+      "replies": "get_collection_details/nested_collection.galaxy.json"
+    },
+    {
+      "tool": "get_collection_details",
+      "case": "nested_deeper",
+      "note": "three levels, with an inner list that is empty and a dataset Galaxy has not created yet",
+      "outcome": "success",
+      "input": {
+        "collection_id": "dc000006"
+      },
+      "envelope": "get_collection_details/nested_deeper.json",
+      "replies": "get_collection_details/nested_deeper.galaxy.json"
     },
     {
       "tool": "get_collection_details",
@@ -2990,6 +3013,18 @@
       },
       "envelope": "get_collection_details/permission_denied.json",
       "replies": "get_collection_details/permission_denied.galaxy.json"
+    },
+    {
+      "tool": "get_collection_details",
+      "case": "negative_max_elements",
+      "note": "refused before Galaxy is asked",
+      "outcome": "failure",
+      "input": {
+        "collection_id": "dc000001",
+        "max_elements": -1
+      },
+      "envelope": "get_collection_details/negative_max_elements.json",
+      "replies": "get_invocations/malformed_id.galaxy.json"
     },
     {
       "tool": "extract_workflow_from_history",

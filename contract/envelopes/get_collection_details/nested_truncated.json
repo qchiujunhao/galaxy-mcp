@@ -1,0 +1,64 @@
+{
+  "data": {
+    "collection_id": "dc000002",
+    "history_content_type": "dataset_collection",
+    "collection": {
+      "id": "dc000002",
+      "name": "Paired samples",
+      "collection_type": "list:paired",
+      "element_count": 2,
+      "populated": true,
+      "state": "ok"
+    },
+    "elements": [
+      {
+        "element_index": 0,
+        "element_identifier": "forward",
+        "element_type": "hda",
+        "object_id": "d0001",
+        "name": "sample1_R1.fastq.gz",
+        "state": "ok",
+        "extension": "fastqsanger.gz",
+        "file_size": 1024,
+        "identifier_path": [
+          "sample1",
+          "forward"
+        ]
+      },
+      {
+        "element_index": 1,
+        "element_identifier": "reverse",
+        "element_type": "hda",
+        "object_id": "d0002",
+        "name": "sample1_R2.fastq.gz",
+        "state": "ok",
+        "extension": "fastqsanger.gz",
+        "file_size": 1024,
+        "identifier_path": [
+          "sample1",
+          "reverse"
+        ]
+      },
+      {
+        "element_index": 2,
+        "element_identifier": "forward",
+        "element_type": "hda",
+        "object_id": "d0003",
+        "name": "sample2_R1.fastq.gz",
+        "state": "ok",
+        "extension": "fastqsanger.gz",
+        "file_size": 1024,
+        "identifier_path": [
+          "sample2",
+          "forward"
+        ]
+      }
+    ],
+    "elements_truncated": true,
+    "note": "Use get_dataset_details(object_id) to get full details for individual datasets in this collection. Each row is a dataset inside the nested collections, and identifier_path leads to it, outermost first. A dataset_collection row is an inner collection with no elements, not a dataset. Showing 3 of 4 rows; raise max_elements to see the rest."
+  },
+  "success": true,
+  "message": "Retrieved collection 'Paired samples'",
+  "count": 3,
+  "pagination": null
+}

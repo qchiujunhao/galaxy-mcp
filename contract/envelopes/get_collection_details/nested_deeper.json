@@ -1,0 +1,95 @@
+{
+  "data": {
+    "collection_id": "dc000006",
+    "history_content_type": "dataset_collection",
+    "collection": {
+      "id": "dc000006",
+      "name": "Cohort",
+      "collection_type": "list:list:paired",
+      "element_count": 2,
+      "populated": false,
+      "state": "new"
+    },
+    "elements": [
+      {
+        "element_index": 0,
+        "element_identifier": "forward",
+        "element_type": "hda",
+        "object_id": "d0001",
+        "name": "sample1_R1.fastq.gz",
+        "state": "ok",
+        "extension": "fastqsanger.gz",
+        "file_size": 1024,
+        "identifier_path": [
+          "tumor",
+          "sample1",
+          "forward"
+        ]
+      },
+      {
+        "element_index": 1,
+        "element_identifier": "reverse",
+        "element_type": "hda",
+        "object_id": "d0002",
+        "name": "sample1_R2.fastq.gz",
+        "state": "ok",
+        "extension": "fastqsanger.gz",
+        "file_size": 1024,
+        "identifier_path": [
+          "tumor",
+          "sample1",
+          "reverse"
+        ]
+      },
+      {
+        "element_index": 2,
+        "element_identifier": "forward",
+        "element_type": "hda",
+        "object_id": "d0003",
+        "name": "sample2_R1.fastq.gz",
+        "state": "ok",
+        "extension": "fastqsanger.gz",
+        "file_size": 1024,
+        "identifier_path": [
+          "tumor",
+          "sample2",
+          "forward"
+        ]
+      },
+      {
+        "element_index": 3,
+        "element_identifier": "reverse",
+        "element_type": null,
+        "object_id": "",
+        "name": "",
+        "state": "",
+        "extension": "",
+        "file_size": null,
+        "identifier_path": [
+          "tumor",
+          "sample2",
+          "reverse"
+        ]
+      },
+      {
+        "element_index": 4,
+        "element_identifier": "normal",
+        "element_type": "dataset_collection",
+        "object_id": "dc000010",
+        "name": "",
+        "state": "",
+        "extension": "",
+        "file_size": null,
+        "identifier_path": [
+          "normal"
+        ]
+      }
+    ],
+    "elements_truncated": false,
+    "note": "Use get_dataset_details(object_id) to get full details for individual datasets in this collection. Each row is a dataset inside the nested collections, and identifier_path leads to it, outermost first. A dataset_collection row is an inner collection with no elements, not a dataset."
+  },
+  "success": true,
+  "message": "Retrieved collection 'Cohort'",
+  "count": 5,
+  "pagination": null
+}

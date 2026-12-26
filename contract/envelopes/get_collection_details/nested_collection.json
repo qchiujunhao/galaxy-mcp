@@ -6,27 +6,73 @@
       "id": "dc000002",
       "name": "Paired samples",
       "collection_type": "list:paired",
-      "element_count": 1,
+      "element_count": 2,
       "populated": true,
       "state": "ok"
     },
     "elements": [
       {
         "element_index": 0,
-        "element_identifier": "pair0",
-        "element_type": "dataset_collection",
-        "object_id": "dc000003",
-        "name": "",
-        "state": "",
-        "extension": "",
-        "file_size": null
+        "element_identifier": "forward",
+        "element_type": "hda",
+        "object_id": "d0001",
+        "name": "sample1_R1.fastq.gz",
+        "state": "ok",
+        "extension": "fastqsanger.gz",
+        "file_size": 1024,
+        "identifier_path": [
+          "sample1",
+          "forward"
+        ]
+      },
+      {
+        "element_index": 1,
+        "element_identifier": "reverse",
+        "element_type": "hda",
+        "object_id": "d0002",
+        "name": "sample1_R2.fastq.gz",
+        "state": "ok",
+        "extension": "fastqsanger.gz",
+        "file_size": 1024,
+        "identifier_path": [
+          "sample1",
+          "reverse"
+        ]
+      },
+      {
+        "element_index": 2,
+        "element_identifier": "forward",
+        "element_type": "hda",
+        "object_id": "d0003",
+        "name": "sample2_R1.fastq.gz",
+        "state": "ok",
+        "extension": "fastqsanger.gz",
+        "file_size": 1024,
+        "identifier_path": [
+          "sample2",
+          "forward"
+        ]
+      },
+      {
+        "element_index": 3,
+        "element_identifier": "reverse",
+        "element_type": "hda",
+        "object_id": "d0004",
+        "name": "sample2_R2.fastq.gz",
+        "state": "ok",
+        "extension": "fastqsanger.gz",
+        "file_size": 1024,
+        "identifier_path": [
+          "sample2",
+          "reverse"
+        ]
       }
     ],
     "elements_truncated": false,
-    "note": "Use get_dataset_details(object_id) to get full details for individual datasets in this collection."
+    "note": "Use get_dataset_details(object_id) to get full details for individual datasets in this collection. Each row is a dataset inside the nested collections, and identifier_path leads to it, outermost first. A dataset_collection row is an inner collection with no elements, not a dataset."
   },
   "success": true,
   "message": "Retrieved collection 'Paired samples'",
-  "count": 1,
+  "count": 4,
   "pagination": null
 }
