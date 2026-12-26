@@ -8,9 +8,9 @@ entry covers all three; where something only affects one surface, it says which.
 
 ### `offset` names the field a page returns
 
-The `offset` of nine listing and search operations said to pass `pagination.nextOffset`. The field in
-the result is `pagination.next_offset`, so a model or script that took the description literally found
-nothing there.
+The `offset` of nine listing and search operations said to pass `pagination.nextOffset`. In the MCP
+server's and the CLI's results the field is `pagination.next_offset`, so a model or script that took the
+description literally found nothing there. The library's field is still `nextOffset`.
 
 ### `gxy api` reads any Galaxy API path with your login
 
