@@ -109,17 +109,32 @@ describe("download_dataset", () => {
 
     it("waits for its final state, then downloads it whatever that is", async () => {
       const asked: string[] = [];
-      const ctx = { client: galaxy(asked, "queued", "running", "error"), poll };
+      const ctx = { client: galaxy(asked, "running", "setting_metadata", "error"), poll };
       const out = await downloadDataset({ datasetId: "d3", requireOkState: false }, ctx);
       expect(out.dataset_info.state).toBe("error");
       expect(asked.map((path) => path.includes("/display"))).toEqual([false, false, false, true]);
     });
 
+    it.each(["new", "upload", "queued", "paused", "deferred"])("lets Galaxy answer for %s, without waiting", async (state) => {
+      const said = `The dataset you are attempting to view is ${state}`;
+      let reads = 0;
+      const client = mockClient({
+        GET: (path) =>
+          path.includes("/display")
+            ? { error: { err_msg: said }, response: { status: 409 } }
+            : { data: { name: "my-data", state: reads++ === 0 ? state : "ok" } },
+      });
+      const failure = await downloadDataset({ datasetId: "d3", requireOkState: false }, { client, poll }).catch((err) => err);
+      expect(failure).toBeInstanceOf(GalaxyValidationError);
+      expect(failure.message).toBe(said);
+      expect(reads).toBe(1);
+    });
+
     it("gives up at the poll timeout, with nothing fetched", async () => {
       const asked: string[] = [];
-      const ctx = { client: galaxy(asked, "paused"), poll: { ...poll, timeoutMs: 5 } };
+      const ctx = { client: galaxy(asked, "running"), poll: { ...poll, timeoutMs: 5 } };
       await expect(downloadDataset({ datasetId: "d3", requireOkState: false }, ctx)).rejects.toThrow(
-        "Failed to download dataset 'd3': timed out waiting for it to finish (state 'paused').",
+        "Failed to download dataset 'd3': timed out waiting for it to finish (state 'running').",
       );
       expect(asked.some((path) => path.includes("/display"))).toBe(false);
     });

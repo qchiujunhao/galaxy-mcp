@@ -7,7 +7,6 @@ import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
 import { classifyHttp, GalaxyConnectionError, GalaxyError, GalaxyValidationError } from "../errors";
-import { DATASET_TERMINAL_STATES } from "../terminal-states";
 import { delay, nextInterval } from "../wait";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, InputOf, Operation } from "./types";
@@ -184,12 +183,18 @@ async function showDataset(datasetId: string, ctx: GalaxyContext): Promise<Datas
   return data as DatasetMeta;
 }
 
-/** The dataset once its state is final: Galaxy serves a running one as far as it is written. */
+/**
+ * The unfinished states Galaxy serves content in, a running dataset as far as it is written. It
+ * refuses the others itself, saying why (ensure_dataset_on_disk in managers/datasets.py).
+ */
+const SERVED_UNFINISHED_STATES: unknown[] = ["running", "setting_metadata"];
+
+/** The dataset once Galaxy would no longer serve it unfinished. */
 async function waitForDataset(datasetId: string, ctx: GalaxyContext): Promise<DatasetMeta> {
   const start = Date.now();
   for (let attempt = 0; ; attempt++) {
     const dataset = await showDataset(datasetId, ctx);
-    if ((DATASET_TERMINAL_STATES as readonly unknown[]).includes(dataset.state)) return dataset;
+    if (!SERVED_UNFINISHED_STATES.includes(dataset.state)) return dataset;
     if (Date.now() - start > ctx.poll.timeoutMs) {
       throw new GalaxyConnectionError(
         `Failed to download dataset '${datasetId}': timed out waiting for it to finish (state '${dataset.state}').`,
