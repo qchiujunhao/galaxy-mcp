@@ -1,5 +1,6 @@
 import { createServer, type IncomingHttpHeaders, type Server, type ServerResponse } from "node:http";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { fstatSync, mkdtempSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
@@ -308,23 +309,23 @@ describe("tus upload: the key only goes to the configured Galaxy", () => {
     return g;
   }
 
-  it("sends a file larger than one chunk in order, a chunk per request", async () => {
-    const path = file();
-    const content = Buffer.alloc(10 ** 7 + 5, "0123456789abcdef-");
-    writeFileSync(path, content);
+  /** A tus server that keeps the chunks it gets, and runs `onChunk` before it answers each one. */
+  async function tusReceiving(onChunk = () => {}) {
     const received: Buffer[] = [];
+    const methods: string[] = [];
     const server = createServer((req, res) => {
+      methods.push(req.method!);
       const body: Buffer[] = [];
       req.on("data", (part: Buffer) => body.push(part));
       req.on("end", () => {
         if (req.method === "POST") {
-          expect(req.headers["upload-length"]).toBe(String(content.length));
           res.writeHead(201, {
             "tus-resumable": "1.0.0",
             location: "/api/upload/resumable_upload/abc123",
           });
         } else {
           received.push(Buffer.concat(body));
+          onChunk();
           const offset = received.reduce((sum, part) => sum + part.length, 0);
           res.writeHead(204, { "tus-resumable": "1.0.0", "upload-offset": String(offset) });
         }
@@ -333,13 +334,118 @@ describe("tus upload: the key only goes to the configured Galaxy", () => {
     });
     servers.push(server);
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const { port } = server.address() as AddressInfo;
+    return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, received, methods };
+  }
 
-    await expect(
-      tusUploadFile({ baseUrl: `http://127.0.0.1:${port}`, apiKey: KEY, path }),
-    ).resolves.toBe("abc123");
+  /** A file that takes two chunks to send. */
+  const bigFile = () => {
+    const path = file();
+    const content = Buffer.alloc(10 ** 7 + 5, "0123456789abcdef-");
+    writeFileSync(path, content);
+    return { path, content };
+  };
+
+  it("sends a file larger than one chunk in order, a chunk per request", async () => {
+    const { path, content } = bigFile();
+    const { base, received } = await tusReceiving();
+    await expect(tusUploadFile({ baseUrl: base, apiKey: KEY, path })).resolves.toBe("abc123");
     expect(received.map((part) => part.length)).toEqual([10 ** 7, 5]);
     expect(Buffer.concat(received).equals(content)).toBe(true);
+  });
+
+  it("sends the whole of a file that is deleted during the upload", async () => {
+    const { path, content } = bigFile();
+    const { base, received } = await tusReceiving(() => rmSync(path, { force: true }));
+    await expect(tusUploadFile({ baseUrl: base, apiKey: KEY, path })).resolves.toBe("abc123");
+    expect(Buffer.concat(received).equals(content)).toBe(true);
+  });
+
+  it("fails without a retry when the file is cut short during the upload", async () => {
+    const { path } = bigFile();
+    const { base, received } = await tusReceiving(() => truncateSync(path, 10 ** 7 + 2));
+    const ctx = createGalaxyContext({ baseUrl: base, apiKey: KEY, serverVersion: "26.0" });
+    const env = await runWithEnvelope(uploadFileOp, { path, historyId: "h1" } as never, ctx);
+    expect(env).toMatchObject({ success: false, errorKind: "connection" });
+    expect(env.message).toBe(
+      `Failed to upload file: ${path} became shorter while it was being uploaded`,
+    );
+    expect(received).toHaveLength(1);
+  });
+
+  /** Replaces `read` on every open file handle. */
+  async function spyOnRead() {
+    const handle = await open(file());
+    const spy = vi.spyOn(Object.getPrototypeOf(handle) as typeof handle, "read");
+    await handle.close();
+    return spy;
+  }
+
+  it("fails without a retry when the file cannot be read", async () => {
+    const read = await spyOnRead();
+    read.mockRejectedValue(new Error("EIO: i/o error, read"));
+    try {
+      const { base, methods } = await tusReceiving();
+      const path = file();
+      const ctx = createGalaxyContext({ baseUrl: base, apiKey: KEY, serverVersion: "26.0" });
+      const env = await runWithEnvelope(uploadFileOp, { path, historyId: "h1" } as never, ctx);
+      expect(env).toMatchObject({ success: false, errorKind: "connection" });
+      expect(env.message).toBe(
+        `Failed to upload file: could not read ${path}: EIO: i/o error, read`,
+      );
+      expect(methods).toEqual(["POST"]);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it("sends no chunk when the upload is aborted while the chunk is read", async () => {
+    const read = await spyOnRead();
+    const abort = new AbortController();
+    read.mockImplementation(async (buffer: never) => {
+      abort.abort();
+      return { bytesRead: 3, buffer };
+    });
+    try {
+      const { base, methods } = await tusReceiving();
+      await expect(
+        tusUploadFile({ baseUrl: base, apiKey: KEY, path: file(), signal: abort.signal }),
+      ).rejects.toThrow("Aborted");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(methods).toEqual(["POST"]);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  /** How many of this process's descriptors are open on `path`. */
+  const descriptorsOn = (path: string) => {
+    const { dev, ino } = statSync(path);
+    return Array.from({ length: 1024 }, (_, fd) => {
+      try {
+        const stat = fstatSync(fd);
+        return stat.dev === dev && stat.ino === ino;
+      } catch {
+        return false; // not an open descriptor
+      }
+    }).filter(Boolean).length;
+  };
+
+  it("closes the file after a refused upload", async () => {
+    const galaxy = await listen((_hit, res) => res.writeHead(403).end());
+    const path = file();
+    await expect(tusUploadFile({ baseUrl: galaxy.base, apiKey: KEY, path })).rejects.toThrow("403");
+    expect(descriptorsOn(path)).toBe(0);
+  });
+
+  it("closes the file after an aborted upload", async () => {
+    const { path } = bigFile();
+    const abort = new AbortController();
+    const { base, received } = await tusReceiving(() => abort.abort());
+    await expect(
+      tusUploadFile({ baseUrl: base, apiKey: KEY, path, signal: abort.signal }),
+    ).rejects.toThrow("Aborted");
+    expect(received).toHaveLength(1);
+    expect(descriptorsOn(path)).toBe(0);
   });
 
   it("sends an empty file", async () => {

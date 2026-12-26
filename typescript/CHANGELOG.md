@@ -10,7 +10,7 @@ entry covers all three; where something only affects one surface, it says which.
 
 A local file is read and sent 10 MB at a time, as the Python server does. Before, the whole file was
 read into memory first, and one over 2 GiB failed. A path that is a directory is refused as
-`validation` before anything is sent.
+`validation` before anything is sent, and a file that becomes shorter during the upload fails it.
 
 ### `gxy api` reads any Galaxy API path with your login
 

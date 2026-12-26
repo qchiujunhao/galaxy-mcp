@@ -7,7 +7,7 @@
  * (same derivation as BioBlend's _tus_uploader_session_id monkeypatch).
  */
 
-import { closeSync, createReadStream, openSync, statSync } from "node:fs";
+import { open, type FileHandle } from "node:fs/promises";
 import { basename } from "node:path";
 import { DefaultHttpStack, DetailedError, Upload, type HttpRequest, type HttpStack } from "tus-js-client";
 import { uploadPathIn, uploadRouteOf } from "./upload-route";
@@ -22,6 +22,18 @@ import {
 
 /** Sent per request, as the Python server does: bioblend's chunk size for the same upload. */
 const CHUNK_SIZE = 10 ** 7;
+
+/** Bytes `start` to `end` of the file. A failure is one of our own errors, so it is not retried. */
+async function readChunk(handle: FileHandle, path: string, start: number, end: number): Promise<Buffer> {
+  const chunk = Buffer.alloc(end - start);
+  const { bytesRead } = await handle.read(chunk, 0, chunk.length, start).catch((err: Error) => {
+    throw new GalaxyConnectionError(`could not read ${path}: ${err.message}`, undefined, err);
+  });
+  if (bytesRead < chunk.length) {
+    throw new GalaxyConnectionError(`${path} became shorter while it was being uploaded`);
+  }
+  return chunk;
+}
 
 export interface TusUploadOptions {
   baseUrl: string;
@@ -41,13 +53,19 @@ export interface TusUploadOptions {
  * forwards the public one keeps working. A Location that is not the upload route is refused,
  * once -- not retried. (Node's http stack never follows a 3xx, and tus fails on one.)
  */
-export function tusUploadFile(opts: TusUploadOptions): Promise<string> {
+export async function tusUploadFile(opts: TusUploadOptions): Promise<string> {
+  const handle = await open(opts.path, "r");
+  try {
+    return await sendFile(opts, handle, (await handle.stat()).size);
+  } finally {
+    await handle.close();
+  }
+}
+
+function sendFile(opts: TusUploadOptions, handle: FileHandle, size: number): Promise<string> {
   return new Promise((resolve, reject) => {
     const { apiKey, path, signal } = opts;
     const file = basename(path);
-    const stat = statSync(path);
-    // A file that cannot be read fails here. From the stream below it would be an error event.
-    closeSync(openSync(path, "r"));
 
     const { origin, prefix } = uploadRouteOf(opts.baseUrl);
     const endpoint = `${origin}${prefix.slice(0, -1)}`;
@@ -88,13 +106,25 @@ export function tusUploadFile(opts: TusUploadOptions): Promise<string> {
       },
     };
 
-    // tus reads each chunk from the file as it sends it, so a file of any size fits in memory.
-    const upload = new Upload(createReadStream(path), {
+    // Given a path or a stream, tus leaves read errors unhandled and files open. It gets one
+    // chunk at a time from the open file instead, and tusUploadFile closes that.
+    const source = {
+      size,
+      async slice(start: number, end: number) {
+        const chunk = await readChunk(handle, path, start, end);
+        // tus would still send a chunk whose read was under way when the upload was aborted.
+        signal?.throwIfAborted();
+        // tus takes the Content-Length from `size`.
+        return { value: Object.assign(chunk, { size: chunk.length }), done: end >= size };
+      },
+      close() {},
+    };
+    const upload = new Upload(handle as never, {
+      fileReader: { openFile: () => Promise.resolve(source) },
       endpoint,
       httpStack,
       headers: { "x-api-key": apiKey },
       metadata: { filename: file, filetype: "application/octet-stream" },
-      uploadSize: stat.size,
       chunkSize: CHUNK_SIZE,
       retryDelays: [0, 1000, 3000],
       onAfterResponse(req, res) {
