@@ -1787,10 +1787,9 @@ def cases() -> list[Case]:  # noqa: PLR0915 -- a flat table reads better than he
 
     # -- get_collection_details ----------------------------------------------
     # The elements come back normalised rather than as Galaxy sent them: one flat
-    # record per element, its index counted from the head of the returned list, and
-    # the dataset behind it read one level deep and no further. A nested collection
-    # is an element whose object is another collection, and it stays that way -- the
-    # fields a dataset would fill are simply empty.
+    # record per dataset, its index counted from the head of the returned list. In a
+    # nested collection the datasets sit in inner collections, however deep, and each
+    # record also carries the identifiers that lead to it.
     def collection_element(index: int, *, size: int | None = 1024) -> dict[str, Any]:
         return {
             "id": f"dce{index}",
@@ -1848,35 +1847,136 @@ def cases() -> list[Case]:  # noqa: PLR0915 -- a flat table reads better than he
             )
         ],
     )
+
+    def child(index: int, identifier: str, obj: dict[str, Any] | None) -> dict[str, Any]:
+        """One element as Galaxy lists it: a dataset, an inner collection, or neither yet."""
+        element_type = None
+        if obj is not None:
+            element_type = "dataset_collection" if "collection_type" in obj else "hda"
+        return {
+            "id": f"dce{index}",
+            "element_index": index,
+            "element_identifier": identifier,
+            "element_type": element_type,
+            "columns": None,
+            "model_class": "DatasetCollectionElement",
+            "object": obj,
+        }
+
+    def dataset(number: int, name: str) -> dict[str, Any]:
+        return {
+            "id": f"d{number:04d}",
+            "model_class": "HistoryDatasetAssociation",
+            "hda_ldda": "hda",
+            "name": name,
+            "state": "ok",
+            "file_ext": "fastqsanger.gz",
+            "file_size": 1024,
+            "history_id": "h0000",
+        }
+
+    def inner(
+        inner_id: str,
+        collection_type: str,
+        elements: list[dict[str, Any]],
+        *,
+        populated: bool = True,
+    ) -> dict[str, Any]:
+        """An inner collection as Galaxy sends it: its own elements, and no name or state."""
+        return {
+            "id": inner_id,
+            "model_class": "DatasetCollection",
+            "collection_type": collection_type,
+            "elements": elements,
+            "populated": populated,
+            "element_count": len(elements),
+        }
+
+    def pair(inner_id: str, sample: str, first: int) -> dict[str, Any]:
+        return inner(
+            inner_id,
+            "paired",
+            [
+                child(0, "forward", dataset(first, f"{sample}_R1.fastq.gz")),
+                child(1, "reverse", dataset(first + 1, f"{sample}_R2.fastq.gz")),
+            ],
+        )
+
+    paired_samples = route(
+        "/api/dataset_collections/dc000002",
+        collection_record(
+            [
+                child(0, "sample1", pair("dc000003", "sample1", 1)),
+                child(1, "sample2", pair("dc000005", "sample2", 3)),
+            ],
+            id="dc000002",
+            name="Paired samples",
+            collection_type="list:paired",
+        ),
+    )
     add(
         "get_collection_details",
         "nested_collection",
-        "a list of pairs, where an element's object is another collection and is not walked",
+        "a list of pairs, answered as one row per dataset with the identifiers that lead to it",
         {"collection_id": "dc000002"},
         lambda: get_collection_details_fn("dc000002"),
+        [paired_samples],
+    )
+    add(
+        "get_collection_details",
+        "nested_truncated",
+        "max_elements counts datasets, not pairs, and the note says how many were left out",
+        {"collection_id": "dc000002", "max_elements": 3},
+        lambda: get_collection_details_fn("dc000002", max_elements=3),
+        [paired_samples],
+    )
+    add(
+        "get_collection_details",
+        "nested_deeper",
+        "three levels, with an inner list that is empty and a dataset Galaxy has not created yet",
+        {"collection_id": "dc000006"},
+        lambda: get_collection_details_fn("dc000006"),
         [
             route(
-                "/api/dataset_collections/dc000002",
+                "/api/dataset_collections/dc000006",
                 collection_record(
                     [
-                        {
-                            "id": "dce0",
-                            "element_index": 0,
-                            "element_identifier": "pair0",
-                            "element_type": "dataset_collection",
-                            "model_class": "DatasetCollectionElement",
-                            "object": {
-                                "id": "dc000003",
-                                "collection_type": "paired",
-                                "element_count": 2,
-                                "populated": True,
-                                "elements": [collection_element(0), collection_element(1)],
-                            },
-                        }
+                        child(
+                            0,
+                            "tumor",
+                            inner(
+                                "dc000007",
+                                "list:paired",
+                                [
+                                    child(0, "sample1", pair("dc000008", "sample1", 1)),
+                                    child(
+                                        1,
+                                        "sample2",
+                                        inner(
+                                            "dc000009",
+                                            "paired",
+                                            [
+                                                child(
+                                                    0,
+                                                    "forward",
+                                                    dataset(3, "sample2_R1.fastq.gz"),
+                                                ),
+                                                child(1, "reverse", None),
+                                            ],
+                                            populated=False,
+                                        ),
+                                    ),
+                                ],
+                                populated=False,
+                            ),
+                        ),
+                        child(1, "normal", inner("dc000010", "list:paired", [])),
                     ],
-                    id="dc000002",
-                    name="Paired samples",
-                    collection_type="list:paired",
+                    id="dc000006",
+                    name="Cohort",
+                    collection_type="list:list:paired",
+                    populated=False,
+                    populated_state="new",
                 ),
             )
         ],
@@ -5088,6 +5188,13 @@ def more_http_failure_cases(add: AddFailure) -> None:
         "and format_error's, for a status it has nothing of its own to say about",
         {"collection_id": "c0000403"},
         [fail("/api/dataset_collections/c0000403", 403, DENIED)],
+    )
+    add(
+        "get_collection_details",
+        "negative_max_elements",
+        "refused before Galaxy is asked",
+        {"collection_id": "dc000001", "max_elements": -1},
+        [],
     )
     add(
         "extract_workflow_from_history",

@@ -563,6 +563,91 @@ class TestDatasetOperations:
             assert result.data["elements"][0]["element_identifier"] == "sample0"
             assert result.data["elements"][49]["element_identifier"] == "sample49"
 
+    def test_get_collection_details_lists_the_datasets_of_a_nested_collection(
+        self, mock_galaxy_instance
+    ):
+        """A list:paired row names a dataset, not the inner collection that holds it"""
+
+        def dataset(name):
+            return {
+                "id": name,
+                "name": f"{name}.fastq",
+                "state": "ok",
+                "file_ext": "fastqsanger",
+            }
+
+        def pair(inner_id, forward, reverse):
+            return {
+                "id": inner_id,
+                "model_class": "DatasetCollection",
+                "collection_type": "paired",
+                "element_count": 2,
+                "elements": [
+                    {
+                        "element_identifier": "forward",
+                        "element_type": "hda",
+                        "object": forward,
+                    },
+                    {
+                        "element_identifier": "reverse",
+                        "element_type": "hda" if reverse else None,
+                        "object": reverse,
+                    },
+                ],
+            }
+
+        def sample(name, inner):
+            return {
+                "element_identifier": name,
+                "element_type": "dataset_collection",
+                "object": inner,
+            }
+
+        empty = {"id": "dc3", "collection_type": "paired", "element_count": 0, "elements": []}
+        mock_galaxy_instance.dataset_collections = Mock()
+        mock_galaxy_instance.dataset_collections.show_dataset_collection.return_value = {
+            "id": "c1",
+            "name": "Pairs",
+            "collection_type": "list:paired",
+            "element_count": 3,
+            "elements": [
+                sample("s1", pair("dc1", dataset("f1"), dataset("r1"))),
+                # Galaxy sends a null object until it has created the dataset.
+                sample("s2", pair("dc2", dataset("f2"), None)),
+                sample("s3", empty),
+            ],
+        }
+
+        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+            whole = get_collection_details_fn("c1")
+            cut = get_collection_details_fn("c1", max_elements=3)
+
+        rows = whole.data["elements"]
+        assert [(row["identifier_path"], row["object_id"]) for row in rows] == [
+            (["s1", "forward"], "f1"),
+            (["s1", "reverse"], "r1"),
+            (["s2", "forward"], "f2"),
+            (["s2", "reverse"], ""),
+            (["s3"], "dc3"),
+        ]
+        assert [row["element_index"] for row in rows] == [0, 1, 2, 3, 4]
+        assert rows[4]["element_type"] == "dataset_collection"
+        assert whole.count == 5
+        assert whole.data["elements_truncated"] is False
+        assert "Showing" not in whole.data["note"]
+
+        assert cut.data["elements"] == rows[:3]
+        assert cut.count == 3
+        assert cut.data["elements_truncated"] is True
+        assert "Showing 3 of 5 rows; raise max_elements" in cut.data["note"]
+
+    def test_get_collection_details_refuses_a_negative_max_elements(self, mock_galaxy_instance):
+        mock_galaxy_instance.dataset_collections = Mock()
+        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+            with pytest.raises(ValueError, match=r"max_elements must be 0 or greater \(got -1\)"):
+                get_collection_details_fn("c1", max_elements=-1)
+        mock_galaxy_instance.dataset_collections.show_dataset_collection.assert_not_called()
+
     def test_get_dataset_details_with_collection_id(self, mock_galaxy_instance):
         """Test that get_dataset_details raises helpful error when given a collection ID"""
         mock_galaxy_instance.dataset_collections = Mock()

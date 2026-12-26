@@ -129,6 +129,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `get_collection_details` lists the datasets of a nested collection such as `list:paired`,
+  at any depth. Each row is a dataset, with an `object_id` that `get_dataset_details` takes
+  and an `identifier_path` such as `["sample1", "forward"]`. Before, a row was an inner
+  collection whose id no tool takes, and the datasets were not shown. An inner collection
+  with no elements keeps a row. `max_elements` and `count` count these rows, and when some are
+  left out the note says how many there are. Flat collections are answered as before.
 - `search_tools_by_name` returns what Galaxy's own search index (`GET /api/tools?q=`,
   which also reads help text and EDAM terms) finds for the query, in Galaxy's order, so a
   phrase describing the task finds tools too. Each tool is one row, its newest installed
@@ -174,6 +180,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `get_collection_details` no longer fails on a collection with an element whose dataset
+  Galaxy has not created yet; the row has an empty `object_id`. A negative `max_elements`,
+  which dropped elements from the end of the list, is refused.
 - `search_tools_by_name`, when it matches the tool listing (Galaxy's search index
   failed), also returns, after its substring matches, the tools whose name, ID
   and description hold every word of the query between them. A phrase that is no

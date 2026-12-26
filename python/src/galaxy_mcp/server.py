@@ -4361,6 +4361,25 @@ def create_collection(
     )
 
 
+def _collection_rows(
+    elements: list[dict[str, Any]], outer: tuple[str, ...] = ()
+) -> list[tuple[list[str], dict[str, Any]]]:
+    """Every element that holds no further elements, with the identifiers that lead to it.
+
+    Galaxy sends an inner collection's elements inside it, however deep it is nested. An
+    inner collection with none stays as an element, so that it does not go missing.
+    """
+    rows: list[tuple[list[str], dict[str, Any]]] = []
+    for element in elements:
+        path = (*outer, element.get("element_identifier", ""))
+        inner = (element.get("object") or {}).get("elements")
+        if inner:
+            rows.extend(_collection_rows(inner, path))
+        else:
+            rows.append((list(path), element))
+    return rows
+
+
 @mcp.tool(tags={"datasets", "read", "extended"})
 def get_collection_details(collection_id: str, max_elements: int = 100) -> GalaxyResult:
     """
@@ -4368,17 +4387,25 @@ def get_collection_details(collection_id: str, max_elements: int = 100) -> Galax
 
     Dataset collections group multiple datasets together (e.g., paired-end reads,
     sample lists). This tool shows the collection structure and member datasets.
+    A nested collection (e.g. list:paired) is shown as one row per dataset, at any depth.
 
     Args:
         collection_id: Galaxy dataset collection ID - a hexadecimal hash string
                       (e.g., 'a1b2c3d4e5f6g7h8', typically 16 characters)
         max_elements: Maximum number of collection elements to return (default: 100)
-                     Set lower for large collections to avoid overwhelming output
+                     Set lower for large collections to avoid overwhelming output.
+                     In a nested collection each dataset counts as one
 
     Returns:
         GalaxyResult with collection metadata and elements in data field.
-        Use get_dataset_details(dataset_id) to get full details for individual datasets.
+        In a nested collection each row also has identifier_path, the element identifiers
+        that lead to the dataset, outermost first (e.g. ["sample1", "forward"]).
+        elements_truncated is true when max_elements left rows out.
+        Use get_dataset_details(object_id) to get full details for individual datasets.
     """
+    if max_elements < 0:
+        raise ValueError(f"max_elements must be 0 or greater (got {max_elements})")
+
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
 
@@ -4401,16 +4428,14 @@ def get_collection_details(collection_id: str, max_elements: int = 100) -> Galax
         }
 
         # Extract and normalize elements
-        raw_elements = collection_info.get("elements", [])
-        total_element_count = len(raw_elements)
-
-        # Limit elements to max_elements
-        elements_to_return = raw_elements[:max_elements]
-        elements_truncated = total_element_count > max_elements
+        nested = ":" in (collection_metadata["collection_type"] or "")
+        rows = _collection_rows(collection_info.get("elements", []))
+        elements_truncated = len(rows) > max_elements
 
         normalized_elements = []
-        for idx, element in enumerate(elements_to_return):
-            element_obj = element.get("object", {})
+        for idx, (identifier_path, element) in enumerate(rows[:max_elements]):
+            # Null for an element whose dataset Galaxy has not created yet.
+            element_obj = element.get("object") or {}
             normalized_element = {
                 "element_index": idx,
                 "element_identifier": element.get("element_identifier", ""),
@@ -4421,7 +4446,25 @@ def get_collection_details(collection_id: str, max_elements: int = 100) -> Galax
                 "extension": element_obj.get("file_ext", ""),
                 "file_size": element_obj.get("file_size"),
             }
+            if nested:
+                normalized_element["identifier_path"] = identifier_path
             normalized_elements.append(normalized_element)
+
+        note = (
+            "Use get_dataset_details(object_id) to get full details "
+            "for individual datasets in this collection."
+        )
+        if nested:
+            note += (
+                " Each row is a dataset inside the nested collections, and identifier_path "
+                "leads to it, outermost first. A dataset_collection row is an inner collection "
+                "with no elements, not a dataset."
+            )
+            if elements_truncated:
+                note += (
+                    f" Showing {len(normalized_elements)} of {len(rows)} rows; "
+                    "raise max_elements to see the rest."
+                )
 
         return GalaxyResult(
             data={
@@ -4430,10 +4473,7 @@ def get_collection_details(collection_id: str, max_elements: int = 100) -> Galax
                 "collection": collection_metadata,
                 "elements": normalized_elements,
                 "elements_truncated": elements_truncated,
-                "note": (
-                    "Use get_dataset_details(object_id) to get full details "
-                    "for individual datasets in this collection."
-                ),
+                "note": note,
             },
             success=True,
             message=f"Retrieved collection '{collection_metadata.get('name', collection_id)}'",
