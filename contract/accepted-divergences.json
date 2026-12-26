@@ -152,7 +152,7 @@
         "kind": "default-mismatch",
         "observed": "python=100 builtin=500",
         "status": "unreviewed-gap",
-        "reason": "Both cap the elements returned and the caps differ: 100 here, 500 there."
+        "reason": "Both cap the elements returned and the caps differ: 100 here, 500 there. In a nested collection ours counts datasets and Galaxy's counts top-level elements."
       },
       {
         "tool": "create_collection",
