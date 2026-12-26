@@ -66,8 +66,8 @@ const input = {
     .boolean()
     .default(true)
     .describe(
-      "Throw if dataset state != ok (default true); false downloads what Galaxy has in any state, " +
-        "waiting first for a running dataset to finish",
+      "Throw if dataset state != ok (default true); false waits for a running dataset " +
+        "to finish, then downloads whatever Galaxy will serve",
     ),
 };
 
