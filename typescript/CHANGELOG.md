@@ -21,7 +21,8 @@ reported.
 - The result has `file_size` with `filePath` too.
 - The context's `signal` (Ctrl-C on the CLI) cancels the download.
 - The refusal of a dataset that is not `ok` now says that `require_ok_state=False` downloads it
-  anyway, in the Python server's words.
+  anyway, in the Python server's words. With that, a dataset that is still running is waited for, as
+  in the Python server, up to the poll timeout (10 minutes, or `--timeout` on the CLI).
 - An empty dataset is a download of 0 bytes. Before, it failed with `HTTP 200`. A Galaxy that left
   the sending to its web proxy (`X-Accel-Redirect` or `X-Sendfile`) also answers with no content, and
   that is an error saying to connect through the proxy.

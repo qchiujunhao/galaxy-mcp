@@ -85,7 +85,7 @@ describe("download_dataset", () => {
           return { data: body(5, 6), response: { status: 200 } };
         }
         return {
-          data: { id: "d3", name: "my-data", file_ext: "txt", state: "running", genome_build: null, file_size: 50 },
+          data: { id: "d3", name: "my-data", file_ext: "txt", state: "error", genome_build: null, file_size: 50 },
           response: { status: 200 },
         };
       },
@@ -93,6 +93,44 @@ describe("download_dataset", () => {
     const out = await downloadDataset({ datasetId: "d3", requireOkState: false }, ctxWith(client));
     expect(out.content_available).toBe(true);
     expect(out.file_size).toBe(2);
+  });
+
+  describe("requireOkState=false on a dataset that is not finished", () => {
+    const poll = { ...DEFAULT_POLL, intervalMs: 1, maxIntervalMs: 1 };
+    const galaxy = (asked: string[], ...states: string[]) =>
+      mockClient({
+        GET: (path, init) => {
+          asked.push(path);
+          if (init.signal?.aborted) throw new GalaxyConnectionError("This operation was aborted");
+          if (path.includes("/display")) return { data: body(5, 6) };
+          return { data: { name: "my-data", state: states.length > 1 ? states.shift() : states[0] } };
+        },
+      });
+
+    it("waits for its final state, then downloads it whatever that is", async () => {
+      const asked: string[] = [];
+      const ctx = { client: galaxy(asked, "queued", "running", "error"), poll };
+      const out = await downloadDataset({ datasetId: "d3", requireOkState: false }, ctx);
+      expect(out.dataset_info.state).toBe("error");
+      expect(asked.map((path) => path.includes("/display"))).toEqual([false, false, false, true]);
+    });
+
+    it("gives up at the poll timeout, with nothing fetched", async () => {
+      const asked: string[] = [];
+      const ctx = { client: galaxy(asked, "paused"), poll: { ...poll, timeoutMs: 5 } };
+      await expect(downloadDataset({ datasetId: "d3", requireOkState: false }, ctx)).rejects.toThrow(
+        "Failed to download dataset 'd3': timed out waiting for it to finish (state 'paused').",
+      );
+      expect(asked.some((path) => path.includes("/display"))).toBe(false);
+    });
+
+    it("stops waiting when the signal aborts", async () => {
+      const abort = new AbortController();
+      const ctx = { client: galaxy([], "running"), poll: DEFAULT_POLL, signal: abort.signal };
+      const failure = downloadDataset({ datasetId: "d3", requireOkState: false }, ctx).catch((err) => err);
+      setTimeout(() => abort.abort(), 10);
+      expect(await failure).toBeInstanceOf(GalaxyConnectionError);
+    });
   });
 
   it("declares useDefaultFilename, and changes nothing either way -- as Python does", async () => {

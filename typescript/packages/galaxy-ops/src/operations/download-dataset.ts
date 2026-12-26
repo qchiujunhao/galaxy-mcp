@@ -7,6 +7,8 @@ import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
 import { classifyHttp, GalaxyConnectionError, GalaxyError, GalaxyValidationError } from "../errors";
+import { DATASET_TERMINAL_STATES } from "../terminal-states";
+import { delay, nextInterval } from "../wait";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, InputOf, Operation } from "./types";
 
@@ -173,17 +175,35 @@ function downloadFailure(datasetId: string, err: NodeJS.ErrnoException): GalaxyE
   return new GalaxyConnectionError(said, undefined, err);
 }
 
+async function showDataset(datasetId: string, ctx: GalaxyContext): Promise<DatasetMeta> {
+  const { data, error, response } = await ctx.client.GET("/api/datasets/{dataset_id}", {
+    params: { path: { dataset_id: datasetId } },
+    signal: ctx.signal,
+  });
+  if (error || !data) throw classifyHttp(response.status, error);
+  return data as DatasetMeta;
+}
+
+/** The dataset once its state is final: Galaxy serves a running one as far as it is written. */
+async function waitForDataset(datasetId: string, ctx: GalaxyContext): Promise<DatasetMeta> {
+  const start = Date.now();
+  for (let attempt = 0; ; attempt++) {
+    const dataset = await showDataset(datasetId, ctx);
+    if ((DATASET_TERMINAL_STATES as readonly unknown[]).includes(dataset.state)) return dataset;
+    if (Date.now() - start > ctx.poll.timeoutMs) {
+      throw new GalaxyConnectionError(
+        `Failed to download dataset '${datasetId}': timed out waiting for it to finish (state '${dataset.state}').`,
+      );
+    }
+    // An abort only ends the pause: the next request then fails as any cancelled request does.
+    await delay(nextInterval(attempt, ctx.poll), ctx.signal).catch(() => {});
+  }
+}
+
 async function run(i: In, ctx: GalaxyContext): Promise<DownloadDatasetResult> {
   const target = i.filePath ? downloadTarget(i.filePath, i.datasetId) : undefined;
 
-  // Fetch metadata
-  const { data: meta, error: metaError, response: metaResp } = await ctx.client.GET("/api/datasets/{dataset_id}", {
-    params: { path: { dataset_id: i.datasetId } },
-    signal: ctx.signal,
-  });
-  if (metaError || !meta) throw classifyHttp(metaResp.status, metaError);
-
-  const m = meta as DatasetMeta;
+  const m = await (i.requireOkState === false ? waitForDataset : showDataset)(i.datasetId, ctx);
   const state = m.state;
   const ext = m.file_ext ?? "dat";
   const name = m.name ?? i.datasetId;

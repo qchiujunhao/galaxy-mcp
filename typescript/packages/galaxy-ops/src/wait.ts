@@ -5,7 +5,7 @@ import { isJobSuccess, isJobTerminal } from "./terminal-states";
 
 export type JobDetail = components["schemas"]["EncodedJobDetails"];
 
-function delay(ms: number, signal?: AbortSignal): Promise<void> {
+export function delay(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error("aborted"));
     const t = setTimeout(() => {
@@ -20,7 +20,7 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-function nextInterval(attempt: number, p: PollPolicy): number {
+export function nextInterval(attempt: number, p: PollPolicy): number {
   const base = Math.min(p.intervalMs * p.backoff ** attempt, p.maxIntervalMs);
   const jitter = base * p.jitter * Math.random();
   return base + jitter;
