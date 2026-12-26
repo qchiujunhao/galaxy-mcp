@@ -25,8 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `get_histories` returns a page of 100, most recently created first, when `limit` is left
   out, instead of every history, and always says where the page sits in `pagination`. Follow
   `pagination.next_offset` for the rest: an older history used recently can be on a later
-  page. `limit` is a plain integer now: null, a value below 1 and a negative
-  `offset` are refused. The message without a `limit` is "Retrieved N of T histories".
+  page. `limit` is a plain integer now: null, a value below 1 and a negative `offset` are
+  refused. The message without a `limit` is "Retrieved N of T histories".
 - Behaviour change: a `GALAXY_URL` from a `.env` file (in the working directory or any parent)
   is only used with the `GALAXY_API_KEY` from that same file. An exported `GALAXY_API_KEY` is
   only sent to an exported `GALAXY_URL`, or to a `url` passed to `connect()` along with a key.
@@ -161,14 +161,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sorts by exactly the keys it is given and a sort on a key rows share would otherwise
   put the same item on two pages.
 - `get_histories` asks Galaxy for one page, filtered by `name` when one is given, instead of
-  every history on each call. The total is still exact. A full page needs a second
-  request for it: Galaxy's own count (`GET /api/histories/count`), or the ids of
-  the matches for a `name`. Before Galaxy 23.1 there is no such count, so without a `name` a
-  page that is full or past the end fails. A page over the output budget is cut, and
-  its `pagination` names where to continue.
+  every history on each call. The total is still exact. A full page needs a second request
+  for it: Galaxy's own count (`GET /api/histories/count`), or the ids of the matches for a
+  `name`. Before Galaxy 23.1 there is no such count, so without a `name` a page that is full
+  or past the end fails. A page over the output budget is cut, and its `pagination` names
+  where to continue.
 - `get_history_details` asks Galaxy to count the history's contents, in a request for one
   item, instead of downloading every item to count them. The count still includes deleted
-  and hidden items. It needs Galaxy 22.05 or newer. When only the count fails, the failure quotes the contents URL.
+  and hidden items. It needs Galaxy 22.05 or newer. When only the count fails, the failure
+  quotes the contents URL.
 - `update_page` refuses, before anything is sent, content whose directives name an
   object by something other than an encoded id (a hid, a name). Galaxy already refuses
   those with a 400 when the page is stored, so what changes is the message. A section

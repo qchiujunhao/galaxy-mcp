@@ -92,24 +92,25 @@ history did; a purpose that is not saved never fails the run or the creation. `r
 
 ### **Breaking:** `get_histories` returns one page
 
-On both servers and in `gxy`, `get_histories` without a `limit` returns the 100 most recently created histories
-instead of every one, always with a `pagination` block. Follow `next_offset` for the rest: an older
-history used recently can be on a later page. `limit` no longer takes null, and a `limit` below 1 or a negative `offset` is refused: `gxy get_histories --limit 0`, which returned
+On both servers and in `gxy`, `get_histories` without a `limit` returns the 100 most recently
+created histories instead of every one, always with a `pagination` block. Follow `next_offset` for
+the rest: an older history used recently can be on a later page. `limit` no longer takes null, and a
+`limit` below 1 or a negative `offset` is refused: `gxy get_histories --limit 0`, which returned
 everything, exits 64.
 
 Galaxy is asked for that page only, filtered by `name` when one is given, instead of for every
 history on each call, so "Show more" on the `show_histories` card no longer fetches the whole list
-again. The total is still exact. A full page needs a second request for it: Galaxy's
-own count (`GET /api/histories/count`), or the ids of the matches for a `name`. Before Galaxy 23.1
-there is no such count, so without a `name` a page that is full or past the end fails.
-A page over the output budget is cut to fit and says so. The library's `getHistories` pages the same
-way, so a caller that left `limit` out to get everything has to follow `pagination.nextOffset`.
+again. The total is still exact. A full page needs a second request for it: Galaxy's own count
+(`GET /api/histories/count`), or the ids of the matches for a `name`. Before Galaxy 23.1 there is no such
+count, so without a `name` a page that is full or past the end fails. A page over the output budget
+is cut to fit and says so. The library's `getHistories` pages the same way, so a caller that left
+`limit` out to get everything has to follow `pagination.nextOffset`.
 
 ### `get_history_details` no longer downloads the history's contents
 
-On both servers and in `gxy`, Galaxy counts the contents in a request for one item. Before, every item was
-downloaded to be counted. The count still includes deleted and hidden items. It needs Galaxy 22.05
-or newer.
+On both servers and in `gxy`, Galaxy counts the contents in a request for one item. Before, every
+item was downloaded to be counted. The count still includes deleted and hidden items. It needs
+Galaxy 22.05 or newer.
 
 ### Uploads go to a history that takes them, and requests ignore a query on the Galaxy URL
 
