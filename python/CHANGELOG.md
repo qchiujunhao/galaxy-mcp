@@ -174,6 +174,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The server's instructions name IWC correctly: Intergalactic Workflow Commission.
 - `search_tools_by_name`, when it matches the tool listing (Galaxy's search index
   failed), also returns, after its substring matches, the tools whose name, ID
   and description hold every word of the query between them. A phrase that is no
