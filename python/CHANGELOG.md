@@ -25,8 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `get_histories` returns a page of 100, most recently created first, when `limit` is left
   out, instead of every history, and always says where the page sits in `pagination`. Follow
   `pagination.next_offset` for the rest: an older history used recently can be on a later
-  page. `limit` is a plain integer now: null, 0 and a
-  negative `offset` are refused.
+  page. `limit` is a plain integer now: null, a value below 1 and a negative
+  `offset` are refused. The message without a `limit` is "Retrieved N of T histories".
 - Behaviour change: a `GALAXY_URL` from a `.env` file (in the working directory or any parent)
   is only used with the `GALAXY_API_KEY` from that same file. An exported `GALAXY_API_KEY` is
   only sent to an exported `GALAXY_URL`, or to a `url` passed to `connect()` along with a key.
