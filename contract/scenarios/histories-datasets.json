@@ -739,7 +739,7 @@
     },
     {
       "id": "datasets.download.not_ok",
-      "note": "A URL that 404s is accepted when submitted and fails in the job, leaving a dataset in state error. The details tool shows the state and no preview; download_dataset refuses it under the default require_ok_state. Python and TS word the refusal differently (live/download_dataset :: failure.sentence :: failure-text-mismatch).",
+      "note": "A URL that 404s is accepted when submitted and fails in the job, leaving a dataset in state error. The details tool shows the state and no preview; download_dataset refuses it under the default require_ok_state, and both servers say how to download it anyway.",
       "requires": {"capabilities": ["network"]},
       "fixtures": [{"as": "h", "history": {}}],
       "steps": [
@@ -768,9 +768,11 @@
           "outcome": "failure",
           "expect": [
             {"path": "failure.kind", "equals": "tool"},
-            {"path": "failure.sentence", "equals": "dataset ${broken} not ready (state=error)"}
-          ],
-          "divergences": ["live/download_dataset :: failure.sentence :: failure-text-mismatch"]
+            {
+              "path": "failure.sentence",
+              "equals": "Failed to download dataset '${broken}': Dataset '${broken}' is in state 'error', not 'ok'. Set require_ok_state=False to download anyway."
+            }
+          ]
         }
       ]
     },

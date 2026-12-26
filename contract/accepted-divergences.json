@@ -832,14 +832,9 @@
         "where": "failure.sentence",
         "kind": "failure-text-mismatch",
         "server": "python",
-        "observed": "undecodable id: python \"Failed to download dataset '<id>': GET: error 400: b'{\\\"err_msg\\\":\\\"Wrong  id ( <id> ) specified, unable to decode.\\\",...}', 0 attempts left: {...}\"; typescript \"Wrong  id ( <id> ) specified, unable to decode.\"; dataset in state error: python \"Failed to download dataset '<id>': Dataset '<id>' is in state 'error', not 'ok'. Set require_ok_state=False to download anyway.\"; typescript \"dataset <id> not ready (state=error)\"",
+        "observed": "undecodable id: python \"Failed to download dataset '<id>': GET: error 400: b'{\\\"err_msg\\\":\\\"Wrong  id ( <id> ) specified, unable to decode.\\\",...}', 0 attempts left: {...}\"; typescript \"Wrong  id ( <id> ) specified, unable to decode.\"",
         "adapter": {
           "sub": [
-            {
-              "path": "failure.sentence",
-              "pattern": "^Failed to download dataset '([0-9a-f]+)': Dataset '[0-9a-f]+' is in state '([a-z_]+)', not 'ok'\\. Set require_ok_state=False to download anyway\\.$",
-              "replace": "dataset \\1 not ready (state=\\2)"
-            },
             {
               "path": "failure.sentence",
               "pattern": "^Failed to download dataset '[^']*': .*?\"err_msg\":\"((?:[^\"\\\\]|\\\\.)*)\".*$",

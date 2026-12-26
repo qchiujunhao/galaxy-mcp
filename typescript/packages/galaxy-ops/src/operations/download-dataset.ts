@@ -189,7 +189,12 @@ async function run(i: In, ctx: GalaxyContext): Promise<DownloadDatasetResult> {
   const name = m.name ?? i.datasetId;
 
   if (i.requireOkState !== false && state !== "ok") {
-    throw new GalaxyConnectionError(`dataset ${i.datasetId} not ready (state=${state})`, 409);
+    // The Python server's sentence, spelling included.
+    throw new GalaxyConnectionError(
+      `Failed to download dataset '${i.datasetId}': Dataset '${i.datasetId}' is in state '${state}', not 'ok'. ` +
+        "Set require_ok_state=False to download anyway.",
+      409,
+    );
   }
 
   // legacyGet always parses JSON, and the bindings type this route without its parameters, so

@@ -63,7 +63,7 @@ describe("download_dataset", () => {
     ]);
   });
 
-  it("(b) state running -> throws with 'not ready' message", async () => {
+  it("(b) state running -> refuses, and says how to download anyway", async () => {
     const client = mockClient({
       GET: (_path, _init) => {
         return {
@@ -72,7 +72,10 @@ describe("download_dataset", () => {
         };
       },
     });
-    await expect(downloadDataset({ datasetId: "d2" }, ctxWith(client))).rejects.toThrow(/not ready/);
+    await expect(downloadDataset({ datasetId: "d2" }, ctxWith(client))).rejects.toThrow(
+      "Failed to download dataset 'd2': Dataset 'd2' is in state 'running', not 'ok'. " +
+        "Set require_ok_state=False to download anyway.",
+    );
   });
 
   it("requireOkState=false bypasses state check", async () => {
