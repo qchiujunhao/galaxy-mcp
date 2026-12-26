@@ -64,6 +64,17 @@ jobs:
       - name: Install dependencies
         run: uv sync --all-extras
 
+      # Publishing a release builds whatever version its tag holds.
+      - name: Check that the tag names the package's version
+        env:
+          TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || format('v{0}', inputs.version) }}
+        run: |
+          version=$(uv version --short)
+          [ "$TAG" = "v$version" ] || { echo "::error::$TAG holds version $version." >&2; exit 1; }
+
+      - name: Test with pytest
+        run: uv run pytest
+
       - name: Build package
         run: uv run python -m build
 
