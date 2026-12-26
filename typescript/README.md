@@ -275,8 +275,8 @@ operation's help says what its default is, and the result carries a `pagination`
 block with the offset to ask for next. Nine of them also have a ceiling -- the
 same one the Python server enforces -- and refuse a bigger `limit` before the
 call goes out; a page that would still be too many bytes is cut to fit and says
-so. Three do not fit that description: `get_histories` has no default limit, no
-ceiling and no byte budget, so leaving `limit` off returns everything there is;
+so. Three do not fit that description: `get_histories` has no default limit and no
+ceiling, so leaving `limit` off returns every history that fits the byte budget;
 `get_history_contents` has a default and a byte budget but no ceiling; and
 `recommend_iwc_workflows` takes a `limit` but no `offset`, because a ranking is cut
 from the bottom rather than paged through. `get_history_contents` lets Galaxy

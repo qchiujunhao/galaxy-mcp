@@ -6,6 +6,13 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### `get_histories` is cut to the output budget
+
+`get_histories` now keeps its answer within 50 KB, as the other listings do. A list that would be
+larger is cut, with or without a `limit`, and `pagination` says how many histories there are and the
+offset to ask for next. A list that fits is unchanged: without a `limit` it still has no `pagination`.
+The library's `getHistories` still returns every history.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body

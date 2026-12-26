@@ -505,12 +505,12 @@
               }
             ],
             "default": null,
-            "description": "Maximum histories to return. Default None returns all.\n   Use with offset for pagination on large history lists."
+            "description": "Maximum histories to return. Default None asks for all of them. Either\n   way the list is cut short when it would not fit the output budget."
           },
           "offset": {
             "default": 0,
             "type": "integer",
-            "description": "Skip this many histories (for pagination). Default 0."
+            "description": "Skip this many histories (default 0). Pass pagination.next_offset\n    to walk to the following page."
           },
           "name": {
             "anyOf": [

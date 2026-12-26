@@ -3262,9 +3262,10 @@ def get_histories(
     3. Upload data or run tools in the selected history
 
     Args:
-        limit: Maximum histories to return. Default None returns all.
-               Use with offset for pagination on large history lists.
-        offset: Skip this many histories (for pagination). Default 0.
+        limit: Maximum histories to return. Default None asks for all of them. Either
+               way the list is cut short when it would not fit the output budget.
+        offset: Skip this many histories (default 0). Pass pagination.next_offset
+                to walk to the following page.
         name: Return only histories with exactly this name. The match is exact and
               case-sensitive, not a substring: name="RNA" does not match
               "RNA-seq analysis".
@@ -3273,7 +3274,7 @@ def get_histories(
         GalaxyResult with:
         - data: List of history objects with id, name, update_time, etc.
         - count: Number of histories returned
-        - pagination: PaginationInfo when limit is specified
+        - pagination: PaginationInfo when limit is specified or the list was cut short
 
     Example - Get all histories:
         >>> get_histories()
@@ -3312,40 +3313,30 @@ def get_histories(
         # this tool has to report was already an unpaged fetch of the same thing.
         matching = gi.histories.get_histories(name=name) or []
 
-        # If pagination is used, describe the window
-        if limit is not None:
-            # A falsy limit means "no window" to bioblend (`if limit:`), which is why
-            # limit=0 has always returned everything; it now says so, reporting the
-            # page it actually returned instead of a window nothing could fit in.
-            page_size = limit or max(len(matching), 1)
-            # The same helper every other listing uses, so one sentence describes a
-            # page whichever tool returned it, and the navigation arithmetic cannot
-            # disagree from one tool to the next. The numbers are the ones the
-            # hand-written block computed, because the page is now a slice of the set
-            # it reports a total for.
-            page, pagination = _paginate(matching, limit=page_size, offset=offset, noun="histories")
+        # Without a limit there is no window to describe, and an offset only skips. bioblend
+        # reads limit=0 the same way (`if limit:`), but a limit was named, so it gets the block.
+        # A negative offset without a limit is left alone rather than counted from the end.
+        start = offset if limit is not None else max(offset, 0)
 
+        def build(page: list[Any], pagination: PaginationInfo) -> GalaxyResult:
+            whole = limit is None and len(page) == len(matching[start:])
             return GalaxyResult(
                 data=page,
                 success=True,
-                message=f"Retrieved {len(page)} of {len(matching)} histories",
+                message=f"Retrieved {len(page)} histories"
+                if whole
+                else f"Retrieved {len(page)} of {len(matching)} histories",
                 count=len(page),
-                pagination=pagination,
+                pagination=None if whole else pagination,
             )
-        else:
-            # No window to describe, but an offset still skips. bioblend handed this
-            # branch's offset to Galaxy and the caller got the rest of the list back,
-            # so fetching unpaged has to do the skipping here or the argument stops
-            # meaning anything. Still no pagination block, as before. A negative
-            # offset is left alone rather than read as "count back from the end",
-            # which is what a bare slice would quietly turn it into.
-            rest = matching[offset:] if offset > 0 else matching
-            return GalaxyResult(
-                data=rest,
-                success=True,
-                message=f"Retrieved {len(rest)} histories",
-                count=len(rest),
-            )
+
+        return _budgeted_page(
+            matching,
+            limit=limit or max(len(matching), 1),
+            offset=start,
+            noun="histories",
+            build=build,
+        )
     except Exception as e:
         raise ValueError(
             f"Failed to get histories: {str(e)}. "

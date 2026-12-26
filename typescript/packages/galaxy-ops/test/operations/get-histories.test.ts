@@ -172,26 +172,31 @@ describe("get_histories", () => {
     expect(out.pagination).toMatchObject({ total: 0, hasNext: false });
   });
 
-  /**
-   * Like the Python tool, this one has no ceiling and no output budget: whatever
-   * Galaxy returns for the window asked for is what goes out. Pinned so that
-   * nobody adds a bound here without adding it on the other surface too.
-   */
-  it("returns the page whole, because the Python tool does not budget this one", async () => {
-    const record = (n: number) => ({
-      id: n.toString(16).padStart(16, "0"),
-      name: `ゲノム解析パイプライン ${n}`.repeat(6),
+  describe("more histories than the output budget holds", () => {
+    const rows = Array.from({ length: 300 }, (_, k) => ({
+      id: (k + 1).toString(16).padStart(16, "0"),
+      name: `ゲノム解析パイプライン ${k + 1}`.repeat(6),
       annotation: "注釈。".repeat(60),
       count: 42,
       update_time: "2026-09-02T08:41:10.000000",
+    }));
+
+    it.each([["no limit", {}], ["a limit", { limit: 300 }]])("are walked in pages that fit, with %s", async (_, input) => {
+      const whole = await getHistories(input, ctxWith(serving(rows)));
+      expect(mcpPayloadBytes(getHistoriesOp, whole, input)).toBeGreaterThan(OUTPUT_BUDGET_BYTES);
+      const seen: string[] = [];
+      for (let offset: number | null = 0; offset !== null; ) {
+        const page = await runWithEnvelope(getHistoriesOp as never, { ...input, offset } as never, ctxWith(serving(rows)));
+        expect(new TextEncoder().encode(JSON.stringify(page)).length).toBeLessThanOrEqual(OUTPUT_BUDGET_BYTES);
+        seen.push(...(page.data as { id: string }[]).map((h) => h.id));
+        // Without a limit, the last page is whole and has no block.
+        if (page.pagination?.has_next) {
+          expect(page.pagination.helper_text).toContain("cut short to fit the output budget");
+          expect(page.message).toBe(`Retrieved ${page.count} of 300 histories`);
+        }
+        offset = page.pagination?.next_offset ?? null;
+      }
+      expect(seen).toEqual(rows.map((row) => row.id));
     });
-    const rows = Array.from({ length: 300 }, (_, k) => record(k + 1));
-    const input = { limit: 300, offset: 0 };
-    const out = await getHistories(input, ctxWith(serving(rows)));
-    const result = await runWithEnvelope(getHistoriesOp as never, input as never, ctxWith(serving(rows)));
-    expect(result.data as unknown[]).toHaveLength(300);
-    expect(result.count).toBe(300);
-    expect(result.pagination?.helper_text).not.toContain("cut short");
-    expect(mcpPayloadBytes(getHistoriesOp, out, input)).toBeGreaterThan(OUTPUT_BUDGET_BYTES);
   });
 });

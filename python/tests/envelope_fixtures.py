@@ -922,6 +922,8 @@ def cases() -> list[Case]:  # noqa: PLR0915 -- a flat table reads better than he
     # One unpaged fetch on both sides now: this server filters by name before it
     # windows, because bioblend's name filter runs after Galaxy has cut the page.
     histories_index_unpaged = [route("/api/histories", histories_40)]
+    # Few and wide, so the cut cases stay readable: three fit the budget and four do not.
+    wide_histories = [{**row, "annotation": "x" * 15_000} for row in history_rows(5)]
     add(
         "get_histories",
         "limited_full_page",
@@ -953,6 +955,22 @@ def cases() -> list[Case]:  # noqa: PLR0915 -- a flat table reads better than he
         {},
         lambda: get_histories_fn(),
         [route("/api/histories", history_rows(3))],
+    )
+    add(
+        "get_histories",
+        "no_limit_cut_by_the_budget",
+        "no limit asked for and more than the output budget holds, so the rest is paged",
+        {},
+        lambda: get_histories_fn(),
+        [route("/api/histories", wide_histories)],
+    )
+    add(
+        "get_histories",
+        "limit_cut_by_the_budget",
+        "a limit whose page is over the output budget, from an offset",
+        {"limit": 4, "offset": 1},
+        lambda: get_histories_fn(limit=4, offset=1),
+        [route("/api/histories", wide_histories)],
     )
     add(
         "get_histories",

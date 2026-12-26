@@ -200,7 +200,7 @@
         "kind": "default-mismatch",
         "observed": "python=none builtin=50",
         "status": "unreviewed-gap",
-        "reason": "Ours declares no default and returns every history; Galaxy's pages at 50."
+        "reason": "Ours declares no default and asks for every history, cut to the output budget; Galaxy's pages at 50."
       },
       {
         "tool": "get_history_contents",

@@ -16,6 +16,7 @@ from galaxy_mcp import server as server_module
 from galaxy_mcp.server import MAX_PAGE_SIZE, OUTPUT_BUDGET_BYTES, galaxy_state
 
 from .test_helpers import (
+    get_histories_fn,
     get_iwc_workflows_fn,
     get_tool_panel_fn,
     list_history_ids_fn,
@@ -1054,6 +1055,31 @@ class TestEveryPageFitsTheBudget:
                 MAX_PAGE_SIZE["list_user_tools"],
             )
         assert len(seen) == len(corpus)
+
+    @pytest.mark.parametrize("limit", [None, 900])
+    def test_get_histories(self, mock_galaxy_instance, limit):
+        corpus = [huge_history(i) for i in range(900)]
+        mock_galaxy_instance.histories.get_histories.side_effect = None
+        mock_galaxy_instance.histories.get_histories.return_value = corpus
+
+        seen, offset = [], 0
+        with connected(mock_galaxy_instance):
+            assert_the_fixture_is_over_budget(
+                "get_histories",
+                lambda limit, offset: get_histories_fn(limit=limit, offset=offset),
+                limit,
+                "get_histories",
+            )
+            while offset is not None:
+                result = get_histories_fn(limit=limit, offset=offset)
+                assert_fits_budget("get_histories", result, f"get_histories at offset {offset}")
+                seen += [history["id"] for history in result.data]
+                # Without a limit, the last page is whole and has no block.
+                offset = result.pagination and result.pagination.next_offset
+                if offset:
+                    assert "cut short to fit the output budget" in result.pagination.helper_text
+                    assert result.message == f"Retrieved {result.count} of 900 histories"
+        assert seen == [history["id"] for history in corpus]
 
     def test_list_history_ids(self, mock_galaxy_instance):
         corpus = [huge_history(i) for i in range(900)]

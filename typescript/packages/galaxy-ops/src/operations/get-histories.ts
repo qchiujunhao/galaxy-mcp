@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { GetJson } from "../bindings";
 import type { GalaxyContext } from "../context";
 import { httpError } from "../errors";
-import { paginate, wirePagination, type Paged } from "./pagination";
+import { paginate, shrinkPaged, wirePagination, type Paged } from "./pagination";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, InputOf, Operation } from "./types";
 
@@ -16,7 +16,7 @@ const input = {
   limit: z.number()
     .int()
     .nullish()
-    .describe("Max histories to return. Unset returns everything Galaxy sends, which on a busy account can be more than a client will accept."),
+    .describe("Max histories to return. Unset asks for all of them. Either way the list is cut short when it would not fit the output budget."),
   offset: z.number()
     .int()
     .default(0)
@@ -63,22 +63,28 @@ export const getHistoriesOp: Operation<typeof input, Histories> = {
   summary: "List the current user's histories (id, name, counts). Optional exact-name filter.",
   input,
   run,
+  // Python's _budgeted_page: the list is cut until the text a model reads fits, and the
+  // next page starts at the first history this one did not return.
+  budget: {
+    rows: (out) => out.items.length,
+    shrink: (out, keep) => shrinkPaged(out, keep, "histories"),
+  },
   project: (out, i) => {
     const returned = out.items.length;
+    // No limit and nothing cut: there is no window to describe.
+    const whole = i.limit == null && !out.pagination.trimmedForSize;
     return {
       data: out.items,
-      // Two sentences, because server.py's get_histories has two branches: a limit
-      // describes the window it returned out of what matched, and no limit has no
-      // window to describe. Neither of them is singular for one row.
+      // Two sentences, because server.py's get_histories has two: a window is described
+      // out of what matched, and a whole list has none. Neither is singular for one row.
       message:
-        i.limit == null
+        whole
           ? `Retrieved ${returned} histories`
           : `Retrieved ${returned} of ${out.pagination.total} histories`,
       count: returned,
-      // No limit, no window to describe: the Python tool returns no pagination
-      // block at all on that branch, and neither does this one. run() still
-      // windows, because a library caller wants a Paged either way.
-      pagination: i.limit == null ? null : wirePagination(out.pagination),
+      // The Python tool returns no pagination block at all for a whole list, and neither
+      // does this one. run() still windows, because a library caller wants a Paged either way.
+      pagination: whole ? null : wirePagination(out.pagination),
     };
   },
   // server.py, get_histories: its own sentence, and its own advice after it.

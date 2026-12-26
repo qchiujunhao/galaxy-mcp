@@ -1,7 +1,7 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 318,
+  "caseCount": 320,
   "failureCaseCount": 114,
   "cases": [
     {
@@ -411,6 +411,27 @@
       "input": {},
       "envelope": "get_histories/no_limit.json",
       "replies": "get_histories/no_limit.galaxy.json"
+    },
+    {
+      "tool": "get_histories",
+      "case": "no_limit_cut_by_the_budget",
+      "note": "no limit asked for and more than the output budget holds, so the rest is paged",
+      "outcome": "success",
+      "input": {},
+      "envelope": "get_histories/no_limit_cut_by_the_budget.json",
+      "replies": "get_histories/no_limit_cut_by_the_budget.galaxy.json"
+    },
+    {
+      "tool": "get_histories",
+      "case": "limit_cut_by_the_budget",
+      "note": "a limit whose page is over the output budget, from an offset",
+      "outcome": "success",
+      "input": {
+        "limit": 4,
+        "offset": 1
+      },
+      "envelope": "get_histories/limit_cut_by_the_budget.json",
+      "replies": "get_histories/no_limit_cut_by_the_budget.galaxy.json"
     },
     {
       "tool": "get_histories",

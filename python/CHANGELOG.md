@@ -129,6 +129,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `get_histories` keeps its answer within the 50 KB output budget, as the other listings do. A
+  list that would be larger is cut, with or without a `limit`, and `pagination` says how many
+  histories there are and the offset to ask for next. A list that fits is unchanged.
 - `search_tools_by_name` returns what Galaxy's own search index (`GET /api/tools?q=`,
   which also reads help text and EDAM terms) finds for the query, in Galaxy's order, so a
   phrase describing the task finds tools too. Each tool is one row, its newest installed
