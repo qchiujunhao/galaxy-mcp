@@ -15,9 +15,9 @@ reported.
 - With `filePath` the download goes to a temporary file beside the target and is moved into place
   once complete. One that fails or is cancelled leaves the old file as it was. The file keeps its
   permissions, and a symlink is written through.
-- A path that cannot be written is refused before anything is fetched, as in the Python server: a
-  directory, a device or FIFO, a read-only file, a directory that is missing or read-only, or a
-  symlink loop.
+- A path that cannot be written is refused before any request: a directory, a device or FIFO, a
+  read-only file, a directory that is missing or read-only, or a symlink loop. The Python server
+  makes the same checks after it has read the dataset's state.
 - The result has `file_size` with `filePath` too.
 - The context's `signal` (Ctrl-C on the CLI) cancels the download.
 - The refusal of a dataset that is not `ok` now says that `require_ok_state=False` downloads it
