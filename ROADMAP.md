@@ -134,7 +134,7 @@ no CLI or MCP framework, and it has a browser entry that registers only what run
 
 The surfaces are projections of that registry and contain no Galaxy logic of their own:
 
-- `@galaxyproject/galaxy-mcp` registers every operation as an MCP tool over stdio, taking the same
+- `@galaxyproject/galaxy-mcp` registers every operation as an MCP tool, over stdio or HTTP, taking the same
   snake_case parameter names as the Python server (#137).
 - `@galaxyproject/galaxy-cli` registers every operation as a subcommand, with table and JSON
   output and exit codes that mean something.

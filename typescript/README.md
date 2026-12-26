@@ -9,8 +9,8 @@ pages, the IWC catalog -- two ways, both built on a single shared core:
   table / JSON / plain-text output and meaningful exit codes. Good for scripts,
   CI, and poking at a Galaxy server by hand.
 - **`galaxy-mcp`** -- a [Model Context Protocol](https://modelcontextprotocol.io)
-  server (Node). Exposes the same operations as MCP tools over stdio so an
-  MCP-aware assistant (Claude Desktop, etc.) can use them.
+  server (Node). Exposes the same operations as MCP tools, over stdio or HTTP, so
+  an MCP-aware assistant (Claude Desktop, etc.) can use them.
 
 This is the TypeScript sibling of the Python MCP server in
 [`../python`](../python). The operation set is kept in
@@ -204,8 +204,8 @@ $CLI download_dataset <datasetId> --file-path ./result.txt
 
 ## Using the MCP server
 
-`galaxy-mcp` speaks MCP over **stdio** and reads its connection from the
-environment. It registers every operation as an MCP tool (read-only operations
+`galaxy-mcp` speaks MCP over **stdio**, or [over HTTP](packages/galaxy-mcp/README.md#serving-over-http),
+and reads its connection from the environment. It registers every operation as an MCP tool (read-only operations
 are flagged with `readOnlyHint`), plus `get_galaxy_connections`, which lists the
 Galaxies the server holds -- the name `server` takes, the URL, which is the
 default -- and never their keys.
