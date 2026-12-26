@@ -9,7 +9,7 @@
  * The unit test mocks tusUploadFile so no network runs in CI.
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
@@ -96,6 +96,9 @@ function lookupFailure(err: unknown): unknown {
 async function run(i: In, ctx: GalaxyContext): Promise<UploadFileResult> {
   if (!existsSync(i.path)) {
     throw new GalaxyConnectionError(`file not found: ${i.path}`, 400);
+  }
+  if (!statSync(i.path).isFile()) {
+    throw new GalaxyValidationError(`not a regular file: ${i.path}`);
   }
 
   if (!ctx.baseUrl || !ctx.apiKey) {

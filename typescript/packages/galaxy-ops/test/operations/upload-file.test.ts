@@ -10,10 +10,10 @@ vi.mock("../../src/tus-upload", () => ({
   tusUploadFile: vi.fn().mockResolvedValue("fake-session-id"),
 }));
 
-// existsSync is also mocked so tests don't require real files on disk.
+// existsSync and statSync are also mocked so tests don't require real files on disk.
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
-  return { ...actual, existsSync: vi.fn().mockReturnValue(true) };
+  return { ...actual, existsSync: vi.fn().mockReturnValue(true), statSync: vi.fn(() => ({ isFile: () => true })) };
 });
 
 const ctxWith = (client: any): GalaxyContext => ({

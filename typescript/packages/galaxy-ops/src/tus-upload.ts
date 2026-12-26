@@ -46,7 +46,6 @@ export function tusUploadFile(opts: TusUploadOptions): Promise<string> {
     const { apiKey, path, signal } = opts;
     const file = basename(path);
     const stat = statSync(path);
-    if (!stat.isFile()) throw new GalaxyValidationError(`not a regular file: ${path}`);
     // A file that cannot be read fails here. From the stream below it would be an error event.
     closeSync(openSync(path, "r"));
 

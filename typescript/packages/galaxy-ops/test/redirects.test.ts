@@ -349,11 +349,12 @@ describe("tus upload: the key only goes to the configured Galaxy", () => {
     await expect(tusUploadFile({ baseUrl: galaxy.base, apiKey: KEY, path })).resolves.toBe("abc123");
   });
 
-  it("refuses a directory before anything is sent", async () => {
+  it("refuses a directory before anything is sent, the history lookup included", async () => {
     const galaxy = await tusGalaxy((g) => `${g.base}/api/upload/resumable_upload/abc123`);
-    await expect(
-      tusUploadFile({ baseUrl: galaxy.base, apiKey: KEY, path: tmpdir() }),
-    ).rejects.toThrow(GalaxyValidationError);
+    const ctx = createGalaxyContext({ baseUrl: galaxy.base, apiKey: KEY, serverVersion: "26.0" });
+    const env = await runWithEnvelope(uploadFileOp, { path: tmpdir() } as never, ctx);
+    expect(env).toMatchObject({ success: false, errorKind: "validation" });
+    expect(env.message).toBe(`not a regular file: ${tmpdir()}`);
     expect(galaxy.hits).toHaveLength(0);
   });
 
