@@ -18,7 +18,7 @@ const input = {
   limit: z.number()
     .int()
     .default(DEFAULT_LIMIT)
-    .describe(`Histories to return per page, newest first (default ${DEFAULT_LIMIT})`),
+    .describe(`Histories to return per page, most recently created first (default ${DEFAULT_LIMIT})`),
   offset: z.number()
     .int()
     .default(0)
@@ -92,8 +92,8 @@ export const getHistoriesOp: Operation<typeof input, Histories> = {
   name: "get_histories",
   domain: "histories",
   summary:
-    "List the current user's histories (id, name, counts), newest first, one page at a time. " +
-    "Optional exact-name filter.",
+    "List the current user's histories (id, name, counts), most recently created first, one page " +
+    "at a time. Optional exact-name filter.",
   input,
   run,
   budget: {

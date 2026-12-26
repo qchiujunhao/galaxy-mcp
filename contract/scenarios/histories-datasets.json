@@ -69,7 +69,7 @@
     },
     {
       "id": "histories.list.by_name",
-      "note": "get_histories filters by exact name before it windows, so two histories sharing a run-tagged name page as two, and the unfiltered listing, newest first, holds them on its default page. Other runs add histories concurrently, so its total is only bounded.",
+      "note": "get_histories filters by exact name before it windows, so two histories sharing a run-tagged name page as two, and the unfiltered listing, most recently created first, holds them on its default page. Other runs add histories concurrently, so its total is only bounded.",
       "ports": ["TestRealHistoryOperations::test_get_histories"],
       "fixtures": [
         {"as": "a", "history": {"name": "${run.tag}-twin"}},

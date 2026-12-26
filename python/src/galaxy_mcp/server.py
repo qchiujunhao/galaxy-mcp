@@ -3249,7 +3249,7 @@ def get_user() -> GalaxyResult:
 @mcp.tool(tags={"histories", "read", "core"})
 def get_histories(limit: int = 100, offset: int = 0, name: str | None = None) -> GalaxyResult:
     """
-    Get the user's histories, newest first, one page at a time, optionally only those of one name.
+    Get the user's histories, most recently created first, one page at a time.
 
     Histories are Galaxy's primary organizational unit - each contains datasets,
     collections, and records of analyses. Most operations require a history_id.
@@ -3275,7 +3275,7 @@ def get_histories(limit: int = 100, offset: int = 0, name: str | None = None) ->
         - pagination: Where the page sits, with the number of histories (of that name) in
           total_items
 
-    Example - Get the newest histories:
+    Example - Get the most recently created histories:
         >>> get_histories()
         GalaxyResult(
             data=[

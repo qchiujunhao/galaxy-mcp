@@ -366,7 +366,7 @@ exit code comes from (see [Output and exit codes](#output-and-exit-codes)). A Ty
 ### Histories
 | Operation | What it does |
 | --- | --- |
-| `get_histories` | List your histories (id, name, counts), newest first, a page at a time; optional name filter |
+| `get_histories` | List your histories (id, name, counts), most recently created first, a page at a time; optional name filter |
 | `list_history_ids` | Compact id + name list of histories |
 | `get_history_details` | One history by id (name, state, counts) |
 | `get_history_contents` | List the datasets and collections in a history |

@@ -49,7 +49,7 @@ You're all set to start your analysis! What would you like to do first?"
 **User:** "What histories do I have in my account?"
 
 **AI Assistant:** Let me check your histories.
-*Uses `get_histories()` to retrieve the user's histories, newest first.*
+*Uses `get_histories()` to retrieve the user's histories, most recently created first.*
 
 "You have 5 histories. Here are the most recent three:
 - RNA-seq Analysis - 2023-10-27

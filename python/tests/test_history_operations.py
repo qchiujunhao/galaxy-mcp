@@ -61,7 +61,7 @@ def galaxy_contents(rows):
 
 @contextlib.contextmanager
 def galaxy_histories(rows):
-    """A connected Galaxy whose user has these histories, newest first.
+    """A connected Galaxy whose user has these histories, most recently created first.
 
     The index filters by the q/qv pair before it cuts the window, returns only ``keys`` when
     asked to, and sends no total; the count takes no filter. Yields the requests made.

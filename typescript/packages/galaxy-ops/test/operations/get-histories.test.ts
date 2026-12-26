@@ -10,9 +10,9 @@ type Row = { id: string; name: string };
 const ctxWith = (client: any): GalaxyContext => ({ client, poll: DEFAULT_POLL });
 
 /**
- * A Galaxy whose user has these histories, newest first. The index filters by the q/qv pair
- * before it cuts the window, returns only `keys` when asked to, and sends no total; the count
- * takes no filter. `asked` collects each request.
+ * A Galaxy whose user has these histories, most recently created first. The index filters by
+ * the q/qv pair before it cuts the window, returns only `keys` when asked to, and sends no
+ * total; the count takes no filter. `asked` collects each request.
  */
 const serving = (rows: Row[], asked: [string, unknown?][] = []) =>
   mockClient({

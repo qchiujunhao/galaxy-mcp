@@ -92,9 +92,9 @@ history did; a purpose that is not saved never fails the run or the creation. `r
 
 ### **Breaking:** `get_histories` returns one page
 
-On both servers, `get_histories` without a `limit` returns the 100 newest histories instead of
-every one, always with a `pagination` block. Follow `next_offset` for the rest. `limit` no longer
-takes null, and a `limit` below 1 or a negative `offset` is refused.
+On both servers, `get_histories` without a `limit` returns the 100 most recently created histories
+instead of every one, always with a `pagination` block. Follow `next_offset` for the rest: an older
+history used recently can be on a later page. `limit` no longer takes null, and a `limit` below 1 or a negative `offset` is refused.
 
 Galaxy is asked for that page only, filtered by `name` when one is given, instead of for every
 history on each call, so "Show more" on the `show_histories` card no longer fetches the whole list
