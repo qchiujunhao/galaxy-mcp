@@ -100,14 +100,16 @@ everything, exits 64.
 Galaxy is asked for that page only, filtered by `name` when one is given, instead of for every
 history on each call, so "Show more" on the `show_histories` card no longer fetches the whole list
 again. The total is still exact. A full page needs a second request for it: Galaxy's
-own count (`GET /api/histories/count`, Galaxy 23.1 or newer), or the ids of the matches for a `name`.
+own count (`GET /api/histories/count`), or the ids of the matches for a `name`. Before Galaxy 23.1
+there is no such count, so without a `name` a page that is full or past the end fails.
 A page over the output budget is cut to fit and says so. The library's `getHistories` pages the same
 way, so a caller that left `limit` out to get everything has to follow `pagination.nextOffset`.
 
 ### `get_history_details` no longer downloads the history's contents
 
 On both servers and in `gxy`, Galaxy counts the contents in a request for one item. Before, every item was
-downloaded to be counted. The count still includes deleted and hidden items.
+downloaded to be counted. The count still includes deleted and hidden items. It needs Galaxy 22.05
+or newer.
 
 ### Uploads go to a history that takes them, and requests ignore a query on the Galaxy URL
 
