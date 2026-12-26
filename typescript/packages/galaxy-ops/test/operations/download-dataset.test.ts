@@ -334,6 +334,20 @@ describe("download_dataset over HTTP", () => {
     expect(readdirSync(dir)).toEqual([]);
   });
 
+  it.each([
+    ["the web proxy", 200, { "X-Accel-Redirect": "/files/x.dat" }],
+    ["a 206", 206, {}],
+  ])("closes the connection when it refuses %s with a body", async (_what, status, headers) => {
+    const closed = new Promise<void>((resolve) => {
+      display = (res) => {
+        res.on("close", resolve);
+        res.writeHead(status, headers).write(CHUNK);
+      };
+    });
+    await expect(download()).rejects.toThrow();
+    await closed;
+  });
+
   it.skipIf(windows)("keeps the mode of the file it replaces, and gives a new one the usual mode", async () => {
     display = (res) => res.end("new");
     const old = join(dir, "old.bam");

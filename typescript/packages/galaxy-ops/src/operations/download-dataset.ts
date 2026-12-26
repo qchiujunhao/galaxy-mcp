@@ -181,6 +181,16 @@ function downloadFailure(datasetId: string, err: NodeJS.ErrnoException): GalaxyE
   return new GalaxyConnectionError(said, undefined, err);
 }
 
+function proxyOffload(response: Response, datasetId: string): GalaxyError | undefined {
+  const offload = PROXY_OFFLOAD_HEADERS.find((header) => response.headers.has(header));
+  if (!offload) return undefined;
+  return new GalaxyValidationError(
+    `Failed to download dataset '${datasetId}': Galaxy handed this dataset to its web proxy to serve ` +
+      `(${offload}), so the address this server connects to answered with no content. Connect through the ` +
+      "proxy -- Galaxy's public URL -- instead of the application port.",
+  );
+}
+
 async function showDataset(datasetId: string, ctx: GalaxyContext): Promise<DatasetMeta> {
   const { data, error, response } = await ctx.client.GET("/api/datasets/{dataset_id}", {
     params: { path: { dataset_id: datasetId } },
@@ -236,14 +246,11 @@ async function run(i: In, ctx: GalaxyContext): Promise<DownloadDatasetResult> {
     parseAs: "stream",
     signal: ctx.signal,
   });
-  if (response.status !== 200) throw classifyHttp(response.status, error);
-  const offload = PROXY_OFFLOAD_HEADERS.find((header) => response.headers.has(header));
-  if (offload) {
-    throw new GalaxyValidationError(
-      `Failed to download dataset '${i.datasetId}': Galaxy handed this dataset to its web proxy to serve ` +
-        `(${offload}), so the address this server connects to answered with no content. Connect through the ` +
-        "proxy -- Galaxy's public URL -- instead of the application port.",
-    );
+  const refusal = response.status === 200 ? proxyOffload(response, i.datasetId) : classifyHttp(response.status, error);
+  if (refusal) {
+    // An unread body holds the connection open; one that already failed has nothing left to close.
+    await data?.cancel().catch(() => {});
+    throw refusal;
   }
 
   // openapi-fetch gives no body for a reply of length 0, which is an empty dataset.
