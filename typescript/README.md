@@ -278,9 +278,9 @@ call goes out; a page that would still be too many bytes is cut to fit and says
 so. Three do not fit that description: `get_histories` and `get_history_contents`
 have a default and a byte budget but no ceiling, and
 `recommend_iwc_workflows` takes a `limit` but no `offset`, because a ranking is cut
-from the bottom rather than paged through. `get_histories` asks Galaxy for the page
-only, filtered by `name` when one is given; its total is Galaxy's own count, or the
-number of matching ids for a `name`. `get_history_contents` lets Galaxy
+from the bottom rather than paged through. `get_histories` asks Galaxy for one
+page; when that page is full or past the end, a second request gets the total:
+Galaxy's own count, or the ids of every match for a `name`. `get_history_contents` lets Galaxy
 filter, sort and window the history and count what matched in the same request
 (the contents index's stats media type), so a history of thousands is read a page
 at a time and the total is still real; its `order` takes the six values it
