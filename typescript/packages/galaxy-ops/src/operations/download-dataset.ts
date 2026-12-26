@@ -127,6 +127,7 @@ function downloadTarget(filePath: string, datasetId: string): { path: string; mo
     if (code === "ENOENT" || code === "ENOTDIR") {
       throw refuse(`The directory for '${filePath}' does not exist.`);
     }
+    if (code === "EACCES") throw refuse(`The directory for '${filePath}' is not writable.`);
     throw refuse(message);
   }
   const existing = statSync(path, { throwIfNoEntry: false });

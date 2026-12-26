@@ -401,6 +401,8 @@ describe("download_dataset over HTTP", () => {
       chmodSync(file, 0o644);
       chmodSync(dir, 0o555);
       await refused(file, `The directory for '${file}' is not writable.`);
+      chmodSync(dir, 0o600); // Writable, but nothing in it can be reached.
+      await refused(file, `The directory for '${file}' is not writable.`);
       chmodSync(dir, 0o755);
       expect(readFileSync(file, "utf8")).toBe("old");
     });
