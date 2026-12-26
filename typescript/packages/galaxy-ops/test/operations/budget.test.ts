@@ -39,7 +39,7 @@ const byId = (row: unknown) => (row as { id: string }).id;
  * allowed for.
  *
  * The ceilings say what a caller may request; this says what comes back is
- * something a model can read. The Python suite checks the same nine tools the
+ * something a model can read. The Python suite checks its tools the
  * same way (`TestEveryPageFitsTheBudget`), which is the point: a page one surface
  * considers safe is safe on the other. Every walk asserts its own fixture really
  * is over budget first, because a page that fits by accident proves nothing.

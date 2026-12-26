@@ -244,8 +244,8 @@ export function trimToBudget<O>(
 /**
  * A `Paged` result cut to `keep` rows, saying it was cut.
  *
- * What the `budget.shrink` of every op that returns a plain page is, so the eight
- * of them do not each write the same four lines.
+ * What the `budget.shrink` of every op that returns a plain page is, so they
+ * do not each write the same four lines.
  */
 export function shrinkPaged<T>(page: Paged<T>, keep: number, noun: string): Paged<T> {
   return {

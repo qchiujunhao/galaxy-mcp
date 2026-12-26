@@ -14,7 +14,7 @@
  *   where the other sends null;
  * * `data`, `success`, `count` and `pagination` deep-equal, nulls included;
  * * `message` deep-equal, byte for byte. The sentence is part of the contract for
- *   every tool: it is what an agent reads first, and for the nine tools whose page
+ *   every tool: it is what an agent reads first, and for the tools whose page
  *   the output budget cuts it also decides where the cut falls, because the budget
  *   is measured on the whole envelope and a sentence eleven bytes longer on one
  *   side cuts one row fewer there.

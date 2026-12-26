@@ -10,7 +10,7 @@
  *
  * Compared: the keys, and `data`, `success`, `count`, `pagination` and `message`
  * exactly. The sentence is part of the contract for every tool -- it is what an
- * agent reads first, and for the nine tools whose page the output budget cuts it
+ * agent reads first, and for the tools whose page the output budget cuts it
  * also decides where the cut falls, because the budget is measured on the whole
  * envelope and a longer sentence cuts a row. Key order is not part of the contract.
  *
