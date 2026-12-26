@@ -7,7 +7,7 @@
  * (same derivation as BioBlend's _tus_uploader_session_id monkeypatch).
  */
 
-import { readFileSync, statSync } from "node:fs";
+import { closeSync, createReadStream, openSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { DefaultHttpStack, DetailedError, Upload, type HttpRequest, type HttpStack } from "tus-js-client";
 import { uploadPathIn, uploadRouteOf } from "./upload-route";
@@ -19,6 +19,9 @@ import {
   redirectRefusal,
   redirectTarget,
 } from "./errors";
+
+/** Sent per request, as the Python server does: bioblend's chunk size for the same upload. */
+const CHUNK_SIZE = 10 ** 7;
 
 export interface TusUploadOptions {
   baseUrl: string;
@@ -42,8 +45,10 @@ export function tusUploadFile(opts: TusUploadOptions): Promise<string> {
   return new Promise((resolve, reject) => {
     const { apiKey, path, signal } = opts;
     const file = basename(path);
-    const data = readFileSync(path);
-    const size = statSync(path).size;
+    const stat = statSync(path);
+    if (!stat.isFile()) throw new GalaxyValidationError(`not a regular file: ${path}`);
+    // A file that cannot be read fails here. From the stream below it would be an error event.
+    closeSync(openSync(path, "r"));
 
     const { origin, prefix } = uploadRouteOf(opts.baseUrl);
     const endpoint = `${origin}${prefix.slice(0, -1)}`;
@@ -84,12 +89,14 @@ export function tusUploadFile(opts: TusUploadOptions): Promise<string> {
       },
     };
 
-    const upload = new Upload(data, {
+    // tus reads each chunk from the file as it sends it, so a file of any size fits in memory.
+    const upload = new Upload(createReadStream(path), {
       endpoint,
       httpStack,
       headers: { "x-api-key": apiKey },
       metadata: { filename: file, filetype: "application/octet-stream" },
-      uploadSize: size,
+      uploadSize: stat.size,
+      chunkSize: CHUNK_SIZE,
       retryDelays: [0, 1000, 3000],
       onAfterResponse(req, res) {
         const status = res.getStatus();

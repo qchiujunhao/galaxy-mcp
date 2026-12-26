@@ -6,6 +6,12 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### `upload_file` sends a file of any size
+
+A local file is read and sent 10 MB at a time, as the Python server does. Before, the whole file was
+read into memory first, and one over 2 GiB failed. A path that is a directory is refused as
+`validation` before anything is sent.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body

@@ -308,6 +308,55 @@ describe("tus upload: the key only goes to the configured Galaxy", () => {
     return g;
   }
 
+  it("sends a file larger than one chunk in order, a chunk per request", async () => {
+    const path = file();
+    const content = Buffer.alloc(10 ** 7 + 5, "0123456789abcdef-");
+    writeFileSync(path, content);
+    const received: Buffer[] = [];
+    const server = createServer((req, res) => {
+      const body: Buffer[] = [];
+      req.on("data", (part: Buffer) => body.push(part));
+      req.on("end", () => {
+        if (req.method === "POST") {
+          expect(req.headers["upload-length"]).toBe(String(content.length));
+          res.writeHead(201, {
+            "tus-resumable": "1.0.0",
+            location: "/api/upload/resumable_upload/abc123",
+          });
+        } else {
+          received.push(Buffer.concat(body));
+          const offset = received.reduce((sum, part) => sum + part.length, 0);
+          res.writeHead(204, { "tus-resumable": "1.0.0", "upload-offset": String(offset) });
+        }
+        res.end();
+      });
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+
+    await expect(
+      tusUploadFile({ baseUrl: `http://127.0.0.1:${port}`, apiKey: KEY, path }),
+    ).resolves.toBe("abc123");
+    expect(received.map((part) => part.length)).toEqual([10 ** 7, 5]);
+    expect(Buffer.concat(received).equals(content)).toBe(true);
+  });
+
+  it("sends an empty file", async () => {
+    const path = file();
+    writeFileSync(path, "");
+    const galaxy = await tusGalaxy((g) => `${g.base}/api/upload/resumable_upload/abc123`);
+    await expect(tusUploadFile({ baseUrl: galaxy.base, apiKey: KEY, path })).resolves.toBe("abc123");
+  });
+
+  it("refuses a directory before anything is sent", async () => {
+    const galaxy = await tusGalaxy((g) => `${g.base}/api/upload/resumable_upload/abc123`);
+    await expect(
+      tusUploadFile({ baseUrl: galaxy.base, apiKey: KEY, path: tmpdir() }),
+    ).rejects.toThrow(GalaxyValidationError);
+    expect(galaxy.hits).toHaveLength(0);
+  });
+
   it("an absolute same-origin Location works", async () => {
     const galaxy = await tusGalaxy((g) => `${g.base}/api/upload/resumable_upload/abc123`);
     await expect(tusUploadFile({ baseUrl: galaxy.base, apiKey: KEY, path: file() })).resolves.toBe(
