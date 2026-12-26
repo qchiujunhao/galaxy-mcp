@@ -8,14 +8,15 @@ entry covers all three; where something only affects one surface, it says which.
 
 ### `get_collection_details` lists the datasets of a nested collection
 
-For a nested collection such as `list:paired`, at any depth, each row is now a dataset, with an
-`object_id` that `get_dataset_details` takes and an `identifier_path` such as
-`["sample1", "forward"]`. Before, a row was an inner collection whose id no operation takes, and the
-datasets were not shown. An inner collection with no elements keeps a row. `max_elements` and `count`
-count these rows, and when some are left out the note says how many there are. A negative
-`max_elements`, which dropped elements from the end of the list, is refused (exit 64). Flat
-collections are answered as before, and the library's `getCollectionDetails` still returns Galaxy's
-record with its top-level elements truncated.
+**Breaking:** for a nested collection such as `list:paired`, at any depth, each row is now a dataset,
+with an `object_id` that `get_dataset_details` takes. Before, a row was an inner collection whose id no
+operation takes, and the datasets were not shown. `element_identifier` is now the dataset's own, such as
+`forward`; the sample's is in `identifier_path`, such as `["sample1", "forward"]`. `max_elements` and
+`count` count these rows, so the default of 100 holds 50 pairs, and when some are left out the note says
+how many there are. An inner collection with no elements keeps a row. A negative `max_elements`, which
+dropped elements from the end of the list, is refused (exit 64). Flat collections are answered as before,
+and the library's `getCollectionDetails` still returns Galaxy's record with its top-level elements
+truncated.
 
 ### `gxy api` reads any Galaxy API path with your login
 

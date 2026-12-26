@@ -22,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `get_history_contents` rows are the contents index's summary view. Dataset rows are
   unchanged; collection rows gain `type_id` and `store_times_summary` and lose
   `model_class`, `populated` and `column_definitions`.
+- `get_collection_details` lists the datasets of a nested collection such as `list:paired`,
+  at any depth. Each row is a dataset, with an `object_id` that `get_dataset_details` takes.
+  Before, a row was an inner collection whose id no tool takes, and the datasets were not
+  shown. `element_identifier` is now the dataset's own, such as `forward`; the sample's is in
+  `identifier_path`, such as `["sample1", "forward"]`. `max_elements` and `count` count these
+  rows, so the default of 100 holds 50 pairs, and when some are left out the note says how
+  many there are. An inner collection with no elements keeps a row. Flat collections are
+  answered as before.
 - Behaviour change: a `GALAXY_URL` from a `.env` file (in the working directory or any parent)
   is only used with the `GALAXY_API_KEY` from that same file. An exported `GALAXY_API_KEY` is
   only sent to an exported `GALAXY_URL`, or to a `url` passed to `connect()` along with a key.
@@ -129,12 +137,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `get_collection_details` lists the datasets of a nested collection such as `list:paired`,
-  at any depth. Each row is a dataset, with an `object_id` that `get_dataset_details` takes
-  and an `identifier_path` such as `["sample1", "forward"]`. Before, a row was an inner
-  collection whose id no tool takes, and the datasets were not shown. An inner collection
-  with no elements keeps a row. `max_elements` and `count` count these rows, and when some are
-  left out the note says how many there are. Flat collections are answered as before.
 - `search_tools_by_name` returns what Galaxy's own search index (`GET /api/tools?q=`,
   which also reads help text and EDAM terms) finds for the query, in Galaxy's order, so a
   phrase describing the task finds tools too. Each tool is one row, its newest installed
