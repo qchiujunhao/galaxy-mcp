@@ -89,7 +89,7 @@ First, I need you to upload your FASTQ file.
 
 Now, I will run FastQC on it."
 
-*Uses `search_tools('fastqc')` to find the tool ID, then `run_tool()` with the uploaded file as input.*
+*Uses `search_tools_by_name('fastqc')` to find the tool ID, then `run_tool()` with the uploaded file as input.*
 
 "I've started the FastQC analysis. This should only take a minute. The job is running, and the results will appear in your current history.
 
@@ -99,7 +99,7 @@ Is there anything else you'd like to do?"
 
 **User:** "I need a workflow for ChIP-seq analysis. Can you find one for me from the public workflow registries?"
 
-**AI Assistant:** Of course. I'll search the Interactive Workflow Composer (IWC) for ChIP-seq workflows.
+**AI Assistant:** Of course. I'll search the Intergalactic Workflow Commission (IWC) for ChIP-seq workflows.
 *Uses `search_iwc_workflows('ChIP-seq')` to find relevant workflows.*
 
 "I found a popular workflow called 'ChIP-seq analysis for paired-end data'. It seems to be a good match.
@@ -214,7 +214,7 @@ I'll notify you when each major step completes. The full analysis typically take
 
 Here are some general tips for building a robust agent using this MCP server:
 
-- **Always Connect First:** Ensure the `connect()` tool is called successfully before any other tools are used.
+- **Connect When Needed:** With `GALAXY_URL` and `GALAXY_API_KEY` set, or over OAuth, the server is already connected. Otherwise call `connect()` before any other tool.
 - **Use IDs Correctly:** Many tools require an ID for a history, dataset, or workflow. Make sure to extract and use the specific ID string from the objects returned by other tools.
 - **Handle Errors Gracefully:** The tools will return error messages for common problems like invalid IDs, missing data, or connection issues. Your agent should be designed to catch these errors and report them to the user in a helpful way.
 - **Check Server Logs:** If you encounter unexpected issues, the MCP server logs are the best place to look for detailed error messages and clues about what went wrong.

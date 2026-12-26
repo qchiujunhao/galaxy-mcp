@@ -11,7 +11,7 @@ the contract that keeps them in step:
   reaches Galaxy through BioBlend. See the [Python README](python/README.md).
 - [`typescript/`](typescript/) -- a pnpm workspace published to npm as
   `@galaxyproject/galaxy-ops`, `galaxy-cli` and `galaxy-mcp`: one framework-free core
-  (`galaxy-ops`) with a command line and a stdio MCP server on top. See the
+  (`galaxy-ops`) with a command line and an MCP server (stdio or HTTP) on top. See the
   [TypeScript README](typescript/README.md).
 - [`contract/`](contract/) -- what both are held to: the Python surface manifest, golden
   results replayed through both, the snapshot of Galaxy's built-in server, and the

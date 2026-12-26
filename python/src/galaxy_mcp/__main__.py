@@ -36,7 +36,7 @@ def run() -> None:
         help=(
             "Tool discovery mode. 'full' (default) exposes every @mcp.tool registration. "
             "'code' wraps the server with FastMCP's experimental CodeMode, collapsing tools "
-            "into search / get_schemas / run_galaxy_tool meta-tools."
+            "into search / get_schema / run_galaxy_tool meta-tools."
         ),
     )
     args = parser.parse_args()

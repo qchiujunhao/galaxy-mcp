@@ -70,7 +70,7 @@ see most of the list. "Stop using MCP" in practice means "stop loading schemas e
 there are two ways to do that, which get called "code mode" interchangeably and are not the same
 thing:
 
-- **Progressive discovery.** The catalog collapses to `search`, `get_schemas` and one `run` tool
+- **Progressive discovery.** The catalog collapses to `search`, `get_schema` and one `run` tool
   (`GALAXY_MCP_DISCOVERY_MODE=code` on the Python server). The model still calls tools by name;
   it just stops paying for the whole list. This is a feature of a server, and any server built on
   the same framework can adopt it, including Galaxy's built-in one.

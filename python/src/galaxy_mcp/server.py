@@ -1309,7 +1309,7 @@ Two kinds of "tool" exist here and are easy to confuse:
   `run_tool(history_id, tool_id, inputs)`.
 
 For curated multi-step analyses, prefer `search_iwc_workflows` to find a
-vetted Interactive Workflow Composer (IWC) workflow, then
+vetted Intergalactic Workflow Commission (IWC) workflow, then
 `import_workflow_from_iwc` and `invoke_workflow`.
 
 User-defined tools (created via `create_user_tool`) are run with
