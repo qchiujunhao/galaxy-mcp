@@ -259,7 +259,7 @@ Use this for straightforward releases. The workflow automates the version bump, 
    - Click "Run workflow"
 
 3. **Verify deployment**
-   - The workflow will: update `pyproject.toml` → commit → create tag → build → publish to PyPI
+   - The workflow will: test → update the version in `pyproject.toml` and `__init__.py` → commit → create tag → build → publish to PyPI
    - Verify at https://pypi.org/project/galaxy-mcp/
 
 ### Method 2: GitHub Release (Curated)
@@ -270,8 +270,8 @@ Use this when you want more control over release notes, or to use Release Drafte
    ```bash
    # From python/ directory:
    # Edit CHANGELOG.md with the new version section
-   # Edit pyproject.toml to update the version number
-   git add CHANGELOG.md pyproject.toml
+   # Edit pyproject.toml and src/galaxy_mcp/__init__.py to update the version number
+   git add CHANGELOG.md pyproject.toml src/galaxy_mcp/__init__.py
    git commit -m "Bump version to X.Y.Z"
    git push
    ```
