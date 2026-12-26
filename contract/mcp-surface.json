@@ -496,21 +496,14 @@
         "additionalProperties": false,
         "properties": {
           "limit": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Maximum histories to return. Default None returns all.\n   Use with offset for pagination on large history lists."
+            "default": 100,
+            "type": "integer",
+            "description": "Maximum histories to return per page (default 100). A page too large for\n   the output budget is cut short; pagination says where the next one starts."
           },
           "offset": {
             "default": 0,
             "type": "integer",
-            "description": "Skip this many histories (for pagination). Default 0."
+            "description": "Skip this many histories (default 0). Pass pagination.next_offset to walk\n    to the following page."
           },
           "name": {
             "anyOf": [

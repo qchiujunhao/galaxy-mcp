@@ -8,7 +8,17 @@
     }
   ],
   "success": true,
-  "message": "Retrieved 1 histories",
+  "message": "Retrieved 1 of 2 histories",
   "count": 1,
-  "pagination": null
+  "pagination": {
+    "total_items": 2,
+    "returned_items": 1,
+    "limit": 100,
+    "offset": 1,
+    "has_next": false,
+    "has_previous": true,
+    "next_offset": null,
+    "previous_offset": 0,
+    "helper_text": "Showing 1 of 2 histories (offset 1). This is the last page."
+  }
 }

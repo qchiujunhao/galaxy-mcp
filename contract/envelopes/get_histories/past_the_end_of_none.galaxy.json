@@ -5,17 +5,21 @@
     {
       "method": "GET",
       "path": "/api/histories",
+      "query": {
+        "limit": "100",
+        "offset": "10"
+      },
+      "status": 200,
+      "headers": {},
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/histories/count",
       "query": {},
       "status": 200,
       "headers": {},
-      "body": [
-        {
-          "id": "h0000",
-          "name": "History 0",
-          "state": "ok",
-          "update_time": "2026-01-01T00:00:00"
-        }
-      ]
+      "body": 0
     }
   ]
 }

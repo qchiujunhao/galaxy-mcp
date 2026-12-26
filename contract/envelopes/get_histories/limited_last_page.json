@@ -1,6 +1,36 @@
 {
   "data": [
     {
+      "id": "h0025",
+      "name": "History 25",
+      "state": "ok",
+      "update_time": "2026-01-08T00:00:00"
+    },
+    {
+      "id": "h0026",
+      "name": "History 26",
+      "state": "ok",
+      "update_time": "2026-01-09T00:00:00"
+    },
+    {
+      "id": "h0027",
+      "name": "History 27",
+      "state": "ok",
+      "update_time": "2026-01-01T00:00:00"
+    },
+    {
+      "id": "h0028",
+      "name": "History 28",
+      "state": "ok",
+      "update_time": "2026-01-02T00:00:00"
+    },
+    {
+      "id": "h0029",
+      "name": "History 29",
+      "state": "ok",
+      "update_time": "2026-01-03T00:00:00"
+    },
+    {
       "id": "h0030",
       "name": "History 30",
       "state": "ok",
@@ -62,17 +92,17 @@
     }
   ],
   "success": true,
-  "message": "Retrieved 10 of 40 histories",
-  "count": 10,
+  "message": "Retrieved 15 of 40 histories",
+  "count": 15,
   "pagination": {
     "total_items": 40,
-    "returned_items": 10,
+    "returned_items": 15,
     "limit": 15,
-    "offset": 30,
+    "offset": 25,
     "has_next": false,
     "has_previous": true,
     "next_offset": null,
-    "previous_offset": 15,
-    "helper_text": "Showing 10 of 40 histories (offset 30). This is the last page."
+    "previous_offset": 10,
+    "helper_text": "Showing 15 of 40 histories (offset 25). This is the last page."
   }
 }

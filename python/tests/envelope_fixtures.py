@@ -13,11 +13,11 @@ Each case stores two files under ``contract/envelopes/<tool>/``:
   review. Whitespace between tokens is the only difference; keys, nulls and values are
   the bytes ``pydantic_core.to_json`` produced.
 * ``<case>.galaxy.json`` -- the Galaxy replies this case was run against, as a small
-  routing table. The two implementations do not make the same requests (bioblend asks
-  for a window and then counts unpaged; the TypeScript op fetches once and slices), so
-  the table is matched by method and path, narrowed by query only where one case needs
-  two different answers from one path. The most specific matching route wins on both
-  sides.
+  routing table. The two implementations do not always make the same requests (a boolean
+  goes out as ``True`` from requests and ``true`` from the TypeScript client), so the
+  table is matched by method and path, narrowed by query only where a case needs two
+  different answers from one path or pins what is asked. The most specific matching route
+  wins on both sides.
 
 ``index.json`` lists every case with the input to call the tool with, spelled in this
 server's parameter names -- which is what the MCP wire takes, so the other side can pass
@@ -919,24 +919,43 @@ def cases() -> list[Case]:  # noqa: PLR0915 -- a flat table reads better than he
     )
 
     # -- get_histories -------------------------------------------------------
-    # One unpaged fetch on both sides now: this server filters by name before it
-    # windows, because bioblend's name filter runs after Galaxy has cut the page.
-    histories_index_unpaged = [route("/api/histories", histories_40)]
+    # Galaxy filters by name and windows; it counts the user's histories on a route of its
+    # own, which takes no filter, so the ones of a name are counted by asking for their ids.
+    # Each route answers one request, so a surface that asked anything else gets nothing, and
+    # a case with no count route is one whose page says the total by itself.
+    def histories_page(
+        rows: list[dict[str, Any]], *, limit: int, offset: int, name: str | None = None
+    ) -> dict[str, Any]:
+        named = {} if name is None else {"q": "name", "qv": name}
+        return route(
+            "/api/histories",
+            rows[offset : offset + limit],
+            query={**named, "limit": str(limit), "offset": str(offset)},
+        )
+
+    def ids_named(name: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
+        return route(
+            "/api/histories",
+            [{"id": row["id"]} for row in rows],
+            query={"q": "name", "qv": name, "keys": "id"},
+        )
+
+    count_40 = route("/api/histories/count", 40)
     add(
         "get_histories",
         "limited_full_page",
-        "a limit and an offset, so a pagination block comes back",
+        "a page in the middle, whose total Galaxy counts",
         {"limit": 10, "offset": 10},
         lambda: get_histories_fn(limit=10, offset=10),
-        histories_index_unpaged,
+        [histories_page(histories_40, limit=10, offset=10), count_40],
     )
     add(
         "get_histories",
         "limited_last_page",
-        "the last page under a limit",
-        {"limit": 15, "offset": 30},
-        lambda: get_histories_fn(limit=15, offset=30),
-        histories_index_unpaged,
+        "the last page under a limit, full to the last row",
+        {"limit": 15, "offset": 25},
+        lambda: get_histories_fn(limit=15, offset=25),
+        [histories_page(histories_40, limit=15, offset=25), count_40],
     )
     add(
         "get_histories",
@@ -944,15 +963,37 @@ def cases() -> list[Case]:  # noqa: PLR0915 -- a flat table reads better than he
         "an offset past the last history, under a limit",
         {"limit": 10, "offset": 400},
         lambda: get_histories_fn(limit=10, offset=400),
-        histories_index_unpaged,
+        [histories_page(histories_40, limit=10, offset=400), count_40],
     )
     add(
         "get_histories",
+        "past_the_end_of_none",
+        "an offset on an account with no histories, where Galaxy's count is zero",
+        {"offset": 10},
+        lambda: get_histories_fn(offset=10),
+        [histories_page([], limit=100, offset=10), route("/api/histories/count", 0)],
+    )
+    histories_120 = history_rows(120)
+    add(
+        "get_histories",
         "no_limit",
-        "no limit asked for, which is the branch with no pagination block at all",
+        "no limit asked for, which is a default page of 100",
         {},
         lambda: get_histories_fn(),
-        [route("/api/histories", history_rows(3))],
+        [histories_page(histories_120, limit=100, offset=0), route("/api/histories/count", 120)],
+    )
+    add(
+        "get_histories",
+        "over_the_output_budget",
+        "a page too large to send, cut short with the next one starting where it stopped",
+        {"limit": 3},
+        lambda: get_histories_fn(limit=3),
+        [
+            histories_page(
+                [{"id": f"h{i}", "name": "n" * 20_000} for i in range(4)], limit=3, offset=0
+            ),
+            route("/api/histories/count", 4),
+        ],
     )
     add(
         "get_histories",
@@ -960,23 +1001,20 @@ def cases() -> list[Case]:  # noqa: PLR0915 -- a flat table reads better than he
         "an account with no histories, under a limit",
         {"limit": 10, "offset": 0},
         lambda: get_histories_fn(limit=10, offset=0),
-        [route("/api/histories", [])],
+        [histories_page([], limit=10, offset=0)],
     )
     # Two histories, one of them named B: the window has to be cut from the matches,
     # or page one of name="B" answers with A's window -- empty, and claiming there is
     # more -- and the page after it counts a match that was never there.
-    histories_ab = [
-        {"id": "hA", "name": "A", "state": "ok", "update_time": "2026-01-01T00:00:00"},
-        {"id": "hB", "name": "B", "state": "ok", "update_time": "2026-01-02T00:00:00"},
-    ]
-    histories_ab_route = [route("/api/histories", histories_ab)]
+    history_a = {"id": "hA", "name": "A", "state": "ok", "update_time": "2026-01-01T00:00:00"}
+    history_b = {"id": "hB", "name": "B", "state": "ok", "update_time": "2026-01-02T00:00:00"}
     add(
         "get_histories",
         "no_limit_with_offset",
-        "an offset and no limit, which skips without describing a window",
+        "an offset and no limit, and a short page, which is the end of the list",
         {"offset": 1},
         lambda: get_histories_fn(offset=1),
-        histories_ab_route,
+        [histories_page([history_a, history_b], limit=100, offset=1)],
     )
     add(
         "get_histories",
@@ -984,7 +1022,7 @@ def cases() -> list[Case]:  # noqa: PLR0915 -- a flat table reads better than he
         "page one of a name filter whose only match is not in the first window",
         {"limit": 1, "offset": 0, "name": "B"},
         lambda: get_histories_fn(limit=1, offset=0, name="B"),
-        histories_ab_route,
+        [histories_page([history_b], limit=1, offset=0, name="B"), ids_named("B", [history_b])],
     )
     add(
         "get_histories",
@@ -992,15 +1030,15 @@ def cases() -> list[Case]:  # noqa: PLR0915 -- a flat table reads better than he
         "the page after the only match, which still totals one",
         {"limit": 1, "offset": 1, "name": "B"},
         lambda: get_histories_fn(limit=1, offset=1, name="B"),
-        histories_ab_route,
+        [histories_page([history_b], limit=1, offset=1, name="B"), ids_named("B", [history_b])],
     )
     add(
         "get_histories",
-        "zero_limit",
-        "limit=0, which bioblend reads as no window at all: one page holding everything",
-        {"limit": 0, "offset": 0},
-        lambda: get_histories_fn(limit=0, offset=0),
-        [route("/api/histories", history_rows(1))],
+        "empty_name",
+        "an empty name, which is a filter like any other",
+        {"name": ""},
+        lambda: get_histories_fn(name=""),
+        [histories_page([], limit=100, offset=0, name="")],
     )
 
     # -- get_history_contents ------------------------------------------------
@@ -4877,6 +4915,16 @@ def http_failure_cases(add: AddFailure) -> None:
         {},
         [fail("/api/histories", 500, BROKEN)],
     )
+    add(
+        "get_histories",
+        "count_failed",
+        "the page was read and the count was not, which is a failure and not a guessed total",
+        {"limit": 1},
+        [
+            route("/api/histories", history_rows(1)),
+            fail("/api/histories/count", 500, BROKEN),
+        ],
+    )
     # -- the bioblend write shape ------------------------------------------
     add(
         "update_history",
@@ -5735,6 +5783,13 @@ def refusal_cases(add: AddFailure) -> None:
         "limit_below_one",
         "the floor, on a listing with no ceiling",
         {"history_id": "h0001", "limit": 0},
+        [],
+    )
+    add(
+        "get_histories",
+        "limit_below_one",
+        "the floor, on a listing with no ceiling",
+        {"limit": 0},
         [],
     )
     add(

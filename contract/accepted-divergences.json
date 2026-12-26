@@ -198,9 +198,9 @@
         "tool": "get_histories",
         "param": "limit",
         "kind": "default-mismatch",
-        "observed": "python=none builtin=50",
+        "observed": "python=100 builtin=50",
         "status": "unreviewed-gap",
-        "reason": "Ours declares no default and returns every history; Galaxy's pages at 50."
+        "reason": "Ours pages at 100, as its other history listings do; Galaxy's pages at 50."
       },
       {
         "tool": "get_history_contents",

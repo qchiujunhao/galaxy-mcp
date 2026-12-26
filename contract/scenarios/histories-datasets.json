@@ -69,7 +69,7 @@
     },
     {
       "id": "histories.list.by_name",
-      "note": "get_histories filters by exact name before it windows, so two histories sharing a run-tagged name page as two, and the unfiltered listing still holds them.",
+      "note": "get_histories filters by exact name before it windows, so two histories sharing a run-tagged name page as two, and the unfiltered listing, newest first, holds them on its default page. Other runs add histories concurrently, so its total is only bounded.",
       "ports": ["TestRealHistoryOperations::test_get_histories"],
       "fixtures": [
         {"as": "a", "history": {"name": "${run.tag}-twin"}},
@@ -86,8 +86,10 @@
             {"path": "data", "each": [{"path": "name", "equals": "${run.tag}-twin"}]},
             {"path": "data", "has_item": {"id": "${a.id}"}},
             {"path": "data", "has_item": {"id": "${b.id}"}},
-            {"path": "message", "equals": "Retrieved 2 histories"},
-            {"path": "pagination", "equals": null}
+            {"path": "message", "equals": "Retrieved 2 of 2 histories"},
+            {"path": "pagination.total_items", "equals": 2},
+            {"path": "pagination.limit", "equals": 100},
+            {"path": "pagination.has_next", "equals": false}
           ],
           "parity": "exact"
         },
@@ -110,6 +112,7 @@
           "expect": [
             {"path": "count", "equals": 1},
             {"path": "data.0.name", "equals": "${run.tag}-twin"},
+            {"path": "pagination.total_items", "equals": 2},
             {"path": "pagination.has_next", "equals": false},
             {"path": "pagination.has_previous", "equals": true},
             {"path": "pagination.previous_offset", "equals": 0}
@@ -121,8 +124,13 @@
           "expect": [
             {"path": "count", "equals": 1},
             {"path": "data", "length": {"eq": 1}},
-            {"path": "pagination", "equals": null}
+            {"path": "pagination.total_items", "equals": 2}
           ]
+        },
+        {
+          "call": "get_histories",
+          "args": {"name": "${run.tag}-TWIN"},
+          "expect": [{"path": "count", "equals": 0}]
         },
         {
           "call": "get_histories",
@@ -135,8 +143,20 @@
           "expect": [
             {"path": "data", "type": "list"},
             {"path": "count", "gte": 3},
+            {"path": "count", "lte": 100},
+            {"path": "pagination.total_items", "gte": {"path": "count"}},
             {"path": "data", "has_item": {"id": "${a.id}", "name": "${run.tag}-twin"}},
             {"path": "data", "has_item": {"id": "${other.id}", "name": "${run.tag}-other"}}
+          ]
+        },
+        {
+          "call": "get_histories",
+          "args": {"limit": 1},
+          "expect": [
+            {"path": "count", "equals": 1},
+            {"path": "pagination.total_items", "gte": 3},
+            {"path": "pagination.has_next", "equals": true},
+            {"path": "pagination.next_offset", "equals": 1}
           ]
         }
       ]
@@ -411,6 +431,12 @@
         {
           "call": "get_history_contents",
           "args": {"history_id": "${h.id}", "limit": 0},
+          "outcome": "failure",
+          "expect": [{"path": "failure.sentence", "equals": "limit must be at least 1 (got 0)"}]
+        },
+        {
+          "call": "get_histories",
+          "args": {"limit": 0},
           "outcome": "failure",
           "expect": [{"path": "failure.sentence", "equals": "limit must be at least 1 (got 0)"}]
         }

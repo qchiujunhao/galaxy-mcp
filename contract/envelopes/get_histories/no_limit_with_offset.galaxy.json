@@ -5,16 +5,13 @@
     {
       "method": "GET",
       "path": "/api/histories",
-      "query": {},
+      "query": {
+        "limit": "100",
+        "offset": "1"
+      },
       "status": 200,
       "headers": {},
       "body": [
-        {
-          "id": "hA",
-          "name": "A",
-          "state": "ok",
-          "update_time": "2026-01-01T00:00:00"
-        },
         {
           "id": "hB",
           "name": "B",

@@ -1,8 +1,8 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 320,
-  "failureCaseCount": 116,
+  "caseCount": 324,
+  "failureCaseCount": 118,
   "cases": [
     {
       "tool": "search_tools_by_name",
@@ -370,26 +370,26 @@
     {
       "tool": "get_histories",
       "case": "limited_full_page",
-      "note": "a limit and an offset, so a pagination block comes back",
+      "note": "a page in the middle, whose total Galaxy counts",
       "outcome": "success",
       "input": {
         "limit": 10,
         "offset": 10
       },
       "envelope": "get_histories/limited_full_page.json",
-      "replies": "list_history_ids/full_page.galaxy.json"
+      "replies": "get_histories/limited_full_page.galaxy.json"
     },
     {
       "tool": "get_histories",
       "case": "limited_last_page",
-      "note": "the last page under a limit",
+      "note": "the last page under a limit, full to the last row",
       "outcome": "success",
       "input": {
         "limit": 15,
-        "offset": 30
+        "offset": 25
       },
       "envelope": "get_histories/limited_last_page.json",
-      "replies": "list_history_ids/full_page.galaxy.json"
+      "replies": "get_histories/limited_last_page.galaxy.json"
     },
     {
       "tool": "get_histories",
@@ -401,16 +401,38 @@
         "offset": 400
       },
       "envelope": "get_histories/limited_past_the_end.json",
-      "replies": "list_history_ids/full_page.galaxy.json"
+      "replies": "get_histories/limited_past_the_end.galaxy.json"
+    },
+    {
+      "tool": "get_histories",
+      "case": "past_the_end_of_none",
+      "note": "an offset on an account with no histories, where Galaxy's count is zero",
+      "outcome": "success",
+      "input": {
+        "offset": 10
+      },
+      "envelope": "get_histories/past_the_end_of_none.json",
+      "replies": "get_histories/past_the_end_of_none.galaxy.json"
     },
     {
       "tool": "get_histories",
       "case": "no_limit",
-      "note": "no limit asked for, which is the branch with no pagination block at all",
+      "note": "no limit asked for, which is a default page of 100",
       "outcome": "success",
       "input": {},
       "envelope": "get_histories/no_limit.json",
       "replies": "get_histories/no_limit.galaxy.json"
+    },
+    {
+      "tool": "get_histories",
+      "case": "over_the_output_budget",
+      "note": "a page too large to send, cut short with the next one starting where it stopped",
+      "outcome": "success",
+      "input": {
+        "limit": 3
+      },
+      "envelope": "get_histories/over_the_output_budget.json",
+      "replies": "get_histories/over_the_output_budget.galaxy.json"
     },
     {
       "tool": "get_histories",
@@ -422,12 +444,12 @@
         "offset": 0
       },
       "envelope": "get_histories/empty.json",
-      "replies": "list_history_ids/empty.galaxy.json"
+      "replies": "get_histories/empty.galaxy.json"
     },
     {
       "tool": "get_histories",
       "case": "no_limit_with_offset",
-      "note": "an offset and no limit, which skips without describing a window",
+      "note": "an offset and no limit, and a short page, which is the end of the list",
       "outcome": "success",
       "input": {
         "offset": 1
@@ -446,7 +468,7 @@
         "name": "B"
       },
       "envelope": "get_histories/name_filter_first_page.json",
-      "replies": "get_histories/no_limit_with_offset.galaxy.json"
+      "replies": "get_histories/name_filter_first_page.galaxy.json"
     },
     {
       "tool": "get_histories",
@@ -459,19 +481,18 @@
         "name": "B"
       },
       "envelope": "get_histories/name_filter_past_the_end.json",
-      "replies": "get_histories/no_limit_with_offset.galaxy.json"
+      "replies": "get_histories/name_filter_past_the_end.galaxy.json"
     },
     {
       "tool": "get_histories",
-      "case": "zero_limit",
-      "note": "limit=0, which bioblend reads as no window at all: one page holding everything",
+      "case": "empty_name",
+      "note": "an empty name, which is a filter like any other",
       "outcome": "success",
       "input": {
-        "limit": 0,
-        "offset": 0
+        "name": ""
       },
-      "envelope": "get_histories/zero_limit.json",
-      "replies": "get_histories/zero_limit.galaxy.json"
+      "envelope": "get_histories/empty_name.json",
+      "replies": "get_histories/empty_name.galaxy.json"
     },
     {
       "tool": "get_history_contents",
@@ -2726,6 +2747,17 @@
       "replies": "get_histories/server_error.galaxy.json"
     },
     {
+      "tool": "get_histories",
+      "case": "count_failed",
+      "note": "the page was read and the count was not, which is a failure and not a guessed total",
+      "outcome": "failure",
+      "input": {
+        "limit": 1
+      },
+      "envelope": "get_histories/count_failed.json",
+      "replies": "get_histories/count_failed.galaxy.json"
+    },
+    {
       "tool": "update_history",
       "case": "refused_by_galaxy",
       "note": "a 400 from a PUT: no hint, and this tool passes no context",
@@ -3756,6 +3788,17 @@
         "limit": 0
       },
       "envelope": "get_history_contents/limit_below_one.json",
+      "replies": "get_invocations/malformed_id.galaxy.json"
+    },
+    {
+      "tool": "get_histories",
+      "case": "limit_below_one",
+      "note": "the floor, on a listing with no ceiling",
+      "outcome": "failure",
+      "input": {
+        "limit": 0
+      },
+      "envelope": "get_histories/limit_below_one.json",
       "replies": "get_invocations/malformed_id.galaxy.json"
     },
     {
