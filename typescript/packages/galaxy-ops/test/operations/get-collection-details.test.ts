@@ -112,34 +112,82 @@ describe("get_collection_details", () => {
     expect((r.data as any).elements[0]).toMatchObject({ state: "ok", extension: "txt" });
   });
 
-  /** A nested collection is an element whose object is a collection, and stays one. */
-  it("does not walk into a nested collection", async () => {
+  const dataset = (id: string) => ({ id, name: `${id}.fastq`, state: "ok", file_ext: "fastqsanger" });
+  const pair = (id: string, forward: unknown, reverse: unknown) => ({
+    id,
+    model_class: "DatasetCollection",
+    collection_type: "paired",
+    element_count: 2,
+    elements: [
+      { element_identifier: "forward", element_type: "hda", object: forward },
+      { element_identifier: "reverse", element_type: reverse ? "hda" : null, object: reverse },
+    ],
+  });
+  const sample = (name: string, object: unknown) => ({
+    element_identifier: name,
+    element_type: "dataset_collection",
+    object,
+  });
+  const pairs = () => ({
+    id: "c1",
+    collection_type: "list:paired",
+    element_count: 3,
+    elements: [
+      sample("s1", pair("dc1", dataset("f1"), dataset("r1"))),
+      // Galaxy sends a null object until it has created the dataset.
+      sample("s2", pair("dc2", dataset("f2"), null)),
+      sample("s3", { id: "dc3", collection_type: "paired", element_count: 0, elements: [] }),
+    ],
+  });
+  const paths = (data: unknown) => (data as any).elements.map((row: any) => [row.identifier_path, row.object_id]);
+
+  /** A row names a dataset, not the inner collection that holds it. */
+  it("lists the datasets of a nested collection", async () => {
+    const r = await envelope(pairs(), { collectionId: "c1" });
+    expect(paths(r.data)).toEqual([
+      [["s1", "forward"], "f1"],
+      [["s1", "reverse"], "r1"],
+      [["s2", "forward"], "f2"],
+      [["s2", "reverse"], ""],
+      [["s3"], "dc3"],
+    ]);
+    expect((r.data as any).elements.map((row: any) => row.element_index)).toEqual([0, 1, 2, 3, 4]);
+    expect((r.data as any).elements[4].element_type).toBe("dataset_collection");
+    expect((r.data as any).elements_truncated).toBe(false);
+    expect((r.data as any).note).not.toContain("Showing");
+    expect(r.count).toBe(5);
+  });
+
+  it("reads any depth", async () => {
+    const inner = { id: "dc9", collection_type: "list:paired", elements: pairs().elements.slice(0, 1) };
     const r = await envelope(
-      {
-        id: "c1",
-        collection_type: "list:paired",
-        elements: [
-          {
-            element_identifier: "pair0",
-            element_type: "dataset_collection",
-            object: { id: "c2", collection_type: "paired", elements: [{ element_identifier: "f" }] },
-          },
-        ],
-      },
+      { id: "c1", collection_type: "list:list:paired", elements: [sample("tumor", inner)] },
       { collectionId: "c1" },
     );
-    expect((r.data as any).elements).toEqual([
-      {
-        element_index: 0,
-        element_identifier: "pair0",
-        element_type: "dataset_collection",
-        object_id: "c2",
-        name: "",
-        state: "",
-        extension: "",
-        file_size: null,
-      },
+    expect(paths(r.data)).toEqual([
+      [["tumor", "s1", "forward"], "f1"],
+      [["tumor", "s1", "reverse"], "r1"],
     ]);
+  });
+
+  /** run() keeps whole elements, so the total has to survive its cut. */
+  it("counts datasets against maxElements, and says how many there are", async () => {
+    const r = await envelope(pairs(), { collectionId: "c1", maxElements: 1 });
+    expect(paths(r.data)).toEqual([[["s1", "forward"], "f1"]]);
+    expect((r.data as any).elements_truncated).toBe(true);
+    expect((r.data as any).note).toContain("Showing 1 of 5 rows; raise max_elements");
+    expect(r.count).toBe(1);
+  });
+
+  it("refuses a negative maxElements before Galaxy is asked", async () => {
+    const client = mockClient({
+      GET: () => {
+        throw new Error("Galaxy was asked");
+      },
+    });
+    await expect(getCollectionDetails({ collectionId: "c1", maxElements: -1 }, ctxWith(client))).rejects.toThrow(
+      "max_elements must be 0 or greater (got -1)",
+    );
   });
 
   /** The wrapper is the wire's; run() still answers with Galaxy's record. */

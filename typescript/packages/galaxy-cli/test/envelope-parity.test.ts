@@ -386,6 +386,7 @@ const EXIT_CODES: Record<string, number> = {
   "create_collection/history_not_accessible": 77,
   "delete_user_tool/permission_denied_with_an_empty_body": 77,
   "extract_workflow_from_history/history_not_accessible": 77,
+  "get_collection_details/negative_max_elements": 64,
   "get_collection_details/permission_denied": 77,
   "get_history_contents/permission_denied": 77,
   "get_tool_details/unauthorized": 77,
