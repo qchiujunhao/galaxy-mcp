@@ -215,7 +215,8 @@ The project uses GitHub Actions for CI/CD:
     - Uploads coverage to Codecov
 
 2. **Release** (`python-release.yml`)
-    - Triggered on GitHub release
+    - Triggered on GitHub release, or by hand with a version
+    - Runs the tests first; on a GitHub release, also refuses a tag that is not `v` plus the version in `pyproject.toml`
     - Builds and publishes to PyPI
     - Optionally publishes to Test PyPI first
 
@@ -285,7 +286,7 @@ Use this when you want more control over release notes, or to use Release Drafte
    - Click "Publish release"
 
 3. **Verify deployment**
-   - GitHub Actions will automatically build and publish to PyPI
+   - GitHub Actions tests, builds and publishes to PyPI
    - Check https://pypi.org/project/galaxy-mcp/ for the new version
 
 ### Release Drafter
