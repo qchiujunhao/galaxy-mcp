@@ -4401,6 +4401,7 @@ def get_collection_details(collection_id: str, max_elements: int = 100) -> Galax
         In a nested collection each row also has identifier_path, the element identifiers
         that lead to the dataset, outermost first (e.g. ["sample1", "forward"]).
         elements_truncated is true when max_elements left rows out.
+        An empty object_id is a dataset Galaxy has not created yet.
         Use get_dataset_details(object_id) to get full details for individual datasets.
     """
     if max_elements < 0:

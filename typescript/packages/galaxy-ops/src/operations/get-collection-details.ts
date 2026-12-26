@@ -112,7 +112,8 @@ export const getCollectionDetailsOp: Operation<typeof input, CollectionDetail> =
   domain: "collections",
   summary:
     "Show a dataset collection by id, with its elements (optionally truncated). " +
-    "A nested collection is listed as one row per dataset, with the identifiers that lead to it.",
+    "A nested collection is listed as one row per dataset, with the identifiers that lead to it. " +
+    "An empty object_id is a dataset Galaxy has not created yet.",
   input,
   run,
   // The other server does not hand Galaxy's record back: it names the id that was
