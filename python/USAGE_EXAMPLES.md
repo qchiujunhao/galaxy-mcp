@@ -214,7 +214,7 @@ I'll notify you when each major step completes. The full analysis typically take
 
 Here are some general tips for building a robust agent using this MCP server:
 
-- **Connect When Needed:** With `GALAXY_URL` and `GALAXY_API_KEY` set, or over OAuth, the server is already connected. Otherwise call `connect()` before any other tool.
+- **Connect When Needed:** With `GALAXY_URL` and `GALAXY_API_KEY` set, or over OAuth, the server is already connected. Otherwise call `connect()` before any other tool (over HTTP not every client can: see the [README](README.md)).
 - **Use IDs Correctly:** Many tools require an ID for a history, dataset, or workflow. Make sure to extract and use the specific ID string from the objects returned by other tools.
 - **Handle Errors Gracefully:** The tools will return error messages for common problems like invalid IDs, missing data, or connection issues. Your agent should be designed to catch these errors and report them to the user in a helpful way.
 - **Check Server Logs:** If you encounter unexpected issues, the MCP server logs are the best place to look for detailed error messages and clues about what went wrong.
