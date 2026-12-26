@@ -89,7 +89,6 @@ describe("input acceptance matches the Python manifest", () => {
 
   it("accepts null exactly where Python declares a null branch", () => {
     // `int | None`, `str | None`: null is how a client says "use the default".
-    expect(getHistoriesOp.input.limit.safeParse(null).success).toBe(true);
     expect(getHistoriesOp.input.name.safeParse(null).success).toBe(true);
     expect(listWorkflowsOp.input.name.safeParse(null).success).toBe(true);
     expect(getToolPanelOp.input.sectionId.safeParse(null).success).toBe(true);
@@ -97,6 +96,7 @@ describe("input acceptance matches the Python manifest", () => {
   });
 
   it("refuses null everywhere Python declares a plain integer or string", () => {
+    expect(getHistoriesOp.input.limit.safeParse(null).success).toBe(false);
     expect(getHistoriesOp.input.offset.safeParse(null).success).toBe(false);
     expect(getHistoryContentsOp.input.limit.safeParse(null).success).toBe(false);
     expect(getHistoryContentsOp.input.historyId.safeParse(null).success).toBe(false);

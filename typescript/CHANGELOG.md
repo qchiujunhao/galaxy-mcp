@@ -90,6 +90,19 @@ before anything is sent. The message gives how many outputs kept the purpose, or
 history did; a purpose that is not saved never fails the run or the creation. `run_tool` and
 `run_user_tool` ask for a purpose on every analysis run, though it stays optional.
 
+### **Breaking:** `get_histories` returns one page
+
+On both servers, `get_histories` without a `limit` returns the 100 newest histories instead of
+every one, always with a `pagination` block. Follow `next_offset` for the rest. `limit` no longer
+takes null, and a `limit` below 1 or a negative `offset` is refused.
+
+Galaxy is asked for that page only, filtered by `name` when one is given, instead of for every
+history on each call, so "Show more" on the `show_histories` card no longer fetches the whole list
+again. The total is still exact. A full page needs a second request for it: Galaxy's
+own count (`GET /api/histories/count`, Galaxy 23.1 or newer), or the ids of the matches for a `name`.
+A page over the output budget is cut to fit and says so. The library's `getHistories` pages the same
+way, so a caller that left `limit` out to get everything has to follow `pagination.nextOffset`.
+
 ### `get_history_details` no longer downloads the history's contents
 
 On both servers, Galaxy counts the contents in a request for one item. Before, every item was

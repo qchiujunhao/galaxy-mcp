@@ -19,13 +19,19 @@ const detailed = [
   { id: "d1", hid: 1, name: "reads.fastq", history_content_type: "dataset", extension: "fastqsanger", state: "ok", accessible: true, file_size: 2048 },
   { id: "d2", hid: 5, name: "counts.tsv", history_content_type: "dataset", extension: "tabular", state: "ok", accessible: true, file_size: 4096 },
 ];
+/** The window of its histories Galaxy's index answers a request with. */
+const historiesPage = (rows: unknown[], query: URLSearchParams) => {
+  const offset = Number(query.get("offset") ?? 0);
+  return Response.json(rows.slice(offset, offset + Number(query.get("limit") ?? rows.length)));
+};
 // A Galaxy that only knows its history list and one history's contents.
 const ctx = createGalaxyContext({
   baseUrl: "http://galaxy.invalid",
   apiKey: "k",
   fetchImpl: async (request) => {
     const url = new URL(request instanceof Request ? request.url : String(request));
-    if (url.pathname === "/api/histories") return Response.json(histories);
+    if (url.pathname === "/api/histories") return historiesPage(histories, url.searchParams);
+    if (url.pathname === "/api/histories/count") return Response.json(histories.length);
     if (url.pathname === "/api/histories/h1/contents" && url.searchParams.get("q") === "type_id-in") {
       // Only the asked-for items of this history, in Galaxy's own order.
       const asked = url.searchParams.get("qv")!.split(",");
@@ -38,9 +44,9 @@ const ctx = createGalaxyContext({
   },
 });
 
-async function connect(apps: boolean): Promise<Client> {
+async function connect(apps: boolean, galaxy = ctx): Promise<Client> {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await buildServer(ctx, { apps }).connect(serverSide);
+  await buildServer(galaxy, { apps }).connect(serverSide);
   const client = new Client({ name: "apps-test", version: "0" });
   await client.connect(clientSide);
   return client;
@@ -293,5 +299,44 @@ describe("the histories card", () => {
     expect(unnamed.scope()).toBe("Named \u201c\u201d · Showing 0 of 0");
     void card.click("Show more");
     expect(card.sent.at(-1)!.params.arguments).toEqual({ name: "RNA-seq", limit: 20, offset: 1 });
+  });
+
+  it("pages through the server to the last history, asking Galaxy for one page at a time", async () => {
+    const all = Array.from({ length: 30 }, (_, k) => ({ id: `h${k + 1}`, name: `History ${k + 1}`, count: 1 }));
+    const asked: string[] = [];
+    const paged = createGalaxyContext({
+      baseUrl: "http://galaxy.invalid",
+      apiKey: "k",
+      fetchImpl: async (request) => {
+        const url = new URL(request instanceof Request ? request.url : String(request));
+        asked.push(url.pathname + url.search);
+        return url.pathname === "/api/histories/count" ? Response.json(all.length) : historiesPage(all, url.searchParams);
+      },
+    });
+    const client = await connect(true, paged);
+    const card = runCard(cardPage(historiesCard));
+    await card.initialize();
+    await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: { limit: 5 } } });
+    await card.deliver({
+      method: "ui/notifications/tool-result",
+      params: await client.callTool({ name: "show_histories", arguments: { limit: 5 } }),
+    });
+    expect(card.scope()).toBe("Your histories · Showing 5 of 30");
+    while (card.button("Show more")) {
+      const before = card.sent.length;
+      const clicked = card.click("Show more");
+      const call = card.sent.slice(before).find((message) => message.method === "tools/call");
+      if (call) await card.deliver({ id: call.id, result: await client.callTool(call.params) });
+      await clicked;
+    }
+    expect(card.scope()).toBe("Your histories · Showing 30 of 30");
+    expect(card.rows()).toEqual(all.map((history) => history.name));
+    expect(asked).toEqual([
+      "/api/histories?limit=5&offset=0",
+      "/api/histories/count",
+      "/api/histories?limit=20&offset=5",
+      "/api/histories/count",
+      "/api/histories?limit=20&offset=25",
+    ]);
   });
 });

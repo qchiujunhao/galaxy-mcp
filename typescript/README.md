@@ -275,11 +275,12 @@ operation's help says what its default is, and the result carries a `pagination`
 block with the offset to ask for next. Nine of them also have a ceiling -- the
 same one the Python server enforces -- and refuse a bigger `limit` before the
 call goes out; a page that would still be too many bytes is cut to fit and says
-so. Three do not fit that description: `get_histories` has no default limit, no
-ceiling and no byte budget, so leaving `limit` off returns everything there is;
-`get_history_contents` has a default and a byte budget but no ceiling; and
+so. Three do not fit that description: `get_histories` and `get_history_contents`
+have a default and a byte budget but no ceiling, and
 `recommend_iwc_workflows` takes a `limit` but no `offset`, because a ranking is cut
-from the bottom rather than paged through. `get_history_contents` lets Galaxy
+from the bottom rather than paged through. `get_histories` asks Galaxy for the page
+only, filtered by `name` when one is given; its total is Galaxy's own count, or the
+number of matching ids for a `name`. `get_history_contents` lets Galaxy
 filter, sort and window the history and count what matched in the same request
 (the contents index's stats media type), so a history of thousands is read a page
 at a time and the total is still real; its `order` takes the six values it
@@ -365,7 +366,7 @@ exit code comes from (see [Output and exit codes](#output-and-exit-codes)). A Ty
 ### Histories
 | Operation | What it does |
 | --- | --- |
-| `get_histories` | List your histories (id, name, counts); optional name filter |
+| `get_histories` | List your histories (id, name, counts), newest first, a page at a time; optional name filter |
 | `list_history_ids` | Compact id + name list of histories |
 | `get_history_details` | One history by id (name, state, counts) |
 | `get_history_contents` | List the datasets and collections in a history |

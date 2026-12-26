@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { GetJson } from "../bindings";
 import type { GalaxyContext } from "../context";
-import { httpError } from "../errors";
-import { paginate, wirePagination, type Paged } from "./pagination";
+import { GalaxyConnectionError, httpError } from "../errors";
+import { paginationInfo, shrinkPaged, validatePagination, wirePagination, type Paged } from "./pagination";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, InputOf, Operation } from "./types";
 
@@ -10,13 +10,15 @@ type HistoryIndex = GetJson<"/api/histories">;
 type History = HistoryIndex extends readonly (infer T)[] ? T : never;
 export type Histories = Paged<History>;
 
+// Python's default. Neither surface has a ceiling here; what bounds a page is the
+// output budget both measure on the way out.
+const DEFAULT_LIMIT = 100;
+
 const input = {
-  // Null, not just absent: Python declares this one `int | None`, so a client that
-  // sends null is asking for the default rather than making a mistake.
   limit: z.number()
     .int()
-    .nullish()
-    .describe("Max histories to return. Unset returns everything Galaxy sends, which on a busy account can be more than a client will accept."),
+    .default(DEFAULT_LIMIT)
+    .describe(`Histories to return per page, newest first (default ${DEFAULT_LIMIT})`),
   offset: z.number()
     .int()
     .default(0)
@@ -29,65 +31,82 @@ const input = {
         'not a substring: name="RNA" does not match "RNA-seq analysis".',
     ),
 };
-type In = { limit?: number | null; offset?: number; name?: string | null };
+type In = { limit?: number; offset?: number; name?: string | null };
+
+// server.py, get_histories: its own sentence, and its own advice after it.
+const failed = (text: string) =>
+  `Failed to get histories: ${text}. Check your connection to Galaxy and that you have ` +
+  "permission to view histories.";
+const notAList = (status: number) =>
+  new GalaxyConnectionError(failed("the history index did not return a list"), status);
 
 async function run(i: In, ctx: GalaxyContext): Promise<Histories> {
+  const limit = i.limit ?? DEFAULT_LIMIT;
   const offset = i.offset ?? 0;
-  // Unwindowed, because the other surface ends up fetching everything anyway: it
-  // asks Galaxy for the page and then asks again unpaged to count what matched.
-  // One fetch, the same answer, and a total that is a count rather than a guess.
+  validatePagination(limit, offset);
+  // Galaxy filters before it cuts the window, on the whole name, case and all; an empty
+  // name is a filter too.
+  const matching = i.name != null ? { q: ["name"], qv: [i.name] } : {};
   const { data, error, response } = await ctx.client.GET("/api/histories", {
-    params: { query: { limit: null, offset: null } },
+    params: { query: { ...matching, limit, offset } },
   });
   if (error || !data) throw httpError(response, error);
-  const all = data as History[];
-  // Exact equality, because that is what bioblend does on the other surface:
-  // `[h for h in histories if h["name"] == name]`, and it filters whenever the
-  // caller supplied a name at all, an empty one included.
-  const matching =
-    i.name != null ? all.filter((h) => (h as { name?: string }).name === i.name) : all;
-  // No limit means no window, and `||` rather than `??` on purpose: bioblend drops
-  // a falsy limit with `if limit:`, so zero means unset there and means unset here.
-  // One page then holds everything there is, which is what the other surface
-  // answers when it has no window to report.
-  return paginate(matching, {
-    limit: i.limit || Math.max(matching.length, 1),
-    offset,
-    noun: "histories",
-  }) as Histories;
+  if (!Array.isArray(data)) throw notAList(response.status);
+  const items = data as History[];
+  // The index sends no total. A short page is the end of the list and says it by itself.
+  const total =
+    items.length < limit && (items.length > 0 || offset === 0)
+      ? offset + items.length
+      : await countHistories(i.name, ctx);
+  return {
+    items,
+    pagination: paginationInfo({ total, returned: items.length, limit, offset, noun: "histories" }),
+  };
+}
+
+/**
+ * How many histories the user has, or has of one name.
+ *
+ * Galaxy counts the first and takes no filter there, so for a name the ids of the matches
+ * are counted here.
+ */
+async function countHistories(name: string | null | undefined, ctx: GalaxyContext): Promise<number> {
+  if (name != null) {
+    const { data, error, response } = await ctx.client.GET("/api/histories", {
+      params: { query: { q: ["name"], qv: [name], keys: "id" } },
+    });
+    if (error || !data) throw httpError(response, error);
+    if (!Array.isArray(data)) throw notAList(response.status);
+    return data.length;
+  }
+  const { data, error, response } = await ctx.client.GET("/api/histories/count");
+  // Not `!data`: zero is a count.
+  if (error || data === undefined) throw httpError(response, error);
+  if (!Number.isInteger(data)) {
+    throw new GalaxyConnectionError(failed("the history count is not a number"), response.status);
+  }
+  return data;
 }
 
 export const getHistoriesOp: Operation<typeof input, Histories> = {
   name: "get_histories",
   domain: "histories",
-  summary: "List the current user's histories (id, name, counts). Optional exact-name filter.",
+  summary:
+    "List the current user's histories (id, name, counts), newest first, one page at a time. " +
+    "Optional exact-name filter.",
   input,
   run,
-  project: (out, i) => {
-    const returned = out.items.length;
-    return {
-      data: out.items,
-      // Two sentences, because server.py's get_histories has two branches: a limit
-      // describes the window it returned out of what matched, and no limit has no
-      // window to describe. Neither of them is singular for one row.
-      message:
-        i.limit == null
-          ? `Retrieved ${returned} histories`
-          : `Retrieved ${returned} of ${out.pagination.total} histories`,
-      count: returned,
-      // No limit, no window to describe: the Python tool returns no pagination
-      // block at all on that branch, and neither does this one. run() still
-      // windows, because a library caller wants a Paged either way.
-      pagination: i.limit == null ? null : wirePagination(out.pagination),
-    };
+  budget: {
+    rows: (out) => out.items.length,
+    shrink: (out, keep) => shrinkPaged(out, keep, "histories"),
   },
-  // server.py, get_histories: its own sentence, and its own advice after it.
-  failure: {
-    shape: "bioblend-get",
-    sentence: (text) =>
-      `Failed to get histories: ${text}. Check your connection to Galaxy and that you have ` +
-      "permission to view histories.",
-  },
+  project: (out) => ({
+    data: out.items,
+    message: `Retrieved ${out.items.length} of ${out.pagination.total} histories`,
+    count: out.items.length,
+    pagination: wirePagination(out.pagination),
+  }),
+  failure: { shape: "bioblend-get", sentence: failed },
 };
 
 register(getHistoriesOp as AnyOperation);

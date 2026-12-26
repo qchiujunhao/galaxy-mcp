@@ -122,7 +122,7 @@ export function answer(tool: string, args: Record<string, unknown>): Envelope {
   if (tool === "show_histories" || tool === "get_histories") {
     const named = typeof args.name === "string" ? histories.filter((history) => history.name === args.name) : histories;
     const { shown, pagination } = page(named, args);
-    return { success: true, data: shown, message: `Retrieved ${shown.length} histories`, count: shown.length, pagination };
+    return { success: true, data: shown, message: `Retrieved ${shown.length} of ${named.length} histories`, count: shown.length, pagination };
   }
   if (tool === "show_history" || tool === "get_history_contents") {
     if (args.history_id !== "h1") return { success: false, message: `History ID '${String(args.history_id)}' not found.` };

@@ -1,9 +1,8 @@
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
-import { GalaxyValidationError } from "../errors";
+import { GalaxyValidationError, httpError } from "../errors";
 import { paginate, shrinkPaged, validatePagination, wirePagination, type Paged } from "./pagination";
 import { register, runOperation } from "./registry";
-import { getHistories } from "./get-histories";
 import type { AnyOperation, InputOf, Operation } from "./types";
 
 export interface HistoryRef { id: string; name: string; }
@@ -28,10 +27,10 @@ async function run(i: In, ctx: GalaxyContext): Promise<Paged<HistoryRef>> {
   const limit = i.limit ?? DEFAULT_LIMIT;
   const offset = i.offset ?? 0;
   validatePagination(limit, offset, { maxLimit: MAX_LIMIT });
-  // get_histories pages too, so take its whole first page: with no limit it puts
-  // everything in one, which is what this listing needs to count and slice.
-  const { items } = await getHistories({}, ctx);
-  const histories = items as Array<{ id?: string; name?: string }>;
+  // Every history in one request, as server.py does it: the total is their number.
+  const { data, error, response } = await ctx.client.GET("/api/histories");
+  if (error || !data) throw httpError(response, error);
+  const histories = data as Array<{ id?: string; name?: string }>;
   // A history with no name is "Unnamed", not "": that is the word the other server
   // puts there, and `h.get("name", "Unnamed")` substitutes it for an ABSENT key
   // only -- a name Galaxy sent as null stays null, and an empty one stays empty.
@@ -70,7 +69,7 @@ export const listHistoryIdsOp: Operation<typeof input, Paged<HistoryRef>> = {
     count: out.items.length,
     pagination: wirePagination(out.pagination),
   }),
-  // server.py, list_history_ids: its own sentence over the same listing get_histories reads.
+  // server.py, list_history_ids: its own sentence over the listing it reads whole.
   failure: { shape: "bioblend-get", sentence: (text) => `Failed to list history IDs: ${text}` },
 };
 

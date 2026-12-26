@@ -96,9 +96,9 @@ const index = readJson<{ caseCount: number; cases: CaseEntry[] }>("index.json");
  *
  * The same rule the generator registers its mocks under: method and path must
  * match, every query parameter a route declares must match, and the most specific
- * matching route wins. The two implementations do not make the same requests --
- * bioblend asks Galaxy for a window and then counts unpaged, this side fetches
- * once and slices -- so the table answers questions rather than replaying a log.
+ * matching route wins. The two implementations do not always make the same requests
+ * -- a boolean goes out as `True` from requests and `true` from here -- so the table
+ * answers questions rather than replaying a log.
  */
 function replier(baseUrl: string, routes: Route[]): typeof fetch {
   type FetchInput = Parameters<typeof fetch>[0];

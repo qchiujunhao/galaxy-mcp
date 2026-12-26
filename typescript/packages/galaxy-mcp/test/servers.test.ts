@@ -38,9 +38,11 @@ function galaxy(name: string, seen: string[], count = 1): GalaxyContext {
     fetchImpl: async (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init);
       seen.push(`${request.method} ${new URL(request.url).host} ${request.headers.get("x-api-key")}`);
-      return Response.json(
-        Array.from({ length: count }, (_, index) => ({ id: `h-${name}${index ? `-${index}` : ""}`, name: `History on ${name}`, deleted: false })),
-      );
+      const url = new URL(request.url);
+      if (url.pathname === "/api/histories/count") return Response.json(count);
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      const rows = Array.from({ length: count }, (_, index) => ({ id: `h-${name}${index ? `-${index}` : ""}`, name: `History on ${name}`, deleted: false }));
+      return Response.json(rows.slice(offset, offset + Number(url.searchParams.get("limit") ?? count)));
     },
   });
 }
