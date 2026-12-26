@@ -22,7 +22,7 @@ const input = {
   offset: z.number()
     .int()
     .default(0)
-    .describe("Skip the first N workflows. Pass pagination.nextOffset for the next page."),
+    .describe("Skip the first N workflows. Pass pagination.next_offset for the next page."),
 };
 type In = { name?: string | null; published?: boolean; limit?: number; offset?: number };
 

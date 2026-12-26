@@ -6,6 +6,12 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### `offset` names the field a page returns
+
+The `offset` of nine listing and search operations said to pass `pagination.nextOffset`. The field in
+the result is `pagination.next_offset`, so a model or script that took the description literally found
+nothing there.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body

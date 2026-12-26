@@ -20,7 +20,7 @@ const input = {
   offset: z.number()
     .int()
     .default(0)
-    .describe("Skip the first N histories. Pass pagination.nextOffset to walk to the following page."),
+    .describe("Skip the first N histories. Pass pagination.next_offset to walk to the following page."),
   name: z
     .string()
     .nullish()

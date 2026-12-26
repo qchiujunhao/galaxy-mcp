@@ -27,7 +27,7 @@ const input = {
   offset: z.number()
     .int()
     .default(0)
-    .describe("Skip the first N matches. Pass pagination.nextOffset for the next page."),
+    .describe("Skip the first N matches. Pass pagination.next_offset for the next page."),
 };
 type In = { query: string; limit?: number; offset?: number };
 

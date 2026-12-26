@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { GalaxyValidationError } from "../../src/errors";
-import { paginate, paginationInfo, validatePagination } from "../../src/operations/pagination";
+import { allOperations } from "../../src/index";
+import {
+  paginate,
+  paginationInfo,
+  validatePagination,
+  wirePagination,
+} from "../../src/operations/pagination";
 
 describe("validatePagination", () => {
   it("rejects a limit over the ceiling, in the sentence the Python server uses", () => {
@@ -116,5 +122,20 @@ describe("paginationInfo", () => {
   it("raises a stale total to the floor the items in hand prove", () => {
     const info = paginationInfo({ total: 3, returned: 5, limit: 5, offset: 10, noun: "things" });
     expect(info.total).toBe(15);
+  });
+});
+
+describe("the offset descriptions", () => {
+  it("name fields the result has", () => {
+    const wire = wirePagination(
+      paginationInfo({ total: 3, returned: 1, limit: 1, offset: 0, noun: "things" }),
+    );
+    const named = allOperations.flatMap((op) =>
+      Object.values(op.input).flatMap((field) =>
+        [...(field.description ?? "").matchAll(/pagination\.(\w+)/g)].map((match) => match[1]!),
+      ),
+    );
+    expect(named.length).toBeGreaterThan(0);
+    for (const field of named) expect(Object.keys(wire)).toContain(field);
   });
 });

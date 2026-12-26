@@ -34,7 +34,7 @@ const input = {
   offset: z.number()
     .int()
     .default(0)
-    .describe("Skip the first N tools. Pass pagination.nextOffset for the next page."),
+    .describe("Skip the first N tools. Pass pagination.next_offset for the next page."),
 };
 type In = { active?: boolean; limit?: number; offset?: number };
 
