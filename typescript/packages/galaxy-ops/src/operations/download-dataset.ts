@@ -62,7 +62,13 @@ const input = {
     .describe(
       "Deprecated - use filePath for specific locations (default: true, ignored when filePath not provided)",
     ),
-  requireOkState: z.boolean().default(true).describe("Throw if dataset state != ok (default true)"),
+  requireOkState: z
+    .boolean()
+    .default(true)
+    .describe(
+      "Throw if dataset state != ok (default true); false downloads what Galaxy has in any state, " +
+        "waiting first for a running dataset to finish",
+    ),
 };
 
 type In = {
