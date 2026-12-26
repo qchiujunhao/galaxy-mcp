@@ -3131,7 +3131,7 @@ def update_history(
 
     NEXT STEPS:
     - View updated history: get_history_details(history_id)
-    - List all histories: get_histories()
+    - List histories: get_histories()
     """
     updates: dict[str, Any] = {
         "name": name,
@@ -3247,11 +3247,9 @@ def get_user() -> GalaxyResult:
 
 
 @mcp.tool(tags={"histories", "read", "core"})
-def get_histories(
-    limit: int | None = None, offset: int = 0, name: str | None = None
-) -> GalaxyResult:
+def get_histories(limit: int = 100, offset: int = 0, name: str | None = None) -> GalaxyResult:
     """
-    Get list of user's histories with optional pagination and filtering.
+    Get the user's histories, newest first, one page at a time, optionally only those of one name.
 
     Histories are Galaxy's primary organizational unit - each contains datasets,
     collections, and records of analyses. Most operations require a history_id.
@@ -3262,9 +3260,10 @@ def get_histories(
     3. Upload data or run tools in the selected history
 
     Args:
-        limit: Maximum histories to return. Default None returns all.
-               Use with offset for pagination on large history lists.
-        offset: Skip this many histories (for pagination). Default 0.
+        limit: Maximum histories to return per page (default 100). A page too large for
+               the output budget is cut short; pagination says where the next one starts.
+        offset: Skip this many histories (default 0). Pass pagination.next_offset to walk
+                to the following page.
         name: Return only histories with exactly this name. The match is exact and
               case-sensitive, not a substring: name="RNA" does not match
               "RNA-seq analysis".
@@ -3273,16 +3272,18 @@ def get_histories(
         GalaxyResult with:
         - data: List of history objects with id, name, update_time, etc.
         - count: Number of histories returned
-        - pagination: PaginationInfo when limit is specified
+        - pagination: Where the page sits, with the number of histories (of that name) in
+          total_items
 
-    Example - Get all histories:
+    Example - Get the newest histories:
         >>> get_histories()
         GalaxyResult(
             data=[
                 {"id": "abc123", "name": "RNA-seq Analysis", "update_time": "2024-01-15"},
                 {"id": "def456", "name": "ChIP-seq Data", "update_time": "2024-01-10"}
             ],
-            count=2
+            count=2,
+            pagination=PaginationInfo(total_items=2, has_next=False)
         )
 
     Example - Paginated with filter:
@@ -3298,54 +3299,48 @@ def get_histories(
     - Create new history: create_history("Analysis Name")
     - Upload data: upload_file(file_path, history_id)
     """
+    _validate_pagination(limit, offset)
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
 
     try:
-        # Filter first, then window. bioblend applies `name` client-side, AFTER Galaxy
-        # has already cut the window -- `[h for h in histories if h["name"] == name]`
-        # at the end of HistoryClient._get_histories -- so a name and a limit in the
-        # same call filter a page that was chosen before the filter ran: page one of
-        # name="B" over [A, B] came back empty while claiming there was more, and page
-        # two counted two matches where one history matched. Fetching the matches and
-        # windowing them here is also one request rather than two, because the count
-        # this tool has to report was already an unpaged fetch of the same thing.
-        matching = gi.histories.get_histories(name=name) or []
+        # Not bioblend's get_histories: it applies `name` to the page Galaxy already cut, so
+        # page one of name="B" over [A, B] would come back empty. Galaxy's own filter runs
+        # before the window, on the whole name, case and all.
+        matching = {} if name is None else {"q": "name", "qv": name}
+        window = gi.histories._get(params={**matching, "limit": limit, "offset": offset})
+        if not isinstance(window, list):
+            raise ValueError("the history index did not return a list")
 
-        # If pagination is used, describe the window
-        if limit is not None:
-            # A falsy limit means "no window" to bioblend (`if limit:`), which is why
-            # limit=0 has always returned everything; it now says so, reporting the
-            # page it actually returned instead of a window nothing could fit in.
-            page_size = limit or max(len(matching), 1)
-            # The same helper every other listing uses, so one sentence describes a
-            # page whichever tool returned it, and the navigation arithmetic cannot
-            # disagree from one tool to the next. The numbers are the ones the
-            # hand-written block computed, because the page is now a slice of the set
-            # it reports a total for.
-            page, pagination = _paginate(matching, limit=page_size, offset=offset, noun="histories")
+        # The index sends no total. A short page is the end of the list and says it by itself;
+        # past that Galaxy counts the user's histories, but not those of one name, so for a
+        # name the ids of the matches are counted here.
+        if len(window) < limit and (window or offset == 0):
+            total = offset + len(window)
+        elif name is None:
+            total = gi.histories._get(url=f"{gi.histories._make_url()}/count")
+            if not isinstance(total, int):
+                raise ValueError("the history count is not a number")
+        else:
+            ids = gi.histories._get(params={**matching, "keys": "id"})
+            if not isinstance(ids, list):
+                raise ValueError("the history index did not return a list")
+            total = len(ids)
 
-            return GalaxyResult(
+        return _budgeted_window(
+            window,
+            total_items=total,
+            limit=limit,
+            offset=offset,
+            noun="histories",
+            build=lambda page, pagination: GalaxyResult(
                 data=page,
                 success=True,
-                message=f"Retrieved {len(page)} of {len(matching)} histories",
+                message=f"Retrieved {len(page)} of {pagination.total_items} histories",
                 count=len(page),
                 pagination=pagination,
-            )
-        else:
-            # No window to describe, but an offset still skips. bioblend handed this
-            # branch's offset to Galaxy and the caller got the rest of the list back,
-            # so fetching unpaged has to do the skipping here or the argument stops
-            # meaning anything. Still no pagination block, as before. A negative
-            # offset is left alone rather than read as "count back from the end",
-            # which is what a bare slice would quietly turn it into.
-            rest = matching[offset:] if offset > 0 else matching
-            return GalaxyResult(
-                data=rest,
-                success=True,
-                message=f"Retrieved {len(rest)} histories",
-                count=len(rest),
-            )
+            ),
+        )
     except Exception as e:
         raise ValueError(
             f"Failed to get histories: {str(e)}. "

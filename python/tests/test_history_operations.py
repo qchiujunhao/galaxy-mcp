@@ -4,10 +4,13 @@ Test history-related operations
 
 import asyncio
 import contextlib
+import json
 from unittest.mock import Mock, patch
 
 import bioblend
 import pytest
+import responses
+from bioblend.galaxy import GalaxyInstance
 
 from .test_helpers import (
     galaxy_state,
@@ -56,32 +59,73 @@ def galaxy_contents(rows):
         yield asked
 
 
+@contextlib.contextmanager
+def galaxy_histories(rows):
+    """A connected Galaxy whose user has these histories, newest first.
+
+    The index filters by the q/qv pair before it cuts the window, returns only ``keys`` when
+    asked to, and sends no total; the count takes no filter. Yields the requests made.
+    """
+    asked = []
+
+    def index(request):
+        params = request.params
+        asked.append(("/api/histories", dict(params)))
+        matching = [row for row in rows if "q" not in params or row[params["q"]] == params["qv"]]
+        offset = int(params.get("offset", 0))
+        page = matching[offset:][: int(params["limit"]) if "limit" in params else None]
+        if "keys" in params:
+            page = [{key: row[key] for key in params["keys"].split(",")} for row in page]
+        return 200, {}, json.dumps(page)
+
+    def count(request):
+        asked.append(("/api/histories/count", dict(request.params)))
+        return 200, {}, json.dumps(len(rows))
+
+    gi = GalaxyInstance("https://galaxy.example", "test_key")
+    with (
+        responses.RequestsMock(assert_all_requests_are_fired=False) as galaxy,
+        patch.dict(galaxy_state, {"connected": True, "gi": gi}),
+    ):
+        galaxy.add_callback("GET", "https://galaxy.example/api/histories", index)
+        galaxy.add_callback("GET", "https://galaxy.example/api/histories/count", count)
+        yield asked
+
+
+def _histories(count):
+    return [{"id": f"h{i}", "name": f"History {i}"} for i in range(count)]
+
+
 class TestHistoryOperations:
     """Test history operations"""
 
-    def test_get_histories_fn(self, mcp_server_instance, mock_galaxy_instance):
-        """Test get_histories returns paginated results"""
-        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+    def test_get_histories_fn(self):
+        """With no limit the newest 100 are fetched, and Galaxy counts the rest."""
+        rows = _histories(250)
+        with galaxy_histories(rows) as asked:
             result = get_histories_fn()
 
-            assert result.success is True
-            assert result.count == 2
-            assert len(result.data) == 2
-            assert result.data[0]["id"] == "test_history_1"
-            assert result.data[0]["name"] == "Test History 1"
-            # No pagination when limit is not specified
-            assert result.pagination is None
+        assert result.success is True
+        assert result.data == rows[:100]
+        assert result.count == 100
+        assert result.message == "Retrieved 100 of 250 histories"
+        assert result.pagination.total_items == 250
+        assert result.pagination.next_offset == 100
+        assert asked == [
+            ("/api/histories", {"limit": "100", "offset": "0"}),
+            ("/api/histories/count", {}),
+        ]
 
-    def test_get_histories_empty(self, mock_galaxy_instance):
+    def test_get_histories_empty(self):
         """Test get_histories with no histories"""
-        mock_galaxy_instance.histories.get_histories.return_value = []
-
-        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+        with galaxy_histories([]) as asked:
             result = get_histories_fn()
 
-            assert result.success is True
-            assert result.data == []
-            assert result.count == 0
+        assert result.success is True
+        assert result.data == []
+        assert result.count == 0
+        assert result.pagination.total_items == 0
+        assert len(asked) == 1
 
     def test_list_history_ids_fn(self, mock_galaxy_instance):
         """Test list_history_ids returns simplified list"""
@@ -416,21 +460,11 @@ class TestSharedPaginationWording:
     branches, and next_offset that follows what was actually returned.
     """
 
-    def _histories(self, count):
-        return [{"id": f"h{i}", "name": f"History {i}"} for i in range(count)]
-
     def _contents(self, count):
         return [{"id": f"d{i}", "hid": i, "visible": True, "deleted": False} for i in range(count)]
 
-    def test_get_histories_page_reads_like_the_others(self, mock_galaxy_instance):
-        everything = self._histories(25)
-        mock_galaxy_instance.histories.get_histories.side_effect = (
-            lambda limit=None, offset=0, name=None: (
-                everything[offset : offset + limit] if limit is not None else everything
-            )
-        )
-
-        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+    def test_get_histories_page_reads_like_the_others(self):
+        with galaxy_histories(_histories(25)):
             result = get_histories_fn(limit=10, offset=10)
 
         assert result.pagination.helper_text == (
@@ -439,15 +473,8 @@ class TestSharedPaginationWording:
         assert result.pagination.next_offset == 20
         assert result.pagination.previous_offset == 0
 
-    def test_get_histories_last_page(self, mock_galaxy_instance):
-        everything = self._histories(25)
-        mock_galaxy_instance.histories.get_histories.side_effect = (
-            lambda limit=None, offset=0, name=None: (
-                everything[offset : offset + limit] if limit is not None else everything
-            )
-        )
-
-        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+    def test_get_histories_last_page(self):
+        with galaxy_histories(_histories(25)) as asked:
             result = get_histories_fn(limit=10, offset=20)
 
         assert result.pagination.helper_text == (
@@ -455,30 +482,16 @@ class TestSharedPaginationWording:
         )
         assert result.pagination.has_next is False
         assert result.pagination.next_offset is None
+        # A short page is the end of the list, so nothing is asked to count it.
+        assert asked == [("/api/histories", {"limit": "10", "offset": "20"})]
 
-    def test_get_histories_past_the_end(self, mock_galaxy_instance):
-        everything = self._histories(5)
-        mock_galaxy_instance.histories.get_histories.side_effect = (
-            lambda limit=None, offset=0, name=None: (
-                everything[offset : offset + limit] if limit is not None else everything
-            )
-        )
-
-        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+    def test_get_histories_past_the_end(self):
+        with galaxy_histories(_histories(5)):
             result = get_histories_fn(limit=10, offset=50)
 
         assert result.pagination.helper_text == (
             "offset 50 is past the end of 5 histories; use a smaller offset"
         )
-
-    def test_get_histories_without_a_limit_has_no_page_to_describe(self, mock_galaxy_instance):
-        mock_galaxy_instance.histories.get_histories.return_value = self._histories(3)
-
-        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
-            result = get_histories_fn()
-
-        assert result.pagination is None
-        assert result.count == 3
 
     def test_get_history_contents_page_reads_like_the_others(self, mock_galaxy_instance):
         rows = self._contents(25)
@@ -528,45 +541,20 @@ class TestSharedPaginationWording:
         )
 
 
-def _bioblend_get_histories(everything):
-    """bioblend's own order of operations, which is the whole point of these tests.
-
-    ``HistoryClient._get_histories`` sends limit and offset to Galaxy and then runs
-    ``[h for h in histories if h["name"] == name]`` over whatever came back, so the
-    name filter sees a window that was chosen before the filter existed. A falsy
-    limit or offset is not sent at all (``if limit:``).
-    """
-
-    def get_histories(limit=None, offset=0, name=None, **_kwargs):
-        window = everything
-        if offset:
-            window = window[offset:]
-        if limit:
-            window = window[:limit]
-        if name is not None:
-            window = [h for h in window if h["name"] == name]
-        return list(window)
-
-    return get_histories
-
-
 class TestNameFilterPagesTheMatches:
     """A name filter has to run before the window, or the window cannot page it.
 
     bioblend filters the page Galaxy already cut, so asking for one name and one
     page at a time used to answer from the wrong set: page one of ``name="B"``
     over ``[A, B]`` came back empty and claimed there was more, and page two
-    reported a total of two matches when only one history matched. The tool fetches
-    the matches and windows them itself now, so count, total and the navigation all
-    describe the same set.
+    reported a total of two matches when only one history matched. Galaxy filters
+    before it cuts, so count, total and the navigation all describe the same set.
     """
 
     AB = [{"id": "hA", "name": "A"}, {"id": "hB", "name": "B"}]
 
-    def test_first_page_of_a_name_filter_holds_the_match(self, mock_galaxy_instance):
-        mock_galaxy_instance.histories.get_histories.side_effect = _bioblend_get_histories(self.AB)
-
-        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+    def test_first_page_of_a_name_filter_holds_the_match(self):
+        with galaxy_histories(self.AB) as asked:
             result = get_histories_fn(limit=1, offset=0, name="B")
 
         assert result.count == 1
@@ -574,79 +562,84 @@ class TestNameFilterPagesTheMatches:
         assert result.pagination.total_items == 1
         assert result.pagination.has_next is False
         assert result.pagination.next_offset is None
+        # Galaxy's own count takes no filter, so the matches are counted by their ids.
+        assert asked == [
+            ("/api/histories", {"q": "name", "qv": "B", "limit": "1", "offset": "0"}),
+            ("/api/histories", {"q": "name", "qv": "B", "keys": "id"}),
+        ]
 
-    def test_second_page_of_a_name_filter_counts_only_the_matches(self, mock_galaxy_instance):
-        mock_galaxy_instance.histories.get_histories.side_effect = _bioblend_get_histories(self.AB)
-
-        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+    def test_second_page_of_a_name_filter_counts_only_the_matches(self):
+        with galaxy_histories(self.AB):
             result = get_histories_fn(limit=1, offset=1, name="B")
 
         # One history matches, so the total is one however far past the end the
-        # caller asked. The shared helper's floor -- items in hand prove a total at
-        # least offset + returned -- was reading a window that belonged to a
-        # different set, and reported two.
+        # caller asked.
         assert result.pagination.total_items == 1
         assert result.pagination.has_next is False
         assert result.pagination.previous_offset == 0
         assert result.data == []
 
-    def test_a_zero_limit_describes_the_page_it_actually_returns(self, mock_galaxy_instance):
-        one = [{"id": "hA", "name": "A"}]
-        mock_galaxy_instance.histories.get_histories.side_effect = _bioblend_get_histories(one)
-
-        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
-            result = get_histories_fn(limit=0, offset=0)
-
-        # bioblend drops a falsy limit, so zero has always meant "no window" and
-        # has always returned everything. What it used to report was limit=0, a
-        # window no page could fit in.
-        assert [h["id"] for h in result.data] == ["hA"]
-        assert result.pagination.limit == 1
-        assert result.pagination.has_next is False
-        assert result.pagination.next_offset is None
-
-
-class TestTheNoLimitBranchStillSkips:
-    """An offset with no limit skips, the way it did before the unpaged fetch.
-
-    bioblend sent this branch's offset to Galaxy (``if offset:``) and the caller
-    got the rest of the list back. Fetching unpaged so the name filter can run
-    first took the skipping away with it, and ``[A, B]`` with ``offset=1`` started
-    answering with both histories.
-    """
-
-    AB = [{"id": "hA", "name": "A"}, {"id": "hB", "name": "B"}]
-
-    def test_an_offset_without_a_limit_skips_the_histories_before_it(self, mock_galaxy_instance):
-        mock_galaxy_instance.histories.get_histories.side_effect = _bioblend_get_histories(self.AB)
-
-        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
-            result = get_histories_fn(offset=1)
-
-        assert [h["id"] for h in result.data] == ["hB"]
-        assert result.count == 1
-        assert result.message == "Retrieved 1 histories"
-        # Still the branch with nothing to describe: no window was asked for.
-        assert result.pagination is None
-
-    def test_an_offset_past_the_end_without_a_limit_is_empty(self, mock_galaxy_instance):
-        mock_galaxy_instance.histories.get_histories.side_effect = _bioblend_get_histories(self.AB)
-
-        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
-            result = get_histories_fn(offset=5)
+    def test_an_empty_name_is_still_a_filter(self):
+        with galaxy_histories(self.AB) as asked:
+            result = get_histories_fn(name="")
 
         assert result.data == []
-        assert result.count == 0
-        assert result.pagination is None
+        assert asked[0][1]["qv"] == ""
 
-    def test_no_offset_still_returns_everything(self, mock_galaxy_instance):
-        mock_galaxy_instance.histories.get_histories.side_effect = _bioblend_get_histories(self.AB)
 
-        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
-            result = get_histories_fn()
+class TestGetHistoriesWindow:
+    def test_an_offset_without_a_limit_skips_the_histories_before_it(self):
+        with galaxy_histories(_histories(2)):
+            result = get_histories_fn(offset=1)
 
-        assert [h["id"] for h in result.data] == ["hA", "hB"]
-        assert result.count == 2
+        assert [h["id"] for h in result.data] == ["h1"]
+        assert result.message == "Retrieved 1 of 2 histories"
+
+    def test_a_page_over_the_output_budget_is_cut_and_the_walk_misses_nothing(self):
+        rows = [{"id": f"h{i}", "name": "n" * 1000} for i in range(130)]
+        with galaxy_histories(rows):
+            first = get_histories_fn()
+            seen = [h["id"] for h in first.data]
+            page = first
+            while page.pagination.has_next:
+                page = get_histories_fn(offset=page.pagination.next_offset)
+                seen += [h["id"] for h in page.data]
+
+        assert first.count < 100
+        assert "cut short to fit the output budget" in first.pagination.helper_text
+        assert first.pagination.total_items == 130
+        assert seen == [h["id"] for h in rows]
+
+    @pytest.mark.parametrize(
+        ("window", "sentence"),
+        [
+            ({"limit": 0}, "limit must be at least 1 (got 0)"),
+            ({"offset": -1}, "offset must be 0 or greater (got -1)"),
+        ],
+    )
+    def test_a_window_that_is_not_one_is_refused_before_any_request(self, window, sentence):
+        with galaxy_histories(_histories(2)) as asked:
+            with pytest.raises(ValueError) as caught:
+                get_histories_fn(**window)
+
+        assert str(caught.value) == sentence
+        assert asked == []
+
+    @pytest.mark.parametrize(
+        ("replies", "name", "reason"),
+        [
+            ([{}], None, "the history index did not return a list"),
+            ([[{"id": "h0"}], {}], None, "the history count is not a number"),
+            ([[{"id": "h0"}], {}], "A", "the history index did not return a list"),
+        ],
+    )
+    def test_a_reply_of_another_shape_is_refused(self, replies, name, reason):
+        with galaxy_histories([]):
+            with (
+                patch.object(galaxy_state["gi"].histories, "_get", side_effect=replies),
+                pytest.raises(ValueError, match=f"^Failed to get histories: {reason}"),
+            ):
+                get_histories_fn(limit=1, name=name)
 
 
 class TestGetHistoryContentsRefusesAWindowThatIsNotOne:
@@ -748,10 +741,9 @@ class TestBothHistoryListingsKeepTheirNumbers:
 
     The grid is non-negative on purpose, and that is now a precondition rather
     than a choice of examples: the arithmetic written out below holds for a window
-    that starts at or after zero and asks for at least one item, and
-    get_history_contents refuses anything else outright (get_histories' name
-    filter and unpaged fetch keep it inside the same range). A window from outside
-    it has no correct answer to compare against.
+    that starts at or after zero and asks for at least one item, and both tools
+    refuse anything else outright. A window from outside it has no correct answer
+    to compare against.
     """
 
     @staticmethod
@@ -790,14 +782,10 @@ class TestBothHistoryListingsKeepTheirNumbers:
         (0, 10, 0),
     ]
 
-    def test_get_histories(self, mock_galaxy_instance):
+    def test_get_histories(self):
         for total, limit, offset in self.GRID:
             everything = [{"id": f"h{i}", "name": "same"} for i in range(total)]
-            mock_galaxy_instance.histories.get_histories.side_effect = _bioblend_get_histories(
-                everything
-            )
-
-            with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+            with galaxy_histories(everything):
                 plain = get_histories_fn(limit=limit, offset=offset)
                 filtered = get_histories_fn(limit=limit, offset=offset, name="same")
 
@@ -806,18 +794,14 @@ class TestBothHistoryListingsKeepTheirNumbers:
             # And a name every history carries pages exactly like no name at all.
             assert self._seen(filtered.pagination) == expected, (total, limit, offset)
 
-    def test_get_histories_with_a_name_only_some_histories_carry(self, mock_galaxy_instance):
+    def test_get_histories_with_a_name_only_some_histories_carry(self):
         everything = [
             {"id": f"h{i}", "name": "pick" if i % 8 == 0 else f"History {i}"} for i in range(25)
         ]
         matches = 4  # i = 0, 8, 16, 24
 
         for limit, offset in [(2, 0), (2, 2), (2, 4), (10, 0), (1, 3)]:
-            mock_galaxy_instance.histories.get_histories.side_effect = _bioblend_get_histories(
-                everything
-            )
-
-            with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+            with galaxy_histories(everything):
                 result = get_histories_fn(limit=limit, offset=offset, name="pick")
 
             # The set being paged is the matching one, so the arithmetic is the same
