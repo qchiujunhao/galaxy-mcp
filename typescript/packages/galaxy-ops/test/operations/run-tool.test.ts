@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { runToolOp, runTool } from "../../src/operations/run-tool";
 import { mockClient } from "../util/mock-client";
+import { GalaxyValidationError } from "../../src/errors";
 import { DEFAULT_POLL } from "../../src/context";
 import type { GalaxyContext } from "../../src/context";
 
@@ -65,6 +66,24 @@ describe("run_tool", () => {
     expect(body?.inputs).toEqual(inputs);
     expect(runToolOp.input.inputs.description).toMatch(/'\|'/);
     expect(runToolOp.summary).not.toMatch(/nested \(no flat/);
+  });
+
+  it("refuses a misspelled name before anything is submitted", async () => {
+    let posted = false;
+    const client = mockClient({
+      GET: () => ({
+        data: { id: "fastqc", inputs: [{ name: "limits", type: "data" }] },
+        response: { status: 200 },
+      }),
+      POST: () => {
+        posted = true;
+        return { data: SUBMISSION, response: { status: 200 } };
+      },
+    });
+    const run = runTool({ toolId: "fastqc", historyId: "h1", inputs: { limit: 5 } }, ctxWith(client));
+    await expect(run).rejects.toBeInstanceOf(GalaxyValidationError);
+    await expect(run).rejects.toThrow("limit: is not a parameter of this tool");
+    expect(posted).toBe(false);
   });
 
   it("sends a pinned version in the payload, where Galaxy reads it", async () => {

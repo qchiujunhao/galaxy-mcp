@@ -8,9 +8,6 @@ from unittest.mock import MagicMock, Mock, call, patch
 import bioblend
 import pytest
 
-from galaxy_mcp.server import _supplies_a_reference
-from galaxy_mcp.tool_inputs import check_tool_inputs
-
 from .test_helpers import (
     galaxy_state,
     get_tool_citations_fn,
@@ -369,7 +366,7 @@ class TestToolOperations:
 
         with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
             with pytest.raises(ValueError) as exc:
-                run_tool_fn("hist1", "cat1", {"input": {"src": "hda", "id": "d1"}})
+                run_tool_fn("hist1", "cat1", {"input1": {"src": "hda", "id": "d1"}})
 
         msg = str(exc.value)
         assert "input1" in msg  # real param name surfaced
@@ -432,7 +429,7 @@ class TestToolOperations:
 
         async def _dispatch():
             return await mcp.call_tool(
-                "run_tool", {"history_id": "h1", "tool_id": "cat1", "inputs": {"wrong": "x"}}
+                "run_tool", {"history_id": "h1", "tool_id": "cat1", "inputs": {"input1": "x"}}
             )
 
         with patch(
@@ -483,7 +480,7 @@ class TestToolOperations:
         )
         with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
             with pytest.raises(ValueError) as exc:
-                run_user_tool_fn("hist1", "uuid-123", {"wrong": "x"})
+                run_user_tool_fn("hist1", "uuid-123", {"in": "x"})
 
         msg = str(exc.value)
         assert "not a sign" in msg.lower()
@@ -612,12 +609,41 @@ class TestRunToolInputPreflight:
         assert result.success is True
         mock_galaxy_instance.tools.run_tool.assert_called_once()
 
-    def test_a_scalar_only_run_does_not_fetch_the_schema(self, mock_galaxy_instance):
-        """io_details builds the whole tool form server-side; nothing here needs it."""
+    def test_a_misspelled_scalar_is_not_submitted(self, mock_galaxy_instance):
+        """Galaxy would start the job with the default and report success."""
+        schema = {**self.SCHEMA, "inputs": [{"name": "threshold", "type": "integer"}]}
+
+        with self._connected(mock_galaxy_instance, schema):
+            with pytest.raises(ValueError) as exc:
+                run_tool_fn("hist1", "cat1", {"treshold": 5})
+
+        msg = str(exc.value)
+        assert "treshold: is not a parameter of this tool" in msg
+        assert "Parameters of this tool: 'threshold'" in msg
+        mock_galaxy_instance.tools.run_tool.assert_not_called()
+
+    def test_a_parameter_added_since_the_schema_was_cached_is_not_refused(
+        self, mock_galaxy_instance
+    ):
+        upgraded = {
+            **self.SCHEMA,
+            "inputs": [*self.SCHEMA["inputs"], {"name": "n", "type": "text"}],
+        }
+        mock_galaxy_instance.tools.run_tool.return_value = {"jobs": [], "outputs": []}
+        mock_galaxy_instance.tools.show_tool.side_effect = [self.SCHEMA, upgraded]
+
+        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+            run_tool_fn("hist1", "cat1", {"input1": {"src": "hda", "id": "d1"}})
+            result = run_tool_fn("hist1", "cat1", {"n": "x"})
+
+        assert result.success is True
+        assert mock_galaxy_instance.tools.show_tool.call_count == 2
+
+    def test_a_run_without_inputs_does_not_fetch_the_schema(self, mock_galaxy_instance):
         mock_galaxy_instance.tools.run_tool.return_value = {"jobs": [], "outputs": []}
 
         with self._connected(mock_galaxy_instance):
-            result = run_tool_fn("hist1", "cat1", {"threshold": 5, "label": "run one"})
+            result = run_tool_fn("hist1", "cat1", {})
 
         assert result.success is True
         assert "not pre-checked" not in result.message
@@ -690,7 +716,6 @@ class TestRunToolInputPreflight:
         mock_galaxy_instance.tools.run_tool.assert_called_once()
 
     def test_deeply_nested_inputs_do_not_escape_as_a_traceback(self, mock_galaxy_instance):
-        """The decision to skip the fetch is part of the preflight, so it needs the net too."""
         deep: dict = {}
         cursor = deep
         for _ in range(5000):
@@ -702,7 +727,6 @@ class TestRunToolInputPreflight:
             result = run_tool_fn("hist1", "cat1", {"input1": deep})
 
         assert result.success is True
-        assert "not pre-checked" in result.message
         mock_galaxy_instance.tools.run_tool.assert_called_once()
 
     def test_a_schema_for_another_version_is_not_used_to_reject(self, mock_galaxy_instance):
@@ -765,23 +789,20 @@ class TestRunToolInputPreflight:
         mock_galaxy_instance.tools.run_tool.assert_called_once()
 
     def test_post_hoc_400_names_the_bad_parameter_name(self, mock_galaxy_instance):
-        """Galaxy rejected it; say which input looks wrong instead of only dumping."""
+        """The schema could not be read before the run and can be after the refusal."""
         mock_galaxy_instance.tools.run_tool.side_effect = bioblend.ConnectionError(
             "Unexpected HTTP status code: 400", body="kwd not provided", status_code=400
         )
         mock_galaxy_instance.tools.get_tool_tests.return_value = []
 
         with self._connected(mock_galaxy_instance):
+            mock_galaxy_instance.tools.show_tool.side_effect = [Exception("boom"), self.SCHEMA]
             with pytest.raises(ValueError) as exc:
                 run_tool_fn("hist1", "cat1", {"typo_name": {"src": "hda", "id": "d1"}})
 
         msg = str(exc.value)
-        # An unmodelled key is a lead, not a verdict: a key absent from the schema may
-        # still be one Galaxy reads itself, so the wording must not call it a typo.
-        assert "not in this tool's parameter list" in msg
-        assert "outside the tool schema" in msg
-        assert "typo_name" in msg
-        assert "are wrong" not in msg
+        assert "these are wrong" in msg
+        assert "typo_name: is not a parameter of this tool" in msg
 
 
 class TestRunUserToolInputPreflight:
@@ -818,6 +839,15 @@ class TestRunUserToolInputPreflight:
         # Not re-wrapped as "Run user tool failed: ..." -- the preflight message stands.
         assert msg.startswith("Tool inputs failed validation")
         assert "Context: history_id" not in msg
+        mock_galaxy_instance.make_post_request.assert_not_called()
+
+    def test_a_misspelled_name_is_not_submitted(self, mock_galaxy_instance):
+        self._resolve(mock_galaxy_instance)
+
+        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+            with pytest.raises(ValueError, match="in_1: is not a parameter of this tool"):
+                run_user_tool_fn("hist1", "uuid-1", {"in_1": {"src": "hda", "id": "d1"}})
+
         mock_galaxy_instance.make_post_request.assert_not_called()
 
     def test_the_check_costs_no_extra_request(self, mock_galaxy_instance):
@@ -1165,88 +1195,6 @@ class TestOnlyTheSelectedCaseIsChecked:
 
         assert "c|d" in str(exc.value)
         mock_galaxy_instance.tools.run_tool.assert_not_called()
-
-
-class TestTheSkipNeverHidesAReject:
-    """The preflight skips a schema fetch when nothing carries `src`.
-
-    That is only safe if the checker could not have rejected such inputs anyway.
-    Rather than argue it, walk every combination of a schema, a key shape and a
-    value shape and assert the two never disagree.
-    """
-
-    SCHEMAS = [
-        {"id": "t", "inputs": [{"name": "p", "type": "data", "multiple": False}]},
-        {"id": "t", "inputs": [{"name": "p", "type": "data", "multiple": True}]},
-        {"id": "t", "inputs": [{"name": "p", "type": "data_collection"}]},
-        {"id": "t", "inputs": [{"name": "p", "type": "text"}]},
-        {
-            "id": "t",
-            "inputs": [
-                {
-                    "name": "c",
-                    "type": "conditional",
-                    "cases": [
-                        {
-                            "value": "a",
-                            "inputs": [{"name": "p", "type": "data", "multiple": False}],
-                        }
-                    ],
-                }
-            ],
-        },
-    ]
-    VALUES = [
-        5,
-        "hello",
-        None,
-        [],
-        {},
-        [1, 2],
-        {"src": "hda", "id": "d"},
-        {"src": "hdca", "id": "c"},
-        {"src": "ldda", "id": "l"},
-        {"src": "dce", "id": "e"},
-        [{"src": "hda", "id": "d"}],
-        [{"src": "hdca", "id": "c"}],
-        [{"src": "hda", "id": "d"}, {"src": "hdca", "id": "c"}],
-        {"batch": True, "values": [{"src": "hdca", "id": "c"}]},
-        {"nested": {"src": "hda", "id": "d"}},
-        {"src": 5, "id": "x"},
-        {"id": "x"},
-    ]
-
-    def test_a_skipped_check_would_never_have_rejected_anything(self):
-        hidden = []
-        for schema in self.SCHEMAS:
-            for key in ("p", "c|p", "unknown"):
-                for value in self.VALUES:
-                    inputs = {key: value}
-                    if _supplies_a_reference(inputs):
-                        continue
-                    if check_tool_inputs(schema, inputs)["rejects"]:
-                        hidden.append((key, value))
-
-        assert hidden == []
-
-    def test_the_skip_and_the_checker_ask_the_same_question(self, monkeypatch):
-        """The sweep above only holds while both sides mean the same by "reference".
-
-        They share one predicate rather than a copy each, which is what makes the
-        skip safe. Take the predicate away and both have to fall silent together; if
-        either grows its own idea of what a reference is, this fails.
-        """
-        reference = {"input1": {"src": "hdca", "id": "c1"}}
-        schema = {"id": "t", "inputs": [{"name": "input1", "type": "data", "multiple": False}]}
-
-        assert _supplies_a_reference(reference) is True
-        assert check_tool_inputs(schema, reference)["rejects"]
-
-        monkeypatch.setattr("galaxy_mcp.server.is_reference", lambda value: False)
-        monkeypatch.setattr("galaxy_mcp.tool_inputs.is_reference", lambda value: False)
-
-        assert _supplies_a_reference(reference) is False
-        assert check_tool_inputs(schema, reference)["rejects"] == []
 
 
 class TestGetToolCitations:

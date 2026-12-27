@@ -77,7 +77,7 @@ from galaxy_mcp.tool_inputs import (
     format_input_mismatch_error,
     format_input_rejects,
     is_input_related_error,
-    is_reference,
+    known_input_keys,
     schema_describes_tool,
     schema_has_inputs,
     summarize_tool_inputs,
@@ -854,31 +854,6 @@ def _get_tool_schema(
     return _TOOL_SCHEMA_CACHE[key]
 
 
-def _supplies_a_reference(inputs: Any) -> bool:
-    """Whether any supplied value could be a dataset or collection reference.
-
-    check_tool_inputs only ever rejects a value is_reference() recognises, at the
-    top level or inside a list, so a run made entirely of scalars has nothing to
-    check. Saying so here skips a show_tool(io_details=True), which builds the whole
-    tool form server-side and scans the caller's history for every data parameter.
-
-    It asks the same predicate the checker asks, rather than a second copy of it:
-    the skip is only safe while the two agree about what a reference is, and one
-    function is how that stays true.
-    """
-    if not isinstance(inputs, dict):
-        return False
-
-    def carries_src(value: Any) -> bool:
-        if isinstance(value, dict):
-            return is_reference(value) or any(carries_src(item) for item in value.values())
-        if isinstance(value, list):
-            return any(carries_src(item) for item in value)
-        return False
-
-    return any(carries_src(value) for value in inputs.values())
-
-
 def _schema_to_check(
     gi: GalaxyInstance, tool_id: str, *, tool_version: str | None = None, refresh: bool = False
 ) -> tuple[dict[str, Any], str | None]:
@@ -934,7 +909,7 @@ def _preflight_tool_inputs(
     does: a user-defined tool is scoped to its owner and never enters the global
     toolbox, so looking it up by id would just 404. A caller that holds one pays
     nothing, so its inputs are always checked; one that would have to fetch it
-    does so only when the inputs contain something checkable.
+    does so whenever there are inputs, because any key can be a misspelled one.
 
     ``tool_version`` is the version the run will ask Galaxy for. The schema is
     fetched and cached for that version, because a run pinned to one version has
@@ -944,7 +919,7 @@ def _preflight_tool_inputs(
     try:
         cached = False
         if schema is None:
-            if not _supplies_a_reference(inputs):
+            if not inputs:
                 return None
             cached = _tool_schema_key(gi, tool_id, tool_version) in _TOOL_SCHEMA_CACHE
             schema, unchecked = _schema_to_check(gi, tool_id, tool_version=tool_version)
@@ -955,7 +930,7 @@ def _preflight_tool_inputs(
 
         verdict = check_tool_inputs(schema, inputs)
 
-        if verdict["rejects"] and cached:
+        if (verdict["rejects"] or verdict["unknown"]) and cached:
             # A refusal must never rest on the cache. It has no expiry, so a tool
             # upgraded in place would go on failing a check the live definition
             # passes, for the life of the process. Read it again and believe that.
@@ -970,12 +945,17 @@ def _preflight_tool_inputs(
     except Exception as e:  # noqa: BLE001 -- reported, never allowed to block a run
         return f"the input check for '{tool_id}' failed ({e})"
 
-    if verdict["rejects"]:
+    if verdict["rejects"] or verdict["unknown"]:
         # A caller that handed us the definition is run_user_tool, and a user tool's
         # shape does not come back from the tool-template call the default hint names.
         hint = USER_TOOL_SHAPE_HINT if held_schema else SHAPE_HINT
         raise ToolInputValidationError(
-            format_input_rejects(tool_id, verdict["rejects"], shape_hint=hint)
+            format_input_rejects(
+                tool_id,
+                verdict["rejects"] + verdict["unknown"],
+                known_keys=known_input_keys(schema) if verdict["unknown"] else None,
+                shape_hint=hint,
+            )
         )
     return None
 
@@ -1039,9 +1019,13 @@ def _format_tool_input_error(
             # and never off a copy that could not be confirmed against the server.
             if schema_describes_tool(tool_id, schema):
                 verdict = check_tool_inputs(schema, inputs)
-                unmodelled = [w["param"] for w in verdict["warnings"]]
-                if not stale:
-                    detected = [f"  - {r['param']}: {r['reason']}" for r in verdict["rejects"]]
+                if stale:
+                    unmodelled = [u["param"] for u in verdict["unknown"]]
+                else:
+                    detected = [
+                        f"  - {r['param']}: {r['reason']}"
+                        for r in verdict["rejects"] + verdict["unknown"]
+                    ]
     if not held_schema:
         # Tests come from the toolbox too, so a tool that is not in it has none to ask for.
         with contextlib.suppress(Exception):
@@ -2781,9 +2765,9 @@ def run_tool(
     - "Dataset not found": Verify dataset_id exists in the history
 
     INPUT PREFLIGHT:
-    Supplied datasets and collections are checked against the tool's schema before
-    submitting. Passing a collection where a parameter takes one dataset is refused
-    with the fix, rather than sent on for Galaxy to reject.
+    Inputs are checked against the tool's schema before submitting. A key that is not
+    one of the tool's parameters is refused, because Galaxy would ignore it and run with
+    the default. So is a collection where a parameter takes one dataset.
     """
     note = _purpose_note(purpose, ITEM_PURPOSE_MAX_CHARS)
     state = ensure_connected()
@@ -6661,9 +6645,9 @@ def run_user_tool(
         GalaxyResult with job info and output dataset IDs.
 
     INPUT PREFLIGHT:
-    Supplied datasets and collections are checked against the tool's own definition
-    before submitting. Passing a collection where a parameter takes one dataset is
-    refused with the fix, rather than sent on for Galaxy to reject.
+    Inputs are checked against the tool's own definition before submitting. A key that
+    is not one of the tool's parameters is refused, because Galaxy would ignore it and
+    run with the default. So is a collection where a parameter takes one dataset.
 
     Example:
         >>> run_user_tool(

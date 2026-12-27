@@ -27,8 +27,8 @@ export interface ToolSubmission {
 // An opaque record handed to Galaxy as-is in its legacy input format, which is what the
 // other server sends: a parameter inside a section, conditional or repeat is one flat key
 // with the path joined by "|" ("advanced|threshold"), not a nested object. Galaxy's legacy
-// parser reads only the flat spelling, so a nested {advanced: {threshold}} is silently the
-// default. The nested 21.01 shape belongs to the queue-and-wait path, `executeToolRequest`.
+// parser reads only the flat spelling and drops every other key, which is why the names are
+// checked first (tool-preflight.ts). The nested 21.01 shape belongs to the queue-and-wait path, `executeToolRequest`.
 const input = {
   toolId: z.string().describe("Tool id, e.g. 'fastqc/0.74'"),
   historyId: z.string().describe("Encoded history id to run in"),
@@ -88,8 +88,8 @@ async function run(i: RunToolInput, ctx: GalaxyContext): Promise<ToolSubmission>
   // Refused before anything else is asked, as the other server refuses it before connecting.
   const note = purposeNote(i.purpose, ITEM_PURPOSE_MAX_CHARS);
   // Before anything is sent, and in this order, because that is the order over there: the
-  // schema read only when an input looks like a dataset, then the credentials lookup, then
-  // the run. The first two both decide a clause of the sentence the run answers with.
+  // schema read and the check of the input names, then the credentials lookup, then the run.
+  // The first two both decide a clause of the sentence the run answers with.
   const unchecked = await preflightToolInputs(ctx, i.toolId, i.inputs, {
     toolVersion: i.toolVersion,
   });

@@ -3850,12 +3850,10 @@ def run_tool_cases(add: AddCase) -> None:
 
     This tool queues and returns: the jobs come back in the "new" state and nothing
     here waits for them. Two things happen before the POST and neither shows in the
-    answer. Supplied inputs are checked against the tool's schema, but only when one
-    of them looks like a dataset reference -- a run made entirely of scalars skips the
-    lookup -- so the second case registers the schema and the first does not need it.
-    And stored credentials for the tool are looked up best-effort; this table answers
-    that lookup with nothing, so the run goes out without a credentials context, which
-    is what an ordinary tool run does.
+    answer. Supplied inputs are checked against the tool's schema, which is why every case
+    that sends any registers one. And stored credentials for the tool are looked up
+    best-effort; this table answers that lookup with nothing, so the run goes out without
+    a credentials context, which is what an ordinary tool run does.
     """
     submission = {
         "outputs": [
@@ -3887,18 +3885,6 @@ def run_tool_cases(add: AddCase) -> None:
         "produces_entry_points": False,
     }
     tools_post = route("/api/tools", submission, method="POST")
-    add(
-        "run_tool",
-        "scalar_inputs",
-        "nothing that looks like a dataset, so the schema is never fetched",
-        {
-            "history_id": "h0000",
-            "tool_id": "fastqc",
-            "inputs": {"contaminants": "", "limits": ""},
-        },
-        lambda: run_tool_fn("h0000", "fastqc", {"contaminants": "", "limits": ""}),
-        [tools_post],
-    )
     fastqc_schema = {
         "id": "fastqc",
         "name": "FastQC",
@@ -3910,9 +3896,29 @@ def run_tool_cases(add: AddCase) -> None:
                 "optional": False,
                 "multiple": False,
                 "extensions": ["fastqsanger"],
-            }
+            },
+            {"name": "contaminants", "type": "data", "optional": True, "multiple": False},
+            {"name": "limits", "type": "data", "optional": True, "multiple": False},
+            {
+                "name": "advanced",
+                "type": "section",
+                "inputs": [{"name": "threshold", "type": "integer", "optional": True}],
+            },
         ],
     }
+    read_schema = route("/api/tools/fastqc", fastqc_schema)
+    add(
+        "run_tool",
+        "scalar_inputs",
+        "no dataset among the inputs, whose names are still checked against the schema",
+        {
+            "history_id": "h0000",
+            "tool_id": "fastqc",
+            "inputs": {"contaminants": "", "limits": ""},
+        },
+        lambda: run_tool_fn("h0000", "fastqc", {"contaminants": "", "limits": ""}),
+        [read_schema, tools_post],
+    )
     run_note = "AI assistant: Check read quality before trimming"
     mapped_input = {"input_file": {"batch": True, "values": [{"src": "hdca", "id": "c0000010"}]}}
     mapped = {
@@ -4037,6 +4043,7 @@ def run_tool_cases(add: AddCase) -> None:
         },
         lambda: run_tool_fn("h0000", "fastqc", {"contaminants": ""}),
         [
+            read_schema,
             route("/api/users/current", {"id": "u0000001", "username": "curator"}),
             route(
                 "/api/users/u0000001/credentials",
@@ -4066,7 +4073,7 @@ def run_tool_cases(add: AddCase) -> None:
             "inputs": {"advanced|threshold": 9, "contaminants": ""},
         },
         lambda: run_tool_fn("h0000", "fastqc", {"advanced|threshold": 9, "contaminants": ""}),
-        [tools_post],
+        [read_schema, tools_post],
     )
     add(
         "run_tool",
@@ -4079,7 +4086,7 @@ def run_tool_cases(add: AddCase) -> None:
             "tool_version": "0.74+galaxy1",
         },
         lambda: run_tool_fn("h0000", "fastqc", {"contaminants": ""}, tool_version="0.74+galaxy1"),
-        [tools_post],
+        [read_schema, tools_post],
     )
     # Asking for a version does not make it so: Galaxy's toolbox falls back to an
     # installed one, and only the jobs say which ran. Two more branches of that
@@ -4095,7 +4102,7 @@ def run_tool_cases(add: AddCase) -> None:
             "tool_version": "0.72",
         },
         lambda: run_tool_fn("h0000", "fastqc", {"contaminants": ""}, tool_version="0.72"),
-        [tools_post],
+        [read_schema, tools_post],
     )
     add(
         "run_tool",
@@ -4109,6 +4116,7 @@ def run_tool_cases(add: AddCase) -> None:
         },
         lambda: run_tool_fn("h0000", "fastqc", {"contaminants": ""}, tool_version="0.74+galaxy1"),
         [
+            read_schema,
             route(
                 "/api/tools",
                 {
@@ -4118,7 +4126,7 @@ def run_tool_cases(add: AddCase) -> None:
                     ],
                 },
                 method="POST",
-            )
+            ),
         ],
     )
 
@@ -4918,6 +4926,63 @@ def http_failure_cases(add: AddFailure) -> None:
         "the uuid lookup refused, before anything is submitted",
         {"history_id": "h0001", "tool_uuid": "u0000403", "inputs": {}},
         [fail("/api/unprivileged_tools/u0000403", 403, DENIED)],
+    )
+    add(
+        "run_tool",
+        "unknown_input_names",
+        "a misspelled name, a parameter without its section and a section given as one object: "
+        "Galaxy would run with the defaults, so nothing is submitted",
+        {
+            "history_id": "h0001",
+            "tool_id": "named1",
+            "inputs": {"contaminents": "", "threshold": 9, "advanced": {"threshold": 9}},
+        },
+        [
+            route(
+                "/api/tools/named1",
+                {
+                    "id": "named1",
+                    "version": "1.0",
+                    "inputs": [
+                        {"name": "contaminants", "type": "data", "optional": True},
+                        {
+                            "name": "advanced",
+                            "type": "section",
+                            "inputs": [{"name": "threshold", "type": "integer"}],
+                        },
+                        {
+                            "name": "queries",
+                            "type": "repeat",
+                            "inputs": [{"name": "input2", "type": "data"}],
+                        },
+                    ],
+                },
+            )
+        ],
+    )
+    add(
+        "run_user_tool",
+        "unknown_input_name",
+        "a misspelled name, refused against the definition the lookup returned",
+        {
+            "history_id": "h0001",
+            "tool_uuid": "61d15277-a911-45ef-aa66-538514657405",
+            "inputs": {"treshold": 5},
+        },
+        [
+            route(
+                "/api/unprivileged_tools/61d15277-a911-45ef-aa66-538514657405",
+                {
+                    "tool_id": "row_filter",
+                    "representation": {
+                        "class": "GalaxyUserTool",
+                        "id": "row_filter",
+                        "version": "0.1.0",
+                        "inputs": [{"name": "threshold", "type": "integer"}],
+                    },
+                },
+            )
+        ],
     )
     # -- one invocation that is not there ----------------------------------
     add(

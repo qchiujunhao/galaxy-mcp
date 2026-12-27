@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { knownInputKeys, unknownInputKeys, formatUnknownInputs } from "../src/tool-inputs";
 import { buildInputTemplate, summarizeToolInputs } from "../src/tool-inputs";
 
 /**
@@ -246,5 +247,112 @@ describe("summarizeToolInputs", () => {
 
   it("returns empty array for empty inputs", () => {
     expect(summarizeToolInputs([])).toEqual([]);
+  });
+});
+
+describe("unknownInputKeys", () => {
+  const GROUPS = {
+    id: "t",
+    inputs: [
+      { name: "adv", type: "section", inputs: [{ name: "min_len", type: "integer" }] },
+      {
+        name: "mode",
+        type: "conditional",
+        test_param: { name: "sel", type: "select" },
+        cases: [
+          { value: "a", inputs: [{ name: "ref", type: "data" }] },
+          { value: "b", inputs: [{ name: "genome", type: "text" }] },
+        ],
+      },
+      { name: "rep", type: "repeat", inputs: [{ name: "x", type: "text" }] },
+    ],
+  };
+  const unknown = (schema: Record<string, unknown>, inputs: Record<string, unknown>) =>
+    Object.fromEntries(unknownInputKeys(schema, inputs).map((u) => [u.param, u.reason]));
+
+  it("knows every key the tool has, in any case and at any repeat index", () => {
+    const inputs = {
+      "adv|min_len": 5,
+      "mode|sel": "a",
+      "mode|ref": { src: "hda", id: "d1" },
+      "mode|genome": "hg38",
+      "rep_0|x": "p",
+      "rep_7|x": "q",
+      "rep_0|x|__identifier__": "sample",
+    };
+    expect(unknown(GROUPS, inputs)).toEqual({});
+    expect(knownInputKeys(GROUPS)).toEqual(["adv|min_len", "mode|sel", "mode|ref", "mode|genome", "rep_0|x"]);
+  });
+
+  it.each([
+    ["adv|min_length", 5, "is not a parameter of this tool"],
+    ["min_len", 5, "is not a parameter of this tool; did you mean 'adv|min_len'?"],
+    ["rep|x", "p", "is not a parameter of this tool; did you mean 'rep_0|x'?"],
+    ["adv", { min_len: 5 }, "set 'adv|min_len'"],
+    ["mode", { sel: "a" }, "set 'mode|sel', 'mode|ref', 'mode|genome'"],
+    ["rep", [{ x: "p" }], "set 'rep_0|x'"],
+    ["rep_1", { x: "p" }, "set 'rep_0|x'"],
+  ])("names %s with the key that was meant", (key, value, reason) => {
+    expect(unknown(GROUPS, { [key]: value })[key]?.endsWith(reason)).toBe(true);
+  });
+
+  it.each([[null], [[]], [{}]])("passes an empty group (%j), which loses nothing", (value) => {
+    expect(unknown(GROUPS, { rep: value, adv: value })).toEqual({});
+    expect(Object.keys(unknown(GROUPS, { typo: value }))).toEqual(["typo"]);
+  });
+
+  it("does not mistake a name that ends in an index for a repeat instance", () => {
+    const schema = {
+      inputs: [
+        { name: "region_1", type: "section", inputs: [{ name: "bed_2", type: "data" }] },
+        { name: "q", type: "repeat", inputs: [{ name: "input_1", type: "data" }] },
+      ],
+    };
+    expect(unknown(schema, { "region_1|bed_2": "d", "q_3|input_1": "d" })).toEqual({});
+    expect(Object.keys(unknown(schema, { "region_2|bed_2": "d" }))).toEqual(["region_2|bed_2"]);
+  });
+
+  it.each([
+    "dbkey",
+    "chromInfo",
+    "use_cached_job",
+    "send_email_notification",
+    "send_notification",
+    "rerun_remap_job_id",
+    "__job_resource|cores",
+  ])("leaves %s to Galaxy, which reads it itself", (key) => {
+    expect(unknown(GROUPS, { [key]: "v" })).toEqual({});
+  });
+
+  it("does not check a data source or an upload tool, which take keys they do not list", () => {
+    for (const model_class of ["DataSourceTool", "AsyncDataSourceTool"]) {
+      expect(unknown({ ...GROUPS, model_class }, { URL: "http://example.org" })).toEqual({});
+    }
+    const upload = { inputs: [{ name: "files", type: "upload_dataset" }] };
+    expect(unknown(upload, { "files_0|url_paste": "http://example.org" })).toEqual({});
+  });
+
+  it("reads a user-defined tool's representation, which nests its groups differently", () => {
+    const representation = {
+      inputs: [
+        { name: "s", type: "section", parameters: [{ name: "f", type: "data" }] },
+        {
+          name: "c",
+          type: "conditional",
+          test_parameter: { name: "sel", type: "boolean" },
+          whens: [{ discriminator: true, parameters: [{ name: "n", type: "integer" }] }],
+        },
+      ],
+    };
+    expect(unknown(representation, { "s|f": "d", "c|sel": true, "c|n": 1 })).toEqual({});
+    expect(Object.keys(unknown(representation, { f: "d" }))).toEqual(["f"]);
+  });
+
+  it("lists the tool's parameters up to a cap", () => {
+    const schema = { inputs: Array.from({ length: 45 }, (_, i) => ({ name: `p${i}`, type: "text" })) };
+    const text = formatUnknownInputs("t", schema, [{ param: "typo", reason: "no" }], "Look");
+    expect(text).toContain("'p39' and 5 more");
+    expect(text).not.toContain("'p40'");
+    expect(formatUnknownInputs("t", { inputs: [] }, [], "Look")).toContain("Parameters of this tool: none");
   });
 });

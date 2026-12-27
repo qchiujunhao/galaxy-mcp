@@ -8,50 +8,27 @@
  * the caller's stored credentials for the tool and sends them with the run, saying
  * `(with credentials)` when it found some.
  *
- * The check itself needs Galaxy's parameter model walked -- conditionals, repeats, sections,
- * datatype compatibility -- which is a port of its own and is NOT here. What is here is
- * every part that decides which requests go out and which sentence comes back: when the
- * schema is read, the four reasons it can be unreadable, and the clause each one produces.
- * The consequence is stated plainly in the release notes: where that server would refuse a
- * run on its own evidence, this one submits it and lets Galaxy answer.
+ * Of the check itself, the names are here: a key that is not one of the tool's parameters is
+ * refused before anything is sent, because Galaxy would ignore it and run with the default.
+ * The values are not: whether a collection was given where one dataset is taken depends on
+ * which case of a conditional runs, which is a port of its own. Where that server would refuse
+ * a run over a value, this one submits it and lets Galaxy answer.
  *
- * server.py: `_supplies_a_reference`, `_get_tool_schema`, `_schema_to_check`,
+ * server.py: `_get_tool_schema`, `_schema_to_check`,
  * `_preflight_tool_inputs`, `_get_tool_credentials_context`.
  */
 import type { GalaxyContext } from "./context";
-import { GalaxyError } from "./errors";
+import { GalaxyError, GalaxyValidationError } from "./errors";
 import { legacyGet } from "./legacy";
 import { pyLibraryText } from "./python-failure";
+import { formatUnknownInputs, unknownInputKeys } from "./tool-inputs";
 
-/** A Galaxy `{"src": ..., "id": ...}` input value. `src` has to be a string to mean one. */
-export function isReference(value: unknown): boolean {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    typeof (value as { src?: unknown }).src === "string"
-  );
-}
+/** Where run_user_tool sends a caller for the shape, since its tool is not in the toolbox. */
+export const USER_TOOL_SHAPE_HINT =
+  "Read this tool's representation from list_user_tools() for the expected shape " +
+  "(a user-defined tool is not in the toolbox, so get_tool_input_template does not know it)";
 
-/**
- * Whether any supplied value could be a dataset or collection reference.
- *
- * The checker only ever rejects a value `isReference` recognises, so a run made entirely of
- * scalars has nothing to check -- and saying so here is what skips an `io_details` fetch,
- * which builds the whole tool form server-side and scans the caller's history for every data
- * parameter. The same predicate the checker asks, so the two cannot drift apart.
- */
-export function suppliesAReference(inputs: unknown): boolean {
-  if (typeof inputs !== "object" || inputs === null || Array.isArray(inputs)) return false;
-  const carriesSrc = (value: unknown): boolean => {
-    if (Array.isArray(value)) return value.some(carriesSrc);
-    if (typeof value === "object" && value !== null) {
-      return isReference(value) || Object.values(value).some(carriesSrc);
-    }
-    return false;
-  };
-  return Object.values(inputs).some(carriesSrc);
-}
+const SHAPE_HINT = "Call get_tool_input_template(tool_id) for the expected shape";
 
 /**
  * True when the schema actually carries an input list to check against.
@@ -143,11 +120,11 @@ export async function schemaToCheck(
 }
 
 /**
- * Read the tool's schema before the run, and hand back why the inputs went unchecked.
+ * Check the input names before the run, and hand back why they went unchecked.
  *
- * Null means there is nothing to say -- either the inputs carry no reference to check, or the
- * schema read fine. It never means "checked and clear" here, because the check itself is not
- * ported; see the module header.
+ * Throws a GalaxyValidationError for a key that names no parameter of the tool. Null means
+ * every name is one of the tool's, or that there were no inputs to check. The schema is read
+ * afresh each time, so a refusal never rests on an old copy.
  *
  * `schema` is for a caller that already holds the definition, as the user-tool run does: a
  * user-defined tool is scoped to its owner and never enters the toolbox, so looking it up by
@@ -156,17 +133,24 @@ export async function schemaToCheck(
 export async function preflightToolInputs(
   ctx: GalaxyContext,
   toolId: string,
-  inputs: unknown,
+  inputs: Record<string, unknown>,
   opts: { schema?: Record<string, unknown> | null; toolVersion?: string | null } = {},
 ): Promise<string | null> {
-  if (opts.schema != null) {
-    return schemaHasInputs(opts.schema)
-      ? null
-      : `the definition of '${toolId}' arrived without a parameter list`;
+  let schema = opts.schema ?? null;
+  if (schema !== null) {
+    if (!schemaHasInputs(schema)) return `the definition of '${toolId}' arrived without a parameter list`;
+  } else {
+    if (Object.keys(inputs).length === 0) return null;
+    const read = await schemaToCheck(ctx, toolId, opts.toolVersion);
+    if (read.unchecked !== null) return read.unchecked;
+    schema = read.schema;
   }
-  if (!suppliesAReference(inputs)) return null;
-  const { unchecked } = await schemaToCheck(ctx, toolId, opts.toolVersion);
-  return unchecked;
+  const unknown = unknownInputKeys(schema, inputs);
+  if (unknown.length > 0) {
+    const hint = opts.schema != null ? USER_TOOL_SHAPE_HINT : SHAPE_HINT;
+    throw new GalaxyValidationError(formatUnknownInputs(toolId, schema, unknown, hint));
+  }
+  return null;
 }
 
 /** One entry of the `credentials_context` a run carries. */

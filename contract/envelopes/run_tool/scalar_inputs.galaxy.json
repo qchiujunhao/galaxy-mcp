@@ -3,6 +3,52 @@
   "baseUrl": "https://galaxy.example/",
   "routes": [
     {
+      "method": "GET",
+      "path": "/api/tools/fastqc",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "id": "fastqc",
+        "name": "FastQC",
+        "version": "0.74+galaxy1",
+        "inputs": [
+          {
+            "name": "input_file",
+            "type": "data",
+            "optional": false,
+            "multiple": false,
+            "extensions": [
+              "fastqsanger"
+            ]
+          },
+          {
+            "name": "contaminants",
+            "type": "data",
+            "optional": true,
+            "multiple": false
+          },
+          {
+            "name": "limits",
+            "type": "data",
+            "optional": true,
+            "multiple": false
+          },
+          {
+            "name": "advanced",
+            "type": "section",
+            "inputs": [
+              {
+                "name": "threshold",
+                "type": "integer",
+                "optional": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "method": "POST",
       "path": "/api/tools",
       "query": {},

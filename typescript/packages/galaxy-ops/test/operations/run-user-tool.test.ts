@@ -182,7 +182,7 @@ describe("run_user_tool", () => {
       GET: () => ({
         data: {
           tool_id: "row_filter",
-          representation: { version: "1.0", inputs: [{ name: "in", type: "data" }] },
+          representation: { version: "1.0", inputs: Object.keys(INPUTS).map((name) => ({ name, type: "data" })) },
         },
         response: { status: 200 },
       }),

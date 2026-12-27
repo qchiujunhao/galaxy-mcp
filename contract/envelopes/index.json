@@ -1,8 +1,8 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 318,
-  "failureCaseCount": 114,
+  "caseCount": 320,
+  "failureCaseCount": 116,
   "cases": [
     {
       "tool": "search_tools_by_name",
@@ -1840,7 +1840,7 @@
     {
       "tool": "run_tool",
       "case": "scalar_inputs",
-      "note": "nothing that looks like a dataset, so the schema is never fetched",
+      "note": "no dataset among the inputs, whose names are still checked against the schema",
       "outcome": "success",
       "input": {
         "history_id": "h0000",
@@ -1893,7 +1893,7 @@
         }
       },
       "envelope": "run_tool/dataset_input_checked_first.json",
-      "replies": "run_tool/dataset_input_checked_first.galaxy.json"
+      "replies": "run_tool/scalar_inputs.galaxy.json"
     },
     {
       "tool": "run_tool",
@@ -2802,6 +2802,40 @@
       },
       "envelope": "run_user_tool/lookup_refused.json",
       "replies": "run_user_tool/lookup_refused.galaxy.json"
+    },
+    {
+      "tool": "run_tool",
+      "case": "unknown_input_names",
+      "note": "a misspelled name, a parameter without its section and a section given as one object: Galaxy would run with the defaults, so nothing is submitted",
+      "outcome": "failure",
+      "input": {
+        "history_id": "h0001",
+        "tool_id": "named1",
+        "inputs": {
+          "contaminents": "",
+          "threshold": 9,
+          "advanced": {
+            "threshold": 9
+          }
+        }
+      },
+      "envelope": "run_tool/unknown_input_names.json",
+      "replies": "run_tool/unknown_input_names.galaxy.json"
+    },
+    {
+      "tool": "run_user_tool",
+      "case": "unknown_input_name",
+      "note": "a misspelled name, refused against the definition the lookup returned",
+      "outcome": "failure",
+      "input": {
+        "history_id": "h0001",
+        "tool_uuid": "61d15277-a911-45ef-aa66-538514657405",
+        "inputs": {
+          "treshold": 5
+        }
+      },
+      "envelope": "run_user_tool/unknown_input_name.json",
+      "replies": "run_user_tool/unknown_input_name.galaxy.json"
     },
     {
       "tool": "get_invocations",

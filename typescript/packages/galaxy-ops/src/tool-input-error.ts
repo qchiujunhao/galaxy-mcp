@@ -8,11 +8,11 @@
  * by `_format_tool_input_error` and `format_input_mismatch_error`, and it is the failure an
  * agent running a tool is most likely to meet.
  *
- * Two of its clauses are NOT here, and they are the two that need the input checker this
- * surface does not have: the list of inputs the schema proves wrong, and the keys the schema
- * does not model. Everything that does not depend on the check is ported -- which means the
- * sentence matches that server's whenever its checker found nothing to name, and is shorter
- * by those clauses when it did. Said plainly in the release notes rather than hidden here.
+ * Two of its clauses are NOT here: the list of inputs the schema proves wrong, and the keys
+ * the schema does not model. A name the schema could settle was settled before the run (see
+ * tool-preflight.ts), and values are not checked on this surface. So the sentence matches that
+ * server's whenever its checker found nothing to name, and is shorter by those clauses when it
+ * did.
  *
  * server.py: `_is_credential_related_error`, `_format_run_tool_credential_error`,
  * `_format_tool_input_error`; tool_inputs.py: `format_input_mismatch_error`.
@@ -20,13 +20,8 @@
 import type { GalaxyContext } from "./context";
 import { legacyGet } from "./legacy";
 import { pyFormatError, pyLibraryText, type HttpFailureFacts } from "./python-failure";
-import { schemaDescribesTool, schemaHasInputs } from "./tool-preflight";
+import { schemaHasInputs } from "./tool-preflight";
 import { summarizeToolInputs } from "./tool-inputs";
-
-/** Where run_user_tool sends a caller left with nothing, since its tool is not in the toolbox. */
-export const USER_TOOL_SHAPE_HINT =
-  "Read this tool's representation from list_user_tools() for the expected shape " +
-  "(a user-defined tool is not in the toolbox, so get_tool_input_template does not know it)";
 
 /** Where a caller left with nothing is sent, for a tool the default calls cannot look up. */
 export const SHAPE_HINT_DEFAULT =
@@ -128,9 +123,6 @@ export async function toolInputMismatchSentence(
     // An empty list dumped as "the expected parameters" is worse than saying nothing and
     // pointing at a call that can show them, so this only runs when there IS a list.
     summary = summarizeToolInputs(schema["inputs"] as unknown[]);
-    // The check that would name which input looks wrong belongs here, gated on the schema
-    // being the one that ran (`schemaDescribesTool`). It is not ported; see the header.
-    void schemaDescribesTool;
   }
 
   let example: unknown = undefined;

@@ -5,8 +5,17 @@ function of its arguments so it is trivially unit-testable. The I/O wiring
 (fetching schemas via a Galaxy client, registering MCP tools) lives in
 server.py.
 
-check_tool_inputs refuses only what Galaxy refuses, with one deliberate
-exception: a library dataset (``ldda``) on a ``data_collection`` parameter. Galaxy
+check_tool_inputs refuses only what Galaxy refuses, with two deliberate
+exceptions, both of them input that Galaxy drops while the job starts and reports
+success.
+
+The first is a key that names no parameter of the tool. ``POST /api/tools`` looks up
+the keys it expects and takes the default for every one it does not find
+(``_populate_state_legacy``, tools/parameters/__init__.py), so a misspelled name, a
+nested parameter without its section, or a section given as one nested object runs the
+tool with defaults. Only the name is checked, never the value.
+
+The second is a library dataset (``ldda``) on a ``data_collection`` parameter. Galaxy
 accepts that and starts the job, because ``_patch_library_inputs``
 (webapps/galaxy/services/tools.py) copies the dataset into the history before the
 parameter is read, blind to the parameter's type; nothing matches afterwards, the
@@ -712,14 +721,11 @@ def schema_has_inputs(tool_info: Any) -> bool:
     return isinstance(tool_info, dict) and isinstance(tool_info.get("inputs"), list)
 
 
-# Keys Galaxy handles itself, outside a tool's own parameter list. Calling these
-# unrecognised sends an agent to delete something that works, so they are dropped from
-# the unrecognised list rather than reported. Sourced from Galaxy: dbkey and
-# rerun_remap_job_id are read from the incoming inputs (tools/actions/__init__.py and
-# tools/__init__.py), use_cached_job and send_email_notification off `inputs` in
-# webapps/galaxy/services/tools.py, and __job_resource is the conditional
-# jobs/__init__.py defines -- spliced into a tool's inputs at parse time when job
-# resource params are configured, so it can legitimately appear in io_details. chromInfo
+# Keys Galaxy handles itself, outside a tool's own parameter list, so they are never
+# reported as unknown. Sourced from Galaxy: dbkey and rerun_remap_job_id are read from the
+# incoming inputs (tools/actions/__init__.py and tools/__init__.py), use_cached_job and
+# send_email_notification (send_notification from 27.0) off `inputs` in
+# webapps/galaxy/services/tools.py. chromInfo
 # is the odd one: Galaxy overwrites it with its own resolved value rather than reading
 # the caller's, so it is a no-op input, which is still not a typo. A declared parameter
 # is matched before this list is consulted, so a tool that names one of these itself is
@@ -730,16 +736,73 @@ GALAXY_MANAGED_INPUT_KEYS = frozenset(
         "chromInfo",
         "use_cached_job",
         "send_email_notification",
+        "send_notification",
         "rerun_remap_job_id",
-        "__job_resource",
     }
 )
-_GALAXY_MANAGED_KEY_PREFIXES = ("__job_resource|",)
 
 
 def is_galaxy_managed_key(key: str) -> bool:
-    """True for an input key Galaxy handles itself rather than through the tool schema."""
-    return key in GALAXY_MANAGED_INPUT_KEYS or key.startswith(_GALAXY_MANAGED_KEY_PREFIXES)
+    """True for an input key Galaxy handles itself rather than through the tool schema.
+
+    A segment starting with ``__`` is Galaxy's own: ``__job_resource|...`` (job resource
+    parameters, jobs/__init__.py) and ``<input>|__identifier__`` (an element identifier).
+    """
+    return key in GALAXY_MANAGED_INPUT_KEYS or any(
+        segment.startswith("__") for segment in key.split("|")
+    )
+
+
+# Data source tools hand their whole request on as it is (``check_values`` is off in
+# DataSourceTool, tools/__init__.py), so any key can mean something to one.
+_PASS_THROUGH_TOOL_CLASSES = frozenset({"DataSourceTool", "AsyncDataSourceTool"})
+
+_MAX_KEYS_LISTED = 40
+
+
+def _reads_only_its_parameters(tool_info: dict[str, Any]) -> bool:
+    """Whether a key outside this tool's parameter list is certain to be dropped.
+
+    Not for a data source, and not for an upload tool: an ``upload_dataset`` group takes
+    keys that io_details does not list.
+    """
+    if not schema_has_inputs(tool_info):
+        return False
+    return tool_info.get("model_class") not in _PASS_THROUGH_TOOL_CLASSES and not any(
+        isinstance(p, dict) and p.get("type") == "upload_dataset" for p in tool_info["inputs"]
+    )
+
+
+def known_input_keys(tool_info: dict[str, Any]) -> list[str]:
+    """Every input key of a tool in form order, with a repeat shown as its first instance."""
+    return [key.replace(f"{_REPEAT_WILDCARD}|", "_0|") for key in index_tool_params(tool_info)]
+
+
+def _keys_inside(key: str, known: list[str]) -> list[str]:
+    """The parameters of the section, conditional or repeat a key names, if it names one."""
+    first_instance = re.sub(r"_\d+(?=\||$)", "_0", key)
+    groups = (f"{key}|", f"{first_instance}|", f"{first_instance}_0|")
+    return [k for k in known if k.startswith(groups)]
+
+
+def _unknown_key_reason(key: str, known: list[str]) -> str:
+    """Why a key names no parameter, and which key was most likely meant."""
+    inside = _keys_inside(key, known)
+    if inside:
+        return (
+            "is a group of parameters, and Galaxy ignores a value given to the group itself; "
+            f"set {_quoted(inside, 5)}"
+        )
+    name = key.rsplit("|", 1)[-1]
+    same_name = [k for k in known if k.rsplit("|", 1)[-1] == name]
+    if same_name:
+        return f"is not a parameter of this tool; did you mean {_quoted(same_name, 5)}?"
+    return "is not a parameter of this tool"
+
+
+def _quoted(keys: list[str], limit: int) -> str:
+    shown = ", ".join(f"'{key}'" for key in keys[:limit])
+    return f"{shown} and {len(keys) - limit} more" if len(keys) > limit else shown
 
 
 _REPEAT_NUMBERING_HINT = (
@@ -763,30 +826,33 @@ def check_tool_inputs(
 ) -> dict[str, list[dict[str, Any]]]:
     """Preflight supplied tool inputs against a tool's io_details schema.
 
-    Returns ``{"rejects": [...], "warnings": [...]}`` like
-    workflow_inputs.validate_inputs; rejects carry ``param`` and ``reason``.
+    Returns ``{"rejects": [...], "unknown": [...]}``. Both carry ``param`` and
+    ``reason``: a reject is a value its parameter cannot take, an unknown is a key
+    that names no parameter.
     Raises ToolInputsUncheckableError, and nothing else, when the schema defeats it --
     a checker that blows up must not block a run, but it must not pass for one
     either.
     """
     rejects: list[dict[str, Any]] = []
-    warnings: list[dict[str, Any]] = []
+    unknown: list[dict[str, Any]] = []
     if not isinstance(inputs, dict):
-        return {"rejects": rejects, "warnings": warnings}
+        return {"rejects": rejects, "unknown": unknown}
 
     try:
         index = index_tool_params(tool_info)
         supplied_repeats = _supplied_repeat_indexes(inputs, index)
         repeat_floors = index_repeat_floors(tool_info)
+        known = known_input_keys(tool_info)
+        checks_names = _reads_only_its_parameters(tool_info)
         for key, value in inputs.items():
             if not isinstance(key, str):
                 continue
             candidates = _lookup_param(key, index)
             if not candidates:
-                if not is_galaxy_managed_key(key):
-                    warnings.append(
-                        {"param": key, "message": f"'{key}' is not a parameter of this tool."}
-                    )
+                # An empty group ({"queries": []}) carries nothing Galaxy could lose.
+                empty_group = value in (None, [], {}) and _keys_inside(key, known)
+                if checks_names and not empty_group and not is_galaxy_managed_key(key):
+                    unknown.append({"param": key, "reason": _unknown_key_reason(key, known)})
                 continue
             live = _live_candidates(candidates, key, inputs)
             if not live:
@@ -806,7 +872,7 @@ def check_tool_inputs(
     except Exception as e:  # noqa: BLE001 -- reported as unchecked, never as all-clear
         raise ToolInputsUncheckableError(type(e).__name__) from e
 
-    return {"rejects": rejects, "warnings": warnings}
+    return {"rejects": rejects, "unknown": unknown}
 
 
 # Where to send a caller for the shape they should have sent. A user-defined tool is
@@ -821,10 +887,19 @@ USER_TOOL_SHAPE_HINT = (
 
 
 def format_input_rejects(
-    tool_id: str, rejects: list[dict[str, Any]], *, shape_hint: str = SHAPE_HINT
+    tool_id: str,
+    rejects: list[dict[str, Any]],
+    *,
+    known_keys: list[str] | None = None,
+    shape_hint: str = SHAPE_HINT,
 ) -> str:
-    """Render preflight rejects the way invoke_workflow renders its own."""
+    """Render preflight rejects the way invoke_workflow renders its own.
+
+    ``known_keys`` lists the tool's parameters, for a refusal over a key that is not one.
+    """
     lines = [f"  - {r['param']}: {r['reason']}" for r in rejects]
+    if known_keys is not None:
+        lines += ["", f"Parameters of this tool: {_quoted(known_keys, _MAX_KEYS_LISTED) or 'none'}"]
     return (
         f"Tool inputs failed validation; not submitting to '{tool_id}':\n"
         + "\n".join(lines)
@@ -873,15 +948,10 @@ def format_input_mismatch_error(
         # A lead, not a verdict: the schema is the tool's own parameter list, and a key
         # missing from it may still be one Galaxy itself reads. The ones we know about
         # never reach this list (see GALAXY_MANAGED_INPUT_KEYS).
-        where = (
-            "the copy of this tool's parameter list held here, which could not be "
-            "refreshed and may be out of date"
-            if stale_schema
-            else "this tool's parameter list"
-        )
         lines += [
             "",
-            f"These keys are not in {where}; some keys are handled by "
+            f"These keys are not in the copy of this tool's parameter list held here, which "
+            f"could not be refreshed and may be out of date; some keys are handled by "
             f"Galaxy outside the tool schema, so check before removing any: "
             f"{', '.join(unmodelled)}",
         ]

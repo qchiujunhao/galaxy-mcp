@@ -9,8 +9,10 @@ from galaxy_mcp.tool_inputs import (
     classify_src,
     describe_reference,
     format_input_mismatch_error,
+    format_input_rejects,
     index_tool_params,
     is_input_related_error,
+    known_input_keys,
     schema_describes_tool,
     schema_has_inputs,
     summarize_tool_inputs,
@@ -482,17 +484,98 @@ def test_repeat_instance_is_checked_at_any_index():
     assert rejects(schema, {"rep_9|item": {"src": "hdca", "id": "c1"}})[0]["param"] == "rep_9|item"
 
 
-def test_unknown_parameter_names_warn_but_never_block():
-    verdict = check_tool_inputs(SINGLE_DATA, {"not_a_param": {"src": "hda", "id": "d1"}})
+GROUPS = {
+    "id": "t",
+    "inputs": [
+        {"name": "adv", "type": "section", "inputs": [{"name": "min_len", "type": "integer"}]},
+        {
+            "name": "mode",
+            "type": "conditional",
+            "test_param": {"name": "sel", "type": "select"},
+            "cases": [
+                {"value": "a", "inputs": [{"name": "ref", "type": "data"}]},
+                {"value": "b", "inputs": [{"name": "genome", "type": "text"}]},
+            ],
+        },
+        {"name": "rep", "type": "repeat", "inputs": [{"name": "x", "type": "text"}]},
+    ],
+}
 
-    assert verdict["rejects"] == []
-    assert verdict["warnings"][0]["param"] == "not_a_param"
+
+def unknown(schema, inputs):
+    return {u["param"]: u["reason"] for u in check_tool_inputs(schema, inputs)["unknown"]}
+
+
+def test_every_key_the_tool_has_is_known():
+    """Any case and any repeat index: which of them Galaxy reads is not a naming question."""
+    inputs = {
+        "adv|min_len": 5,
+        "mode|sel": "a",
+        "mode|ref": {"src": "hda", "id": "d1"},
+        "mode|genome": "hg38",
+        "rep_0|x": "p",
+        "rep_7|x": "q",
+        "rep_0|x|__identifier__": "sample",
+    }
+
+    assert unknown(GROUPS, inputs) == {}
+    assert known_input_keys(GROUPS) == [
+        "adv|min_len",
+        "mode|sel",
+        "mode|ref",
+        "mode|genome",
+        "rep_0|x",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "reason"),
+    [
+        ("adv|min_length", 5, "is not a parameter of this tool"),
+        ("min_len", 5, "is not a parameter of this tool; did you mean 'adv|min_len'?"),
+        ("rep|x", "p", "is not a parameter of this tool; did you mean 'rep_0|x'?"),
+        ("adv", {"min_len": 5}, "set 'adv|min_len'"),
+        ("mode", {"sel": "a"}, "set 'mode|sel', 'mode|ref', 'mode|genome'"),
+        ("rep", [{"x": "p"}], "set 'rep_0|x'"),
+        ("rep_1", {"x": "p"}, "set 'rep_0|x'"),
+    ],
+)
+def test_a_key_galaxy_would_ignore_is_named_with_the_one_meant(key, value, reason):
+    assert unknown(GROUPS, {key: value})[key].endswith(reason)
+
+
+@pytest.mark.parametrize("value", [None, [], {}])
+def test_an_empty_group_loses_nothing(value):
+    assert unknown(GROUPS, {"rep": value, "adv": value}) == {}
+    assert list(unknown(GROUPS, {"typo": value})) == ["typo"]
+
+
+@pytest.mark.parametrize("model_class", ["DataSourceTool", "AsyncDataSourceTool"])
+def test_a_data_source_takes_any_key(model_class):
+    assert unknown({**GROUPS, "model_class": model_class}, {"URL": "http://example.org"}) == {}
+
+
+def test_an_upload_tool_takes_keys_its_schema_does_not_list():
+    schema = {"id": "upload1", "inputs": [{"name": "files", "type": "upload_dataset"}]}
+
+    assert unknown(schema, {"files_0|url_paste": "http://example.org"}) == {}
+
+
+def test_the_refusal_lists_the_parameters_up_to_a_cap():
+    msg = format_input_rejects(
+        "t", [{"param": "typo", "reason": "no"}], known_keys=[f"p{i}" for i in range(45)]
+    )
+
+    assert "Parameters of this tool: 'p0', " in msg
+    assert "'p39' and 5 more" in msg
+    assert "'p40'" not in msg
+    assert "Parameters of this tool: none" in format_input_rejects("t", [], known_keys=[])
 
 
 def test_checker_never_raises_on_junk():
     for tool_info in ({}, {"inputs": None}, "nope", None):
         assert check_tool_inputs(tool_info, {"a": 1})["rejects"] == []
-    assert check_tool_inputs(SINGLE_DATA, "not a dict") == {"rejects": [], "warnings": []}
+    assert check_tool_inputs(SINGLE_DATA, "not a dict") == {"rejects": [], "unknown": []}
     assert check_tool_inputs(SINGLE_DATA, {1: "non-string key"})["rejects"] == []
 
 
@@ -743,7 +826,7 @@ def test_repeat_child_named_like_an_index_still_resolves():
         REPEAT_WITH_INDEXED_CHILD, {"queries_0|input_1": {"src": "hda", "id": "d1"}}
     )
 
-    assert verdict == {"rejects": [], "warnings": []}
+    assert verdict == {"rejects": [], "unknown": []}
 
 
 def test_repeat_child_named_like_an_index_is_checked_like_any_other():
@@ -764,7 +847,7 @@ def test_section_child_named_like_an_index_resolves():
         ],
     }
 
-    assert check_tool_inputs(schema, {"adv|bed_2": {"src": "hda", "id": "d1"}})["warnings"] == []
+    assert check_tool_inputs(schema, {"adv|bed_2": {"src": "hda", "id": "d1"}})["unknown"] == []
 
 
 @pytest.mark.parametrize(
@@ -774,6 +857,7 @@ def test_section_child_named_like_an_index_resolves():
         "chromInfo",
         "use_cached_job",
         "send_email_notification",
+        "send_notification",
         "rerun_remap_job_id",
         "__job_resource",
         "__job_resource|__job_resource__select",
@@ -784,13 +868,13 @@ def test_keys_galaxy_handles_itself_are_not_reported_as_unrecognised(key):
     """Galaxy handles these outside the tool schema; naming them costs the agent a run."""
     verdict = check_tool_inputs(SINGLE_DATA, {"input1": {"src": "hda", "id": "d1"}, key: "value"})
 
-    assert verdict == {"rejects": [], "warnings": []}
+    assert verdict == {"rejects": [], "unknown": []}
 
 
 def test_a_genuine_unknown_key_is_still_reported():
     verdict = check_tool_inputs(SINGLE_DATA, {"dbky": "hg38"})
 
-    assert [w["param"] for w in verdict["warnings"]] == ["dbky"]
+    assert [w["param"] for w in verdict["unknown"]] == ["dbky"]
 
 
 def test_a_tool_that_declares_dbkey_itself_is_checked_normally():
@@ -812,7 +896,7 @@ def test_the_unrecognised_wording_does_not_call_them_typos():
         unmodelled=["wat"],
     )
 
-    assert "not in this tool's parameter list" in msg
+    assert "could not be refreshed" in msg
     assert "outside the tool schema" in msg
     assert "typo" not in msg
 
@@ -897,7 +981,7 @@ def test_a_good_value_at_an_unreachable_index_is_left_alone():
     """Galaxy drops the instance and runs the job, so there is nothing to refuse."""
     verdict = check_tool_inputs(REPEAT_TOOL, {"rep_5|item": {"src": "hda", "id": "d1"}})
 
-    assert verdict == {"rejects": [], "warnings": []}
+    assert verdict == {"rejects": [], "unknown": []}
 
 
 def test_an_unreachable_index_is_never_a_reject_on_its_own():
@@ -1051,7 +1135,7 @@ def test_a_section_named_like_an_instance_inside_a_repeat_resolves():
         REPEAT_AROUND_INDEXED_SECTION, {"rep_0|region_1|d": {"src": "hda", "id": "x"}}
     )
 
-    assert verdict == {"rejects": [], "warnings": []}
+    assert verdict == {"rejects": [], "unknown": []}
 
 
 def test_a_section_named_like_an_instance_is_still_checked():
@@ -1065,7 +1149,7 @@ def test_a_conditional_named_like_an_instance_inside_a_repeat_resolves():
         REPEAT_AROUND_INDEXED_CONDITIONAL, {"rep_1|mode_2|d": {"src": "hda", "id": "x"}}
     )
 
-    assert verdict == {"rejects": [], "warnings": []}
+    assert verdict == {"rejects": [], "unknown": []}
 
 
 def test_only_the_real_repeat_counts_toward_the_numbering_advice():
@@ -1101,7 +1185,7 @@ def test_a_nested_repeat_named_like_an_index_still_generalizes():
     }
 
     assert (
-        check_tool_inputs(schema, {"rep_0|region_0|d": {"src": "hda", "id": "x"}})["warnings"] == []
+        check_tool_inputs(schema, {"rep_0|region_0|d": {"src": "hda", "id": "x"}})["unknown"] == []
     )
     assert _HINT in rejects(schema, {"rep_0|region_3|d": {"src": "hdca", "id": "c"}})[0]["reason"]
 
@@ -1186,7 +1270,7 @@ def test_a_user_tool_param_under_an_unnamed_boolean_case_is_left_alone():
 
 def test_a_user_tool_nested_key_is_not_reported_as_unrecognised():
     verdict = check_tool_inputs(USER_TOOL, {"sect|f": {"src": "hda", "id": "d1"}})
-    assert verdict == {"rejects": [], "warnings": []}
+    assert verdict == {"rejects": [], "unknown": []}
 
 
 def test_a_user_tool_repeat_minimum_is_read_from_the_representation():
@@ -1428,7 +1512,7 @@ def test_a_key_only_the_unselected_case_declares_is_not_called_unrecognised():
     """It is a real parameter of the tool; Galaxy just will not read it this run."""
     verdict = check_tool_inputs(_one_sided_conditional(PICKS_A), {"c|mode": "b", "c|d": HDCA})
 
-    assert verdict == {"rejects": [], "warnings": []}
+    assert verdict == {"rejects": [], "unknown": []}
 
 
 # ---------------------------------------------------------------------------

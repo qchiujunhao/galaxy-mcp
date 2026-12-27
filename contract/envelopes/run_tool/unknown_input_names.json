@@ -1,0 +1,14 @@
+{
+  "$comment": "A failed tool call from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `result` is the CallToolResult the MCP wire carries, dumped the way the SDK dumps it (by alias, JSON mode, None-valued fields left out). `sentence` is the same text with FastMCP's own wrapper removed, which is what the tool itself said.",
+  "outcome": "failure",
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Error calling tool 'run_tool': Tool inputs failed validation; not submitting to 'named1':\n  - contaminents: is not a parameter of this tool\n  - threshold: is not a parameter of this tool; did you mean 'advanced|threshold'?\n  - advanced: is a group of parameters, and Galaxy ignores a value given to the group itself; set 'advanced|threshold'\n\nParameters of this tool: 'contaminants', 'advanced|threshold', 'queries_0|input2'\n\nCall get_tool_input_template(tool_id) for the expected shape, then fix `inputs` and call the tool again."
+      }
+    ],
+    "isError": true
+  },
+  "sentence": "Tool inputs failed validation; not submitting to 'named1':\n  - contaminents: is not a parameter of this tool\n  - threshold: is not a parameter of this tool; did you mean 'advanced|threshold'?\n  - advanced: is a group of parameters, and Galaxy ignores a value given to the group itself; set 'advanced|threshold'\n\nParameters of this tool: 'contaminants', 'advanced|threshold', 'queries_0|input2'\n\nCall get_tool_input_template(tool_id) for the expected shape, then fix `inputs` and call the tool again."
+}

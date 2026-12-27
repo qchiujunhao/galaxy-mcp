@@ -1,0 +1,14 @@
+{
+  "$comment": "A failed tool call from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `result` is the CallToolResult the MCP wire carries, dumped the way the SDK dumps it (by alias, JSON mode, None-valued fields left out). `sentence` is the same text with FastMCP's own wrapper removed, which is what the tool itself said.",
+  "outcome": "failure",
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Error calling tool 'run_user_tool': Tool inputs failed validation; not submitting to 'row_filter':\n  - treshold: is not a parameter of this tool\n\nParameters of this tool: 'threshold'\n\nRead this tool's representation from list_user_tools() for the expected shape (a user-defined tool is not in the toolbox, so get_tool_input_template does not know it), then fix `inputs` and call the tool again."
+      }
+    ],
+    "isError": true
+  },
+  "sentence": "Tool inputs failed validation; not submitting to 'row_filter':\n  - treshold: is not a parameter of this tool\n\nParameters of this tool: 'threshold'\n\nRead this tool's representation from list_user_tools() for the expected shape (a user-defined tool is not in the toolbox, so get_tool_input_template does not know it), then fix `inputs` and call the tool again."
+}

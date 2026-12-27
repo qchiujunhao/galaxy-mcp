@@ -6,6 +6,17 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### `run_tool` and `run_user_tool` refuse an input name the tool does not have
+
+Galaxy's `POST /api/tools` ignores a key it does not know: a misspelled name, a parameter without its
+section, or a section given as one nested object ran the tool with the defaults and reported success.
+Such a run is now refused before anything is submitted, on both servers with the same text, which
+names each key, the key that was probably meant, and the tool's parameters. On the CLI it exits 64.
+Only names are checked, never values. Keys Galaxy reads itself (`dbkey`, `use_cached_job`, ...) pass,
+and data source and upload tools are not checked. `run_tool` therefore reads the tool's schema for
+every run that has inputs, where it used to do so only when one was a dataset; when the schema cannot
+be read, the run goes ahead and its message says the inputs were not checked.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body

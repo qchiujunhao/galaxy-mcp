@@ -29,7 +29,7 @@
     "produces_entry_points": false
   },
   "success": true,
-  "message": "Started tool 'fastqc' at version 0.74+galaxy1 (not the 0.72 requested) in history 'h0000'",
+  "message": "Started tool 'fastqc' at version 0.74+galaxy1 (not the 0.72 requested) in history 'h0000' (inputs not pre-checked: Galaxy described version 0.74+galaxy1 of 'fastqc' rather than the 0.72 asked for, so its parameters are not the ones this run would use)",
   "count": null,
   "pagination": null
 }

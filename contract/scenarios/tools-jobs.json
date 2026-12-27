@@ -771,7 +771,7 @@
     },
     {
       "id": "jobs.run_tool.refusals",
-      "note": "Galaxy refuses an unknown tool; the input preflight refuses a collection where sort1 takes one dataset before anything is submitted, naming the fix.",
+      "note": "Galaxy refuses an unknown tool; the input preflight refuses a collection where sort1 takes one dataset, and a misspelled parameter name, before anything is submitted, naming the fix.",
       "requires": {"tools": ["sort1"]},
       "fixtures": [
         {"as": "h", "history": {"name": "${run.tag}-tools-jobs"}},
@@ -800,6 +800,15 @@
             {"path": "failure.sentence", "contains": "input"}
           ],
           "divergences": ["live/run_tool :: failure.sentence :: failure-text-mismatch"]
+        },
+        {
+          "call": "run_tool",
+          "args": {"history_id": "${h.id}", "tool_id": "sort1", "inputs": {"colum": "2", "input": {"src": "hda", "id": "f2db41e1fa331b3e"}}},
+          "outcome": "failure",
+          "expect": [
+            {"path": "failure.sentence", "contains": "colum: is not a parameter of this tool"},
+            {"path": "failure.sentence", "contains": "Parameters of this tool: 'input', 'column'"}
+          ]
         },
         {
           "call": "run_tool",

@@ -1,0 +1,44 @@
+{
+  "$comment": "Canned Galaxy replies -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. Matched by method and path; where a route declares a query, every declared parameter must match, and the most specific matching route wins.",
+  "baseUrl": "https://galaxy.example/",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/tools/named1",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "id": "named1",
+        "version": "1.0",
+        "inputs": [
+          {
+            "name": "contaminants",
+            "type": "data",
+            "optional": true
+          },
+          {
+            "name": "advanced",
+            "type": "section",
+            "inputs": [
+              {
+                "name": "threshold",
+                "type": "integer"
+              }
+            ]
+          },
+          {
+            "name": "queries",
+            "type": "repeat",
+            "inputs": [
+              {
+                "name": "input2",
+                "type": "data"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
