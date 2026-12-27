@@ -68,6 +68,30 @@ describe("run_tool", () => {
     expect(runToolOp.summary).not.toMatch(/nested \(no flat/);
   });
 
+  it("reads no schema for a run without inputs", async () => {
+    const reads: string[] = [];
+    const client = mockClient({
+      GET: (path) => {
+        reads.push(path);
+        return { data: {}, response: { status: 200 } };
+      },
+      POST: () => ({ data: SUBMISSION, response: { status: 200 } }),
+    });
+    await runTool({ toolId: "fastqc", historyId: "h1", inputs: {} }, ctxWith(client));
+    expect(reads).not.toContain("/api/tools/{tool_id}");
+  });
+
+  it("checks a short tool id, which Galaxy resolves to the installed tool-shed tool", async () => {
+    const client = mockClient({
+      GET: () => ({
+        data: { id: "ts/repos/iuc/fastqc/fastqc/0.74", inputs: [{ name: "limits", type: "data" }] },
+        response: { status: 200 },
+      }),
+    });
+    const run = runTool({ toolId: "fastqc", historyId: "h1", inputs: { limit: 5 } }, ctxWith(client));
+    await expect(run).rejects.toThrow("limit: is not a parameter of this tool");
+  });
+
   it("refuses a misspelled name before anything is submitted", async () => {
     let posted = false;
     const client = mockClient({

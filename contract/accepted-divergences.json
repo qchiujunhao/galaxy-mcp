@@ -1026,7 +1026,7 @@
           ]
         },
         "status": "unreviewed-gap",
-        "reason": "Python's run_tool preflight (_preflight_tool_inputs) walks the tool's parameter model and refuses a collection where a single dataset is expected; TS ports only the bookkeeping around that check (tool-preflight.ts says so: where the Python server would refuse a run on its own evidence, TS submits it and lets Galaxy answer). The outcome is the same refusal and no job either way, but the sentence, and which side decided, differ."
+        "reason": "Python's run_tool preflight (_preflight_tool_inputs) walks the tool's parameter model and refuses a collection where a single dataset is expected; TS ports the check of the input names but not of the values (tool-preflight.ts says so: where the Python server would refuse a run over a value, TS submits it and lets Galaxy answer). The outcome is the same refusal and no job either way, but the sentence, and which side decided, differ."
       },
       {
         "tool": "recommend_biocontainer",

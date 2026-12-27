@@ -292,11 +292,22 @@ describe("unknownInputKeys", () => {
     ["mode", { sel: "a" }, "set 'mode|sel', 'mode|ref', 'mode|genome'"],
     ["rep", [{ x: "p" }], "set 'rep_0|x'"],
     ["rep_1", { x: "p" }, "set 'rep_0|x'"],
+    ["rep_01|x", "p", "number repeat instances 0, 1, 2 and so on, as in 'rep_0|x'"],
+    ["rep_\u0660|x", "p", "did you mean 'rep_0|x'?"],
+    ["many", { a: 1 }, "'many|d', 'many|e' and 2 more"],
+    ["g", 1, "'many|g'?"],
+    ["region_1", { y: 1 }, "set 'region_1|y'"],
   ])("names %s with the key that was meant", (key, value, reason) => {
-    expect(unknown(GROUPS, { [key]: value })[key]?.endsWith(reason)).toBe(true);
+    const text = (name: string) => ({ name, type: "text" });
+    const more = [
+      { name: "many", type: "section", inputs: [..."abcdefg"].map(text) },
+      { name: "region_1", type: "section", inputs: [text("y")] },
+    ];
+    const schema = { ...GROUPS, inputs: [...GROUPS.inputs, ...more] };
+    expect(unknown(schema, { [key]: value })[key]?.endsWith(reason)).toBe(true);
   });
 
-  it.each([[null], [[]], [{}]])("passes an empty group (%j), which loses nothing", (value) => {
+  it.each([[null], [""], [[]], [{}]])("passes an empty group (%j), which loses nothing", (value) => {
     expect(unknown(GROUPS, { rep: value, adv: value })).toEqual({});
     expect(Object.keys(unknown(GROUPS, { typo: value }))).toEqual(["typo"]);
   });

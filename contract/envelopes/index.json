@@ -2366,7 +2366,7 @@
     {
       "tool": "run_user_tool",
       "case": "scalar_input",
-      "note": "a run whose inputs are all scalars, so the checker has nothing to resolve",
+      "note": "a run whose inputs are all scalars, whose names are checked against the definition",
       "outcome": "success",
       "input": {
         "history_id": "h0000",
@@ -2806,7 +2806,7 @@
     {
       "tool": "run_tool",
       "case": "unknown_input_names",
-      "note": "a misspelled name, a parameter without its section and a section given as one object: Galaxy would run with the defaults, so nothing is submitted",
+      "note": "a misspelled name, a parameter without its section, a section given as one object and a padded repeat index: Galaxy would run with the defaults, so nothing is submitted",
       "outcome": "failure",
       "input": {
         "history_id": "h0001",
@@ -2816,7 +2816,8 @@
           "threshold": 9,
           "advanced": {
             "threshold": 9
-          }
+          },
+          "queries_01|input2": ""
         }
       },
       "envelope": "run_tool/unknown_input_names.json",

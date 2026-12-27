@@ -827,8 +827,8 @@ def _get_tool_schema(
 
     The cache has no expiry and nothing invalidates it, so an entry is only ever
     evidence of what this tool looked like the first time this process asked. That is
-    fine for building a message or a template out of, and never good enough to refuse
-    a run on -- ``refresh`` is how the preflight re-reads before it blocks anything.
+    fine for building a message or a template out of, and never good enough to decide
+    about a run -- ``refresh`` is how the preflight reads the live definition.
 
     ``tool_version`` asks Galaxy for that version rather than the installed default.
     bioblend's show_tool sends io_details and link_details and nothing else, so the
@@ -855,11 +855,15 @@ def _get_tool_schema(
 
 
 def _schema_to_check(
-    gi: GalaxyInstance, tool_id: str, *, tool_version: str | None = None, refresh: bool = False
+    gi: GalaxyInstance, tool_id: str, *, tool_version: str | None = None
 ) -> tuple[dict[str, Any], str | None]:
-    """The schema to check inputs against, or the reason it cannot be checked on."""
+    """The schema to check inputs against, or the reason it cannot be checked on.
+
+    Read from Galaxy each time. The cache has no expiry, so a tool upgraded in place would
+    have its new parameters refused and its dropped ones let through.
+    """
     try:
-        schema = _get_tool_schema(gi, tool_id, tool_version=tool_version, refresh=refresh)
+        schema = _get_tool_schema(gi, tool_id, tool_version=tool_version, refresh=True)
     except Exception as e:  # noqa: BLE001 -- surfaced to the caller, not swallowed
         return {}, f"could not fetch the schema for '{tool_id}' ({e})"
 
@@ -912,16 +916,14 @@ def _preflight_tool_inputs(
     does so whenever there are inputs, because any key can be a misspelled one.
 
     ``tool_version`` is the version the run will ask Galaxy for. The schema is
-    fetched and cached for that version, because a run pinned to one version has
+    fetched for that version, because a run pinned to one version has
     nothing to do with the parameters of the version Galaxy would otherwise pick.
     """
     held_schema = schema is not None
     try:
-        cached = False
         if schema is None:
             if not inputs:
                 return None
-            cached = _tool_schema_key(gi, tool_id, tool_version) in _TOOL_SCHEMA_CACHE
             schema, unchecked = _schema_to_check(gi, tool_id, tool_version=tool_version)
             if unchecked:
                 return unchecked
@@ -929,17 +931,6 @@ def _preflight_tool_inputs(
             return f"the definition of '{tool_id}' arrived without a parameter list"
 
         verdict = check_tool_inputs(schema, inputs)
-
-        if (verdict["rejects"] or verdict["unknown"]) and cached:
-            # A refusal must never rest on the cache. It has no expiry, so a tool
-            # upgraded in place would go on failing a check the live definition
-            # passes, for the life of the process. Read it again and believe that.
-            schema, unchecked = _schema_to_check(
-                gi, tool_id, tool_version=tool_version, refresh=True
-            )
-            if unchecked:
-                return unchecked
-            verdict = check_tool_inputs(schema, inputs)
     except ToolInputsUncheckableError as e:
         return f"the checker could not read the schema for '{tool_id}' ({e})"
     except Exception as e:  # noqa: BLE001 -- reported, never allowed to block a run

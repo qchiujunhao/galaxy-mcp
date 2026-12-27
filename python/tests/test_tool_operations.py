@@ -639,6 +639,36 @@ class TestRunToolInputPreflight:
         assert result.success is True
         assert mock_galaxy_instance.tools.show_tool.call_count == 2
 
+    def test_a_parameter_dropped_since_the_schema_was_cached_is_refused(self, mock_galaxy_instance):
+        upgraded = {**self.SCHEMA, "inputs": [{"name": "renamed", "type": "data"}]}
+        mock_galaxy_instance.tools.run_tool.return_value = {"jobs": [], "outputs": []}
+        mock_galaxy_instance.tools.show_tool.side_effect = [self.SCHEMA, upgraded]
+
+        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+            run_tool_fn("hist1", "cat1", {"input1": {"src": "hda", "id": "d1"}})
+            with pytest.raises(ValueError, match="Parameters of this tool: 'renamed'"):
+                run_tool_fn("hist1", "cat1", {"input1": {"src": "hda", "id": "d1"}})
+
+        assert mock_galaxy_instance.tools.run_tool.call_count == 1
+
+    def test_a_wrong_value_and_a_wrong_name_are_both_named(self, mock_galaxy_instance):
+        with self._connected(mock_galaxy_instance):
+            with pytest.raises(ValueError) as exc:
+                run_tool_fn("hist1", "cat1", {"input1": {"src": "hdca", "id": "c1"}, "typo": 1})
+
+        assert "input1: expects a single dataset" in str(exc.value)
+        assert "typo: is not a parameter" in str(exc.value)
+
+    def test_a_short_tool_id_is_checked(self, mock_galaxy_instance):
+        """Galaxy resolves "fastqc" to the installed tool-shed tool, for the read and the run."""
+        schema = {**self.SCHEMA, "id": "ts/repos/iuc/fastqc/fastqc/0.74"}
+
+        with self._connected(mock_galaxy_instance, schema):
+            with pytest.raises(ValueError, match="typo: is not a parameter"):
+                run_tool_fn("hist1", "fastqc", {"typo": 1})
+
+        mock_galaxy_instance.tools.run_tool.assert_not_called()
+
     def test_a_run_without_inputs_does_not_fetch_the_schema(self, mock_galaxy_instance):
         mock_galaxy_instance.tools.run_tool.return_value = {"jobs": [], "outputs": []}
 
@@ -913,8 +943,8 @@ class TestRunUserToolInputPreflight:
         mock_galaxy_instance.make_post_request.assert_called_once()
 
 
-class TestARefusalNeverRestsOnTheCache:
-    """_TOOL_SCHEMA_CACHE has no expiry, so a stale entry may not block a run.
+class TestThePreflightNeverRestsOnTheCache:
+    """_TOOL_SCHEMA_CACHE has no expiry, so a stale entry may not decide about a run.
 
     A tool upgraded in place keeps the schema this process first saw. Reading a
     message out of that is fine; refusing to submit on it would go on failing a check
@@ -980,10 +1010,7 @@ class TestARefusalNeverRestsOnTheCache:
         assert "schema boom" in result.message
         assert mock_galaxy_instance.tools.run_tool.call_count == 2
 
-    def test_a_first_fetch_that_refuses_is_believed_without_a_second_read(
-        self, mock_galaxy_instance
-    ):
-        """Nothing cached means nothing stale; one read is the live definition."""
+    def test_a_refusal_takes_one_read(self, mock_galaxy_instance):
         mock_galaxy_instance.tools.show_tool.return_value = self.SINGLE
         mock_galaxy_instance.tools.run_tool.return_value = {"jobs": [], "outputs": []}
 

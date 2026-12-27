@@ -13,10 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a key, so a misspelled name, a parameter without its section, or a section given as one nested
   object ran the tool with the defaults and reported success. Nothing is submitted now, and the
   error names each key, the key that was probably meant, and the tool's parameters. Only names are
-  checked. Keys Galaxy reads itself (`dbkey`, `use_cached_job`, ...) pass, and data source and
-  upload tools are not checked. `run_tool` reads the tool's schema for every run that has inputs,
-  where it used to do so only when one was a dataset; when the schema cannot be read, the run goes
-  ahead and its message says the inputs were not checked.
+  checked: a repeat instance after a gap (`queries_1|...` without `queries_0|...`) is still sent,
+  and Galaxy still drops it. Keys Galaxy reads itself (`dbkey`, `use_cached_job`, ...) pass, and data source and
+  upload tools are not checked. `run_tool` reads the tool's schema from Galaxy for every run that
+  has inputs, where it used to do so only when one was a dataset, and from a cache with no expiry;
+  when the schema cannot be read, the run goes ahead and its message says the inputs were not
+  checked. A short tool id (`fastqc`) is checked too: it used to be reported as a mismatch.
 - Python 3.10 is no longer supported; galaxy-mcp now needs 3.11 or newer. 3.10 reached
   end of life on 2026-10-01, and Pillow 13, which carries a long run of security fixes,
   no longer installs on it.

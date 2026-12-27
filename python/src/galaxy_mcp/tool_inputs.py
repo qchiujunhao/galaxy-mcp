@@ -109,11 +109,15 @@ def schema_describes_tool(tool_id: str, tool_info: Any) -> bool:
     schema_id = tool_info.get("id")
     if not isinstance(schema_id, str) or not schema_id:
         return False
-    # Galaxy expands an unversioned id to the installed version's full id.
-    return schema_id == tool_id or schema_id.startswith(f"{tool_id}/")
+    # Galaxy expands an unversioned id to the installed version's full id, and a short one
+    # ("fastqc") to ".../repos/<owner>/<repository>/fastqc/<version>".
+    segments = schema_id.split("/")
+    is_short_id_of_it = "repos" in segments and segments[-2] == tool_id
+    return schema_id == tool_id or schema_id.startswith(f"{tool_id}/") or is_short_id_of_it
 
 
-_REPEAT_INSTANCE = re.compile(r"^(?P<name>.+)_\d+$")
+# Only the way Galaxy writes an index: it looks up "queries_0|x" and never "queries_00|x".
+_REPEAT_INSTANCE = re.compile(r"^(?P<name>.+)_(?:0|[1-9][0-9]*)$")
 _REPEAT_WILDCARD = "_#"
 
 
@@ -780,7 +784,7 @@ def known_input_keys(tool_info: dict[str, Any]) -> list[str]:
 
 def _keys_inside(key: str, known: list[str]) -> list[str]:
     """The parameters of the section, conditional or repeat a key names, if it names one."""
-    first_instance = re.sub(r"_\d+(?=\||$)", "_0", key)
+    first_instance = re.sub(r"_[0-9]+(?=\||$)", "_0", key)
     groups = (f"{key}|", f"{first_instance}|", f"{first_instance}_0|")
     return [k for k in known if k.startswith(groups)]
 
@@ -792,6 +796,12 @@ def _unknown_key_reason(key: str, known: list[str]) -> str:
         return (
             "is a group of parameters, and Galaxy ignores a value given to the group itself; "
             f"set {_quoted(inside, 5)}"
+        )
+    first_instance = re.sub(r"_[0-9]+(?=\|)", "_0", key)
+    if first_instance in known:
+        return (
+            "is not a parameter of this tool; number repeat instances 0, 1, 2 and so on, "
+            f"as in '{first_instance}'"
         )
     name = key.rsplit("|", 1)[-1]
     same_name = [k for k in known if k.rsplit("|", 1)[-1] == name]
@@ -849,8 +859,8 @@ def check_tool_inputs(
                 continue
             candidates = _lookup_param(key, index)
             if not candidates:
-                # An empty group ({"queries": []}) carries nothing Galaxy could lose.
-                empty_group = value in (None, [], {}) and _keys_inside(key, known)
+                # An empty group ({"queries": []}) sets no value that Galaxy could lose.
+                empty_group = value in (None, "", [], {}) and _keys_inside(key, known)
                 if checks_names and not empty_group and not is_galaxy_managed_key(key):
                     unknown.append({"param": key, "reason": _unknown_key_reason(key, known)})
                 continue

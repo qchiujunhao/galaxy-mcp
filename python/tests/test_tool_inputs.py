@@ -276,6 +276,14 @@ def test_schema_describes_tool_matches_exact_and_resolved_ids():
     )
 
 
+def test_schema_describes_tool_accepts_the_short_id_galaxy_resolves():
+    full = {"id": "ts/repos/iuc/fastqc/fastqc/0.74+galaxy1"}
+
+    assert schema_describes_tool("fastqc", full) is True
+    assert schema_describes_tool("iuc", full) is False
+    assert schema_describes_tool("0.74+galaxy1", full) is False
+
+
 def test_schema_describes_tool_rejects_a_different_version():
     """Asking for 0.73 and being handed 0.74 must not be treated as a match."""
     assert (
@@ -500,6 +508,10 @@ GROUPS = {
         {"name": "rep", "type": "repeat", "inputs": [{"name": "x", "type": "text"}]},
     ],
 }
+MORE_GROUPS = [
+    {"name": "many", "type": "section", "inputs": [{"name": n, "type": "text"} for n in "abcdefg"]},
+    {"name": "region_1", "type": "section", "inputs": [{"name": "y", "type": "text"}]},
+]
 
 
 def unknown(schema, inputs):
@@ -538,13 +550,20 @@ def test_every_key_the_tool_has_is_known():
         ("mode", {"sel": "a"}, "set 'mode|sel', 'mode|ref', 'mode|genome'"),
         ("rep", [{"x": "p"}], "set 'rep_0|x'"),
         ("rep_1", {"x": "p"}, "set 'rep_0|x'"),
+        ("rep_01|x", "p", "number repeat instances 0, 1, 2 and so on, as in 'rep_0|x'"),
+        ("rep_\u0660|x", "p", "did you mean 'rep_0|x'?"),
+        ("many", {}.fromkeys("a"), "'many|d', 'many|e' and 2 more"),
+        ("g", 1, "'many|g'?"),
+        ("region_1", {"y": 1}, "set 'region_1|y'"),
     ],
 )
 def test_a_key_galaxy_would_ignore_is_named_with_the_one_meant(key, value, reason):
-    assert unknown(GROUPS, {key: value})[key].endswith(reason)
+    schema = {**GROUPS, "inputs": [*GROUPS["inputs"], *MORE_GROUPS]}
+
+    assert unknown(schema, {key: value})[key].endswith(reason)
 
 
-@pytest.mark.parametrize("value", [None, [], {}])
+@pytest.mark.parametrize("value", [None, "", [], {}])
 def test_an_empty_group_loses_nothing(value):
     assert unknown(GROUPS, {"rep": value, "adv": value}) == {}
     assert list(unknown(GROUPS, {"typo": value})) == ["typo"]

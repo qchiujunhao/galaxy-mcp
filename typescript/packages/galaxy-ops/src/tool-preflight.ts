@@ -50,8 +50,11 @@ export function schemaDescribesTool(toolId: string, schema: unknown): boolean {
   if (typeof schema !== "object" || schema === null) return false;
   const id = (schema as { id?: unknown }).id;
   if (typeof id !== "string" || id === "") return false;
-  // Galaxy expands an unversioned id to the installed version's full id.
-  return id === toolId || id.startsWith(`${toolId}/`);
+  // Galaxy expands an unversioned id to the installed version's full id, and a short one
+  // ("fastqc") to ".../repos/<owner>/<repository>/fastqc/<version>".
+  const segments = id.split("/");
+  const isShortIdOfIt = segments.includes("repos") && segments.at(-2) === toolId;
+  return id === toolId || id.startsWith(`${toolId}/`) || isShortIdOfIt;
 }
 
 /** The schema to check inputs against, or the reason it cannot be checked on. */

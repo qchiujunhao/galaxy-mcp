@@ -3787,7 +3787,7 @@ def user_tool_mutation_cases(add: AddCase) -> None:
     add(
         "run_user_tool",
         "scalar_input",
-        "a run whose inputs are all scalars, so the checker has nothing to resolve",
+        "a run whose inputs are all scalars, whose names are checked against the definition",
         {
             "history_id": "h0000",
             "tool_uuid": "61d15277-a911-45ef-aa66-5385146578cc",
@@ -4930,12 +4930,17 @@ def http_failure_cases(add: AddFailure) -> None:
     add(
         "run_tool",
         "unknown_input_names",
-        "a misspelled name, a parameter without its section and a section given as one object: "
-        "Galaxy would run with the defaults, so nothing is submitted",
+        "a misspelled name, a parameter without its section, a section given as one object and a "
+        "padded repeat index: Galaxy would run with the defaults, so nothing is submitted",
         {
             "history_id": "h0001",
             "tool_id": "named1",
-            "inputs": {"contaminents": "", "threshold": 9, "advanced": {"threshold": 9}},
+            "inputs": {
+                "contaminents": "",
+                "threshold": 9,
+                "advanced": {"threshold": 9},
+                "queries_01|input2": "",
+            },
         },
         [
             route(

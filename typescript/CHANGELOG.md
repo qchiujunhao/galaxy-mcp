@@ -10,9 +10,10 @@ entry covers all three; where something only affects one surface, it says which.
 
 Galaxy's `POST /api/tools` ignores a key it does not know: a misspelled name, a parameter without its
 section, or a section given as one nested object ran the tool with the defaults and reported success.
-Such a run is now refused before anything is submitted, on both servers with the same text, which
-names each key, the key that was probably meant, and the tool's parameters. On the CLI it exits 64.
-Only names are checked, never values. Keys Galaxy reads itself (`dbkey`, `use_cached_job`, ...) pass,
+Such a run is now refused before anything is submitted, on both servers. The error names each key,
+the key that was probably meant, and the tool's parameters. On the CLI it exits 64. Only names are
+checked: a repeat instance after a gap (`queries_1|...` without `queries_0|...`) is still sent, and
+Galaxy still drops it. Keys Galaxy reads itself (`dbkey`, `use_cached_job`, ...) pass,
 and data source and upload tools are not checked. `run_tool` therefore reads the tool's schema for
 every run that has inputs, where it used to do so only when one was a dataset; when the schema cannot
 be read, the run goes ahead and its message says the inputs were not checked.

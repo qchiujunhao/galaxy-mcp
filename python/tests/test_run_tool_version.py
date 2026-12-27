@@ -269,18 +269,16 @@ class TestThePreflightChecksTheVersionBeingRun:
         assert not [c for c in responses.calls if c.request.method == "POST"]
 
     @responses.activate
-    def test_the_cache_does_not_cross_versions(self, connected):
+    def test_each_run_reads_the_version_it_asks_for(self, connected):
         asked_for = _serve_schemas(INSTALLED, {"1.0.0": V1})
         responses.add(responses.POST, f"{GALAXY_BASE_URL}/api/tools", json=_jobs("1.0.0"))
 
         run_tool_fn(HISTORY_ID, TOOL_ID, COLLECTION_INPUTS, tool_version="1.0.0")
-        run_tool_fn(HISTORY_ID, TOOL_ID, COLLECTION_INPUTS, tool_version="1.0.0")
-        assert asked_for == ["1.0.0"], "the second v1 run should read v1's cache entry"
 
         with pytest.raises(ValueError, match="not submitting"):
             run_tool_fn(HISTORY_ID, TOOL_ID, COLLECTION_INPUTS)
 
-        assert asked_for == ["1.0.0", None], "v1's entry is not an answer about the default"
+        assert asked_for == ["1.0.0", None], "v1's schema is not an answer about the default"
 
     @responses.activate
     def test_a_version_galaxy_does_not_have_leaves_the_inputs_unchecked(self, connected):

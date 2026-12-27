@@ -175,11 +175,12 @@ function indexToolParams(schema: Param): Set<string> {
  *
  * A segment is generalized only where the schema has a repeat there: a section may be
  * declared `region_1` as legitimately as an instance of a repeat `region` is written so.
+ * And only for an index the way Galaxy writes it: it never looks up `region_01`.
  */
 function namesAParam(key: string, index: Set<string>, paths: Set<string>): boolean {
   let resolved = [""];
   for (const segment of key.split("|")) {
-    const wildcard = segment.replace(/^(.+)_\d+$/, `$1${REPEAT_WILDCARD}`);
+    const wildcard = segment.replace(/^(.+)_(?:0|[1-9][0-9]*)$/, `$1${REPEAT_WILDCARD}`);
     const forms = wildcard === segment ? [segment] : [segment, wildcard];
     resolved = resolved
       .flatMap((prefix) => forms.map((form) => (prefix ? `${prefix}|${form}` : form)))
@@ -245,6 +246,13 @@ function unknownKeyReason(key: string, known: string[]): string {
       `set ${quoted(inside, 5)}`
     );
   }
+  const firstInstance = key.replace(/_[0-9]+(?=\|)/g, "_0");
+  if (known.includes(firstInstance)) {
+    return (
+      "is not a parameter of this tool; number repeat instances 0, 1, 2 and so on, " +
+      `as in '${firstInstance}'`
+    );
+  }
   const leaf = (k: string): string => k.slice(k.lastIndexOf("|") + 1);
   const sameName = known.filter((k) => leaf(k) === leaf(key));
   return sameName.length > 0
@@ -254,6 +262,7 @@ function unknownKeyReason(key: string, known: string[]): string {
 
 const isEmpty = (value: unknown): boolean =>
   value === null ||
+  value === "" ||
   (Array.isArray(value) ? value.length === 0 : typeof value === "object" && Object.keys(value).length === 0);
 
 /**
@@ -281,7 +290,7 @@ export function unknownInputKeys(
       ([key, value]) =>
         !namesAParam(key, index, paths) &&
         !isGalaxyManagedKey(key) &&
-        // An empty group ({"queries": []}) carries nothing Galaxy could lose.
+        // An empty group ({"queries": []}) sets no value that Galaxy could lose.
         !(isEmpty(value) && keysInside(key, known).length > 0),
     )
     .map(([key]) => ({ param: key, reason: unknownKeyReason(key, known) }));
