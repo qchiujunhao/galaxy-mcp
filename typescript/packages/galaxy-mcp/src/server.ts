@@ -3,6 +3,7 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { z, type ZodRawShape } from "zod";
 import {
   allOperations,
+  createGalaxyContext,
   describeOperation,
   getHistoryHeading,
   getSelectedDatasets,
@@ -14,7 +15,16 @@ import {
 import { galaxyLabel, registerCard, type CardSpec } from "./apps/card-page.js";
 import { datasetsCard, historiesCard, historyCard } from "./apps/cards.js";
 import { LaxArgumentsTransport } from "./lax-transport.js";
-import { galaxyUse, pickServer, readGalaxies, SERVER_PARAMETER, serverShape, shownUrl } from "./servers.js";
+import {
+  galaxyUse,
+  notConnectedRefusal,
+  pickServer,
+  readGalaxies,
+  SERVER_PARAMETER,
+  serverShape,
+  shownUrl,
+  type NotConnectedGalaxy,
+} from "./servers.js";
 import { hiddenTools, type ToolFilter } from "./visibility.js";
 import { inWireNames, toOperationInput, wireShape } from "./wire-names.js";
 // The version a client is told, read from the package rather than written twice. tsup
@@ -163,6 +173,11 @@ export interface ServerOptions extends ToolFilter {
    * so a server over one Galaxy is unchanged. "always" adds it for one named Galaxy too.
    */
   serverParameter?: "auto" | "always";
+  /**
+   * Galaxies by name that the embedder knows but cannot use now, say because their sign-in
+   * lapsed. They are listed as not connected, and a call that names one is refused.
+   */
+  notConnected?: Record<string, NotConnectedGalaxy>;
 }
 
 /** What a show_* tool adds to its read's `data` for the card, from the operation's own input. */
@@ -250,17 +265,21 @@ export function checkToolFilter({ apps = false, ...filter }: ServerOptions = {})
  */
 export function buildServer(
   given: GalaxyContext | Record<string, GalaxyContext>,
-  { allowLocalFiles = true, apps = false, defaultServer, serverParameter, ...filter }: ServerOptions = {},
+  { allowLocalFiles = true, apps = false, defaultServer, serverParameter, notConnected, ...filter }: ServerOptions = {},
 ): McpServer {
   // A hidden tool is never registered, so it is neither listed nor callable.
   const hidden = checkToolFilter({ apps, ...filter });
-  const galaxies = readGalaxies(given, { defaultServer, serverParameter });
+  const galaxies = readGalaxies(given, { defaultServer, serverParameter, ...(notConnected && { notConnected }) });
   const serverParam = galaxies.named ? serverShape(galaxies) : {};
   /** The Galaxy one call goes to, or the sentence that refuses it. */
   const galaxyFor = (tool: string, readOnly: boolean, args: Record<string, unknown>) => {
     const named = args[SERVER_PARAMETER];
-    const picked = pickServer(galaxies, { tool, readOnly, ...(typeof named === "string" && { server: named }) });
-    return "error" in picked ? picked : { server: picked.server, ctx: galaxies.contexts.get(picked.server)! };
+    const call = { tool, readOnly, ...(typeof named === "string" && { server: named }) };
+    const picked = pickServer(galaxies, call);
+    if ("error" in picked) return picked;
+    const refusal = notConnectedRefusal(galaxies, picked.server, call);
+    if (refusal !== null) return { error: refusal };
+    return { server: picked.server, ctx: galaxies.contexts.get(picked.server)! };
   };
   /** Says which Galaxy answered, when there was a choice. */
   const from = <T extends object>(result: T, name: string): T =>
@@ -269,6 +288,9 @@ export function buildServer(
   // may leave none.
   const server = new McpServer({ name: "galaxy", version }, { capabilities: { tools: {} } });
   const callable = cardCallable(hidden);
+  // What the tools that never reach Galaxy are handed. With none connected, a context with no
+  // Galaxy behind it: they read nothing from it.
+  const offGalaxy = galaxies.contexts.values().next().value ?? createGalaxyContext({ baseUrl: "http://galaxy.invalid", apiKey: "" });
   const annotations = toolAnnotations();
   const shapes = new Map<string, ZodRawShape>();
   const register = (name: string, op: (typeof allOperations)[number], extra: { guidance?: string; _meta?: Record<string, unknown>; also?: Also } = {}) => {
@@ -298,7 +320,7 @@ export function buildServer(
           return toolResult(name, { success: false, message: localFilesRefusal(localFiles) });
         }
         if (use === "none") {
-          return toolResult(name, await runWithEnvelope(op as never, input as never, galaxies.contexts.values().next().value!));
+          return toolResult(name, await runWithEnvelope(op as never, input as never, offGalaxy));
         }
         const galaxy = galaxyFor(name, use === "read", args as Record<string, unknown>);
         if ("error" in galaxy) return toolResult(name, { success: false, message: galaxy.error });
@@ -315,20 +337,25 @@ export function buildServer(
     );
   };
   for (const op of allOperations) register(op.name, op);
-  // Every connection here was made when the server was built, so each is connected.
-  const connections = galaxies.names.map((name) => ({
-    server: name,
-    url: shownUrl(galaxies.contexts.get(name)!.baseUrl),
-    default: name === galaxies.defaultName || galaxies.names.length === 1,
-    connected: true,
-  }));
+  // Fixed when the server was built: the embedder says which Galaxies it could not connect.
+  const connections = galaxies.names.map((name) => {
+    const lost = galaxies.notConnected.get(name);
+    return {
+      server: name,
+      url: shownUrl(lost ? lost.url : galaxies.contexts.get(name)!.baseUrl),
+      default: name === galaxies.defaultName || galaxies.names.length === 1,
+      connected: !lost,
+      ...(lost?.hint && { hint: lost.hint }),
+    };
+  });
+  const connected = connections.filter((connection) => connection.connected).map((connection) => connection.server);
   if (!hidden.has(CONNECTIONS_TOOL)) server.registerTool(
     CONNECTIONS_TOOL,
     {
       description:
         "List the Galaxy servers this session can use, without credentials. Each entry gives the name to " +
         "pass as server, the Galaxy's URL, whether calls that name no server use it (default), and whether " +
-        "it is connected.",
+        "it is connected. One that is not may carry a hint on what the user can do.",
       inputSchema: z.object({}).strict(),
       annotations: annotations[CONNECTIONS_TOOL],
       ...(apps && { _meta: { ui: { visibility: ["model"] } } }),
@@ -337,7 +364,9 @@ export function buildServer(
       const listed = {
         success: true,
         data: { connections },
-        message: `${connections.length} of ${connections.length} Galaxy connection(s) connected: ${galaxies.names.join(", ")}`,
+        message: connected.length
+          ? `${connected.length} of ${connections.length} Galaxy connection(s) connected: ${connected.join(", ")}`
+          : "Not connected to any Galaxy.",
         count: connections.length,
         pagination: null,
       };
@@ -350,14 +379,16 @@ export function buildServer(
     // Two connections to one Galaxy, say under two accounts, would share a label, so each then
     // names its connection too.
     const labelOf = (name: string) => galaxyLabel(galaxies.contexts.get(name)!.baseUrl);
-    const labels = new Map(galaxies.names.map((name) => [name, labelOf(name) ?? name]));
+    const labels = new Map([...galaxies.contexts.keys()].map((name) => [name, labelOf(name) ?? name]));
     const shared = (label: string) => [...labels.values()].filter((other) => other === label).length > 1;
+    const [only] = galaxies.contexts.keys();
     const origin = galaxies.named
       ? Object.fromEntries([...labels].map(([name, label]) => [name, shared(label) ? `${name} \u00b7 ${label}` : label]))
-      : labelOf(galaxies.names[0]!);
+      : only === undefined ? undefined : labelOf(only);
     const uploadTo: Record<string, string> = {};
-    for (const name of UPLOAD_TOOLS.some((tool) => hidden.has(tool)) ? [] : galaxies.names) {
-      const route = uploadAddress(galaxies.contexts.get(name)!.baseUrl);
+    // Only a connected Galaxy has an address to send a file to.
+    for (const [name, { baseUrl }] of UPLOAD_TOOLS.some((tool) => hidden.has(tool)) ? [] : galaxies.contexts) {
+      const route = uploadAddress(baseUrl);
       if (route) uploadTo[galaxies.named ? name : ""] = route;
     }
     for (const { name, operation, card, guidance, also } of readCards) {
