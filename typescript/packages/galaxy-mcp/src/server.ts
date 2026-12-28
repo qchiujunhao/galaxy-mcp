@@ -158,8 +158,9 @@ const showDatasetsDescription =
   '"dataset"), passing their id, not their hid. For "the latest successful ones", for example, read with ' +
   'order="create_time-dsc" and take the first entries whose state is "ok", paging on until you have enough ' +
   "or saying how far you read. Galaxy supplies every name and state; an id that is not in this history, or " +
-  "that the user cannot access, is shown as such. The card opens on five rows. Use a show_* tool only when " +
-  "the user wants to see something, and show at most one card per reply across all of them.";
+  "that the user cannot access, is shown as such. The card opens on five rows, or, given one id, on that " +
+  "dataset, with the start of its text where the card can read it; an HTML report's content is not shown in the card. Use a show_* tool " +
+  "only when the user wants to see something, and show at most one card per reply across all of them.";
 
 export interface ServerOptions extends ToolFilter {
   /** Whether tools may read or write paths on this machine. True over stdio. */
@@ -236,12 +237,25 @@ const CARDS: { name: string; card: CardSpec }[] = [
   { name: "show_datasets", card: datasetsCard },
 ];
 
-/** The tools a card's frame calls: the reads it pages through and reopens. */
-const cardCalls = (card: CardSpec): string[] =>
+/** The tools a card cannot work without: the reads it pages through and reopens. */
+const cardNeeds = (card: CardSpec): string[] =>
   [card.pageTool, card.openTool].filter((tool): tool is string => tool !== undefined);
 
 /** The tools behind a card's Upload file button, which it has only where both are served. */
 const UPLOAD_TOOLS = ["start_file_upload", "finish_file_upload"];
+/** Every tool a card's frame calls: those it needs, and the read an opened row shows. */
+const cardCalls = (card: CardSpec): string[] => [...cardNeeds(card), ...(card.content ? [card.content.tool] : [])];
+
+/**
+ * A card as this server serves it. An opened row reads its content only while that read is
+ * shown; with it hidden the row shows its detail, and an HTML report the line saying it is one, so
+ * hiding it costs the card nothing else.
+ */
+function servedCard(card: CardSpec, hidden: Set<string>): CardSpec {
+  if (!card.content || !hidden.has(card.content.tool)) return card;
+  const { content: _hidden, ...rest } = card;
+  return rest;
+}
 
 /**
  * With the cards on, a card's frame can call this server's tools. A card only calls the reads its
@@ -255,14 +269,15 @@ const cardCallable = (hidden: Set<string>): Set<string> =>
 
 /**
  * The tools these options hide. Throws when the filter names a tool no server has, or, with the
- * cards on, hides a tool a shown card calls: the card would open and then fail. Without the cards
- * any tool can be hidden. Call it at startup to refuse a bad configuration before serving.
+ * cards on, hides a tool a shown card pages through or reopens with: the card would open and then
+ * fail. Without the cards any tool can be hidden. Call it at startup to refuse a bad configuration
+ * before serving.
  */
 export function checkToolFilter({ apps = false, ...filter }: ServerOptions = {}): Set<string> {
   const hidden = hiddenTools(filter);
   if (apps) {
     for (const { name, card } of CARDS) {
-      const needed = cardCalls(card).find((tool) => hidden.has(tool));
+      const needed = cardNeeds(card).find((tool) => hidden.has(tool));
       if (!hidden.has(name) && needed) {
         throw new Error(`${name} calls ${needed}, which is hidden: hide ${name} too, or leave ${needed} shown`);
       }
@@ -404,14 +419,20 @@ export function buildServer(
       const route = uploadAddress(baseUrl);
       if (route) uploadTo[galaxies.named ? name : ""] = route;
     }
+    // And links to it, at the address get_galaxy_connections shows; to none where that shows none.
+    const addresses = [...galaxies.contexts].flatMap(([name, { baseUrl }]) => {
+      const shown = shownUrl(baseUrl);
+      return shown === null ? [] : [[name, shown] as const];
+    });
+    const address = galaxies.named ? Object.fromEntries(addresses) : addresses[0]?.[1];
     for (const { name, operation, card, guidance, also } of readCards) {
       if (hidden.has(name)) continue;
-      registerCard(server, name, card, origin, { uploadTo, link: cardLink });
+      registerCard(server, name, servedCard(card, hidden), origin, { address, uploadTo, link: cardLink });
       const op = allOperations.find((candidate) => candidate.name === operation)!;
       register(name, op, { guidance, _meta: { ui: { resourceUri: card.uri } }, ...(also && { also }) });
     }
     if (!hidden.has("show_datasets")) {
-      registerCard(server, "show_datasets", datasetsCard, origin, { link: cardLink });
+      registerCard(server, "show_datasets", servedCard(datasetsCard, hidden), origin, { address, link: cardLink });
       const shownShape = { ...showDatasetsShape, ...serverParam };
       shapes.set("show_datasets", shownShape);
       server.registerTool(

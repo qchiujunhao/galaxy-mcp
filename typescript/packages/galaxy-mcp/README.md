@@ -132,7 +132,7 @@ They are off by default, which keeps the tool list identical to the Python serve
 | --- | --- |
 | `show_histories` | The user's histories. Returns what `get_histories` returns. |
 | `show_history` | One history's datasets and collections, titled with its name, with a link to it in Galaxy. Returns what `get_history_contents` returns, plus `history_name` and `history_url` when there is one to give and, as `history_uploadable`, whether the history is the user's own and not deleted, purged or archived. |
-| `show_datasets` | Only the datasets an agent chose, in its order, with an optional caption shown as the assistant's note. |
+| `show_datasets` | Only the datasets an agent chose, in its order, with an optional caption shown as the assistant's note. Given one id, it opens on that dataset. |
 
 Reads stay card-free. An agent looks things up with `get_*` and calls a `show_*` tool only when the
 user wants to see something, at most once per reply. To show "the latest successful datasets", for
@@ -142,12 +142,26 @@ that is not in the history, or that the user cannot access, is shown as such.
 
 A card shows five rows, and Show more reveals rows it already holds before it fetches the next page.
 Show less hides rows again, and Collapse leaves only the header with the card's scope and count. Rows
-open into their details within the card, and Full screen appears where the host offers it. When the host refuses to open a link, the card
-shows its address. A card is a
-self-contained page with no external resources. It reads only through tool calls the host relays,
-so it never holds a Galaxy credential, and the server declares that it may call only its reads
-and the two upload tools; hosts that honour `_meta.ui.visibility` enforce this. Hosts
-without MCP Apps just see the `show_*` tools' results.
+open into their details within the card, and Full screen appears where the host offers it.
+
+An opened dataset in the ok state also shows what `get_dataset_details` previews of it:
+
+- text as up to its first 20 lines. Reading more is the agent's job.
+- for a datatype with no text preview, such as BAM, Galaxy's reason. A preview Galaxy failed to read
+  can be retried.
+
+A dataset of datatype `html` is not read: the card says it is an HTML report, and points to Open in
+Galaxy where that link is shown. Other datatypes built on HTML, such as `ludwig_report.html`, are
+read as text: up to their first 20 lines.
+
+Open in Galaxy opens the dataset's page, or from the list the history's, where the host opens links, at the address
+`get_galaxy_connections` shows; a Galaxy whose address is not shown gets no link. When the host
+refuses to open the link, the card shows its address.
+
+A card is a self-contained page with no external resources. It reads only through tool calls the
+host relays, so it never holds a Galaxy credential, and the server declares that it may call only
+its reads, `get_dataset_details` among them, and the two upload tools; hosts that honour
+`_meta.ui.visibility` enforce this. Hosts without MCP Apps just see the `show_*` tools' results.
 
 The `show_history` card has an Upload file button, which sends a file from the user's device
 straight to Galaxy. It needs:
@@ -197,9 +211,9 @@ filters as `includeTags`, `excludeTags` and `excludeTools`.
 A name no tool has stops the server at startup, so a misspelling does not leave the tool shown.
 The Python server checks this list against its own tools, so `show_histories`, `show_history` and
 `show_datasets`, which only this server has, stop it at startup.
-With the cards on, so does hiding a tool a shown card calls, such as `get_history_contents` for
-`show_history`: hide the card too, or leave the tool shown. Without the cards any tool can be
-hidden. An embedder can call `checkToolFilter` to make the same check before serving.
+With the cards on, so does hiding a tool a shown card pages through, such as `get_history_contents`
+for `show_history`: hide the card too, or leave the tool shown. `get_dataset_details` can be hidden:
+an opened dataset then shows its details, and an HTML report the line that says it is one. Without the cards any tool can be hidden. An embedder can call `checkToolFilter` to make the same check before serving.
 
 For a leaner catalog, set only `GALAXY_MCP_EXCLUDE_TAGS=pages` and
 `GALAXY_MCP_EXCLUDE_TOOLS=get_tool_panel,list_history_ids,get_iwc_workflows`. This hides Galaxy
