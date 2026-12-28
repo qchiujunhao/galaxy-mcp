@@ -90,6 +90,11 @@ callable by the cards as well as the model; hiding it is still allowed, and an o
 shows its details and, for an HTML report, that it is one. With the cards off nothing changes.
 `pnpm cards:preview` has datasets to open.
 
+### `run_tool` says that Galaxy ignores misnamed inputs
+
+Its description now says that Galaxy silently replaces misnamed inputs with defaults, and that
+`params` and `inputs` in `get_job_details` show what a run used.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body

@@ -147,6 +147,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one-line JSON or FASTA used to answer with up to 1 MB. Past that size `preview.truncated` is
   true, and `preview.last_line_cut` is there when the last line is itself incomplete. It also
   ends a preview of many short lines, so a large `preview_lines` can return fewer.
+- `run_tool`'s description now says that Galaxy silently replaces misnamed inputs with
+  defaults, and that `params` and `inputs` in `get_job_details` show what a run used.
 - `search_tools_by_name` returns what Galaxy's own search index (`GET /api/tools?q=`,
   which also reads help text and EDAM terms) finds for the query, in Galaxy's order, so a
   phrase describing the task finds tools too. Each tool is one row, its newest installed
