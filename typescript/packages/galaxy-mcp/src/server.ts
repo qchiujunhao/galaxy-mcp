@@ -153,6 +153,8 @@ export interface ServerOptions extends ToolFilter {
    * so a server over one Galaxy is unchanged. "always" adds it for one named Galaxy too.
    */
   serverParameter?: "auto" | "always";
+  /** What the embedder tells a client about its own deployment, after this server's instructions. */
+  extraInstructions?: string;
 }
 
 /** What a show_* tool adds to its read's `data` for the card, from the operation's own input. */
@@ -237,7 +239,7 @@ export function checkToolFilter({ apps = false, ...filter }: ServerOptions = {})
  */
 export function buildServer(
   given: GalaxyContext | Record<string, GalaxyContext>,
-  { allowLocalFiles = true, apps = false, defaultServer, serverParameter, ...filter }: ServerOptions = {},
+  { allowLocalFiles = true, apps = false, defaultServer, serverParameter, extraInstructions, ...filter }: ServerOptions = {},
 ): McpServer {
   // A hidden tool is never registered, so it is neither listed nor callable.
   const hidden = checkToolFilter({ apps, ...filter });
@@ -254,10 +256,8 @@ export function buildServer(
     galaxies.named && (result as { success?: boolean }).success ? { ...result, [SERVER_PARAMETER]: name } : result;
   // Declared up front: the SDK only answers tools/list once a tool is registered, and a filter
   // may leave none.
-  const server = new McpServer(
-    { name: "galaxy", version },
-    { capabilities: { tools: {} }, instructions: instructionsWithout(hidden) },
-  );
+  const instructions = [instructionsWithout(hidden), ...(extraInstructions ? [extraInstructions] : [])].join("\n");
+  const server = new McpServer({ name: "galaxy", version }, { capabilities: { tools: {} }, instructions });
   const callable = cardCallable(hidden);
   const annotations = toolAnnotations();
   const shapes = new Map<string, ZodRawShape>();

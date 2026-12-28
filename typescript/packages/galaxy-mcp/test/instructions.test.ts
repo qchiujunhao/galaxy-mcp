@@ -47,6 +47,12 @@ describe("the server's instructions", () => {
     }
   });
 
+  it("are followed by the embedder's own", async () => {
+    const own = (await connected()).instructions;
+    const { instructions } = await connected({ extraInstructions: "- Ask before moving data." });
+    expect(instructions).toBe(`${own}\n- Ask before moving data.`);
+  });
+
   /**
    * OpenAI asks for the most important guidance in the first 512 characters, and some Claude
    * Code versions cut the text at 2,048.

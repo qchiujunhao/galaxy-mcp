@@ -1326,23 +1326,19 @@ _BASE_INSTRUCTIONS = "\n".join(
     ]
 )
 
-_CODE_MODE_INSTRUCTIONS = """
-
-This server is running in `--discovery-mode code`. The MCP tool catalog is
-collapsed into three meta-tools:
-- `search(query, ...)` -- find MCP tools by BM25 over names/descriptions
-- `get_schema(tools=[...])` -- fetch parameter schemas for specific tools
-- `run_galaxy_tool(code=...)` -- execute a Python script that calls MCP tools
-
-Inside `run_galaxy_tool`, the only injected callable is
-`call_tool(name: str, params: dict) -> Any`. Chain multiple calls in one
-script and `return` the final answer to avoid round-trips.
-
-`search` indexes the MCP tools (above), NOT Galaxy's full tool catalog. To
-find a Galaxy tool like FastQC, call
-`await call_tool('search_tools_by_name', {'query': 'fastqc'})` from inside
-`run_galaxy_tool`.
-"""
+_CODE_MODE_INSTRUCTIONS = "\n" + "\n".join(
+    [
+        "This server runs in `--discovery-mode code`: three meta-tools stand in for the MCP tools.",
+        "- `search(query, ...)` finds MCP tools by BM25 over their names and descriptions. It does "
+        "not search Galaxy's own tools.",
+        "- `get_schema(tools=[...])` fetches the parameters of the MCP tools you name.",
+        "- `run_galaxy_tool(code=...)` runs a Python script that calls MCP tools. The only "
+        "function it is given is `call_tool(name: str, params: dict) -> Any`. Chain several calls in one "
+        "script and `return` the final answer to avoid round-trips.",
+        "- To find a Galaxy tool like FastQC, call "
+        "`await call_tool('search_tools_by_name', {'query': 'fastqc'})` in that script.",
+    ]
+)
 
 _instructions = _BASE_INSTRUCTIONS
 if _discovery_mode == "code":
@@ -1720,10 +1716,11 @@ async def check_excluded_tools(server: FastMCP, names: set[str]) -> None:
 
 
 async def _instructions_for_shown_tools(server: FastMCP) -> str | None:
-    """The server's instructions without the lines that name a tool its filters hide."""
+    """The server's instructions without the lines whose code names a tool its filters hide."""
     kept = []
     for line in (server.instructions or "").split("\n"):
-        named = [await server.get_tool(name) for name in re.findall(r"`(\w+)`", line)]
+        words = re.findall(r"\w+", " ".join(re.findall(r"`([^`]+)`", line)))
+        named = [await server.get_tool(word) for word in words]
         if all(tool is None or _tool_visibility.shows(tool) for tool in named):
             kept.append(line)
     return "\n".join(kept) or None

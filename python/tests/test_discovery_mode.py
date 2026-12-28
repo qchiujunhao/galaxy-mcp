@@ -110,6 +110,13 @@ def test_instructions_name_no_hidden_tool():
     assert _instructions(None, GALAXY_MCP_EXCLUDE_TOOLS="run_tool") == without("run_tool")
 
 
+def test_code_mode_instructions_name_no_hidden_tool():
+    full = _instructions("code").split("\n")
+    shown = _instructions("code", GALAXY_MCP_EXCLUDE_TOOLS="search_tools_by_name")
+    assert shown.split("\n") == [line for line in full if "search_tools_by_name" not in line]
+    assert "run_galaxy_tool" in shown
+
+
 def test_code_mode_without_pydantic_monty_raises_clear_error():
     """If pydantic_monty is missing, server import should fail with a setup hint."""
     env = os.environ.copy()

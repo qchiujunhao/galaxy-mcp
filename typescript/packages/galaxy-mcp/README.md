@@ -133,8 +133,8 @@ without MCP Apps just see the `show_*` tools' results.
 
 The server sends MCP `instructions` when a client connects: the usual steps, which outputs to read,
 how to chart them, and how to find a Galaxy tool. The text is the Python server's, word for word,
-and a line that names a hidden tool is left out. A program that builds the server itself can add its
-own lines after these in the `initialize` result.
+and a line that names a hidden tool is left out. A program that builds the server itself can add
+its own lines after these with `buildServer`'s `extraInstructions`.
 
 ## Hiding tools
 
