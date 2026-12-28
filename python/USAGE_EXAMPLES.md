@@ -99,7 +99,7 @@ Is there anything else you'd like to do?"
 
 **User:** "I need a workflow for ChIP-seq analysis. Can you find one for me from the public workflow registries?"
 
-**AI Assistant:** Of course. I'll search the Interactive Workflow Composer (IWC) for ChIP-seq workflows.
+**AI Assistant:** Of course. I'll search the Intergalactic Workflow Commission (IWC) for ChIP-seq workflows.
 *Uses `search_iwc_workflows('ChIP-seq')` to find relevant workflows.*
 
 "I found a popular workflow called 'ChIP-seq analysis for paired-end data'. It seems to be a good match.
