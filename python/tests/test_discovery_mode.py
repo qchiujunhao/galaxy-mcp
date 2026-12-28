@@ -110,6 +110,9 @@ def test_instructions_name_no_hidden_tool():
 
     assert _instructions(None, GALAXY_MCP_EXCLUDE_TAGS="pages") == without("list_pages")
     assert _instructions(None, GALAXY_MCP_EXCLUDE_TOOLS="run_tool") == without("run_tool")
+    core = _instructions(None, GALAXY_MCP_INCLUDE_TAGS="core")
+    assert "`run_tool`" in core
+    assert "`list_pages`" not in core
 
 
 def test_code_mode_instructions_name_no_hidden_tool():
