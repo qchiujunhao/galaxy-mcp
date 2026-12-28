@@ -41,6 +41,8 @@ function numberOf(value: unknown): unknown {
 function declaredDefault(p: Record<string, unknown>): unknown {
   const ptype = p["type"] as string;
   let value = p["value"];
+  // Galaxy reports the first build of its list here, not the param's default: none.
+  if (ptype === "genomebuild" && flag(p, "optional")) return null;
   if (value == null || (value === "" && !["text", "select", "hidden"].includes(ptype))) return null;
   if (flag(p, "multiple") && !Array.isArray(value)) {
     value = ptype === "data_column" ? String(value).split(",") : [value];
@@ -92,8 +94,9 @@ function fillParam(p: Record<string, unknown>, prefix: string, out: Record<strin
 
   if (ptype === "repeat") {
     const children = (p["inputs"] as Record<string, unknown>[] | undefined) ?? [];
-    // /api/jobs refuses a list shorter than min, and does not add up to default.
-    const count = Math.max(1, Number(p["min"] ?? 0), Number(p["default"] ?? 0));
+    // Only what the tool starts with: another instance, filled with defaults, would look like a
+    // choice someone made. /api/jobs refuses a list shorter than min, and does not add up to default.
+    const count = Math.max(Number(p["min"] ?? 0), Number(p["default"] ?? 0));
     for (let i = 0; i < count; i++) {
       for (const child of children) fillParam(child, `${key}_${i}|`, out);
     }
@@ -119,8 +122,8 @@ function fillParam(p: Record<string, unknown>, prefix: string, out: Record<strin
  * Params -> the default the tool declares, in the shape both POST /api/jobs and POST
  * /api/tools take, else null when optional and a placeholder when required
  * (`{"src": "hda", "id": "<dataset_id>"}`, `<choice>`, `<value>`), conditionals -> the
- * selector + the default (else the first) case's params, repeats -> one `name_0|...`
- * instance, or as many as the tool starts with, sections -> `name|...`.
+ * selector + the default (else the first) case's params, repeats -> the `name_0|...`,
+ * `name_1|...` instances the tool starts with, often none, sections -> `name|...`.
  */
 export function buildInputTemplate(inputs: unknown[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};

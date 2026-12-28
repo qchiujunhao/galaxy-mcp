@@ -53,6 +53,7 @@ BUILD_LIST_SCHEMA = {
         {
             "name": "datasets",
             "type": "repeat",
+            "min": 1,
             "inputs": [
                 {"name": "input", "type": "data", "optional": False},
                 {
@@ -123,7 +124,12 @@ CAT1_SCHEMA = {
     "id": "cat1",
     "inputs": [
         {"name": "input1", "type": "data", "optional": False},
-        {"name": "queries", "type": "repeat", "inputs": [{"name": "input2", "type": "data"}]},
+        {
+            "name": "queries",
+            "type": "repeat",
+            "min": 1,
+            "inputs": [{"name": "input2", "type": "data"}],
+        },
     ],
 }
 
@@ -165,6 +171,8 @@ def test_template_section_flattens():
     [
         ({"type": "integer", "value": "10"}, 10),
         ({"type": "integer", "value": "0"}, 0),
+        ({"type": "integer", "value": "-1"}, -1),
+        ({"type": "float", "value": "-1.5"}, -1.5),
         ({"type": "float", "value": "1e-3"}, 0.001),
         ({"type": "boolean", "value": True}, True),
         ({"type": "boolean", "value": False}, False),
@@ -179,7 +187,8 @@ def test_template_section_flattens():
         # Before 26.2 Galaxy gives these two the other way round.
         ({"type": "select", "multiple": True, "value": "b"}, ["b"]),
         ({"type": "drill_down", "multiple": False, "value": ["a"]}, "a"),
-        ({"type": "genomebuild", "multiple": True, "value": "?"}, ["?"]),
+        ({"type": "genomebuild", "optional": False, "value": "?"}, "?"),
+        ({"type": "genomebuild", "optional": True, "multiple": True, "value": "?"}, None),
         ({"type": "group_tag", "multiple": "True", "optional": "false"}, ["<value>"]),
         # Preselected choices, not the first one listed.
         (
@@ -225,7 +234,7 @@ def test_template_takes_the_declared_default(param, expected):
 
 @pytest.mark.parametrize(
     ("counts", "shown"),
-    [({"min": 0, "default": 0}, 1), ({"min": 2, "default": 2}, 2), ({"min": 0, "default": 2}, 2)],
+    [({"min": 0, "default": 0}, 0), ({"min": 2, "default": 2}, 2), ({"min": 0, "default": 2}, 2)],
 )
 def test_template_gives_a_repeat_the_instances_it_starts_with(counts, shown):
     schema = {

@@ -28,6 +28,7 @@ const TOOL_INPUTS = [
   {
     name: "adapters",
     type: "repeat",
+    min: 1,
     inputs: [{ name: "seq", type: "data" }],
   },
   // section with two children
@@ -105,11 +106,15 @@ describe("buildInputTemplate", () => {
     ["a required choice without a default", { type: "select", value: null, options: [["A", "a", false]] }, "<choice>"],
     ["several required choices without a default", { type: "select", multiple: true, value: null }, ["<choice>"]],
     ["a number", { type: "float", value: "1e-3" }, 0.001],
+    ["a negative integer", { type: "integer", value: "-1" }, -1],
+    ["a negative decimal", { type: "float", value: "-1.5" }, -1.5],
     ["a column", { type: "data_column", multiple: false, value: "2" }, 2],
     ["several columns", { type: "data_column", multiple: true, value: "1, 2" }, [1, 2]],
     ["a choice named by an empty text", { type: "select", value: "" }, ""],
     ["an optional dataset", { type: "data", optional: true }, null],
     ["an optional collection", { type: "data_collection", optional: true }, null],
+    ["a required genome build", { type: "genomebuild", optional: false, value: "?" }, "?"],
+    ["an optional genome build", { type: "genomebuild", optional: true, value: "?" }, null],
     ["no color", { type: "color", optional: true, value: "" }, null],
     ["one choice of several, before 26.2", { type: "select", multiple: true, value: "b" }, ["b"]],
     ["the one choice of a tree, before 26.2", { type: "drill_down", multiple: false, value: ["a"] }, "a"],
@@ -144,7 +149,7 @@ describe("buildInputTemplate", () => {
   });
 
   it.each([
-    [{ min: 0, default: 0 }, { "pair_0|n": 1 }],
+    [{ min: 0, default: 0 }, {}],
     [{ min: 2, default: 2 }, { "pair_0|n": 1, "pair_1|n": 1 }],
     [{ min: 0, default: 2 }, { "pair_0|n": 1, "pair_1|n": 1 }],
   ])("gives a repeat the instances it starts with: %j", (counts, shown) => {

@@ -2501,10 +2501,11 @@ def get_tool_input_template(tool_id: str) -> GalaxyResult:
     Call this before run_tool when you are unsure how to shape ``inputs``. Replace
     every placeholder (e.g. ``<dataset_id>``) with a real value. Everything else is the
     tool's own default; null leaves an optional parameter unset, a dataset included. A
-    repeat shows one instance (``name_0|...``), or as many as the tool starts with: add
-    more with the next number, or delete the shown one if the tool requires none. The
-    flattened-key convention is ``section|param``, ``cond|selector``,
-    ``repeat_0|param``.
+    repeat shows only the instances the tool starts with, often none: to add one, take
+    its params from ``parameters`` and number it next, from 0. A param you leave out of
+    it keeps its default. The flattened-key convention is ``section|param``,
+    ``cond|selector``, ``repeat_0|param``, each after the path of all that is around it:
+    ``section|repeat_0|cond|selector``.
     """
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
