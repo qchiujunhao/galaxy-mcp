@@ -153,7 +153,11 @@ export interface ServerOptions extends ToolFilter {
    * so a server over one Galaxy is unchanged. "always" adds it for one named Galaxy too.
    */
   serverParameter?: "auto" | "always";
-  /** What the embedder tells a client about its own deployment, after this server's instructions. */
+  /**
+   * What the embedder tells a client about its own deployment, after this server's instructions.
+   * Keep it short: some clients cut the whole text at 2,048 characters, and this server's part
+   * takes about 1,700. It is sent as given, whatever tools are hidden.
+   */
   extraInstructions?: string;
 }
 
