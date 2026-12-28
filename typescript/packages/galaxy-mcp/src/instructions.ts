@@ -8,18 +8,18 @@
 const LINES = [
   "Galaxy MCP runs bioinformatics tools on data kept in Galaxy histories. Most tasks go the " +
     "same way: pick or create a history, upload data, run a tool, then read its results.",
-  "- Submit a run once, then wait for its outputs, however long they take.",
+  "- Submit a run once and wait until it finishes, fails or pauses, however long.",
   "- Read results from text or tabular outputs, and ask for one when a tool offers it as an " +
     "option. HTML and PDF reports are for the user to open.",
   "- For a chart, plot those data yourself. If they are too large to read, summarise them with " +
     "a Galaxy tool first.",
   "- Galaxy tools (FastQC, Bowtie2, ...) are programs inside Galaxy, not MCP tools. Find them " +
-    "with `search_tools_by_name` or `search_tools_by_keywords`, and take their input names from " +
-    "`get_tool_input_template`.",
+    "with `search_tools_by_name` or `search_tools_by_keywords`.",
+  "- Take a Galaxy tool's input names from `get_tool_input_template`.",
   "- Run a Galaxy tool with `run_tool`.",
   "- A tool made with `create_user_tool` runs with `run_user_tool`, by its UUID.",
   "- `get_dataset_details` reads the start of a text output. Raise `preview_lines` to read " +
-    "more.",
+    "more, up to the first megabyte, which is all Galaxy sends.",
   "- With several Galaxies connected, name one in `server`. An id belongs to the Galaxy it came " +
     "from, so pass the same `server` with it.",
   "- For a multi-step analysis, first look for a vetted workflow from the Intergalactic " +
