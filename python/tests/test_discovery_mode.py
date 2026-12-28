@@ -96,7 +96,9 @@ def test_code_mode_instructions_add_meta_tool_guidance():
     text = _instructions("code")
     assert "search_tools_by_name" in text  # base content still present
     assert "run_galaxy_tool" in text
-    assert "call_tool" in text
+    # Some clients cut the text at 2,048 characters, and nothing works without this part.
+    assert "`call_tool(name: str, params: dict) -> Any`" in text[:2048]
+    assert "await call_tool('search_tools_by_name', {'query': 'fastqc'})" in text[:2048]
 
 
 def test_instructions_name_no_hidden_tool():
