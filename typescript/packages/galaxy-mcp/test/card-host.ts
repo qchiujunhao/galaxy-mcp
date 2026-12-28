@@ -85,7 +85,7 @@ export function runCard(html: string, fetch?: (url: string, init: RequestInit) =
       await settle();
     },
     initialize: (hostContext: Record<string, unknown> = {}) =>
-      card.deliver({ id: sent[0]!.id, result: { hostCapabilities: { serverTools: {} }, hostContext } }),
+      card.deliver({ id: sent[0]!.id, result: { hostCapabilities: { serverTools: {}, openLinks: {} }, hostContext } }),
     open: async (args: Record<string, unknown>, data: unknown, pagination: Record<string, unknown> | null) => {
       await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: args } });
       await card.deliver({ method: "ui/notifications/tool-result", params: toolResult(data, pagination) });
