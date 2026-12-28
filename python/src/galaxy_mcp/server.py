@@ -1294,38 +1294,39 @@ if _discovery_mode == "code":
 elif _discovery_mode != "full":
     logger.warning("Unknown GALAXY_MCP_DISCOVERY_MODE=%r; falling back to 'full'.", _discovery_mode)
 
-_BASE_INSTRUCTIONS = """\
-Galaxy MCP exposes the Galaxy bioinformatics platform. Most tasks follow the
-same shape: pick or create a history, upload data, run a Galaxy tool on the
-data, then read results back from the history.
+# Sent to every client that connects, word for word by both servers: contract/mcp-surface.json
+# holds the text. The first four lines matter most, because clients shorten a long text. Each line
+# stands on its own, so one that names a hidden tool can be left out.
+_BASE_INSTRUCTIONS = "\n".join(
+    [
+        "Galaxy MCP runs bioinformatics tools on data kept in Galaxy histories. Most tasks go the "
+        "same way: pick or create a history, upload data, run a tool, then read its results.",
+        "- Submit a run once, then wait for its outputs, however long they take.",
+        "- Read results from text or tabular outputs, and ask for one when a tool offers it as an "
+        "option. HTML and PDF reports are for the user to open.",
+        "- For a chart, plot those data yourself. If they are too large to read, summarise them "
+        "with a Galaxy tool first.",
+        "- Galaxy tools (FastQC, Bowtie2, ...) are programs inside Galaxy, not MCP tools. Find "
+        "them with `search_tools_by_name` or `search_tools_by_keywords`, and take their input "
+        "names from `get_tool_input_template`.",
+        "- Run a Galaxy tool with `run_tool`.",
+        "- A tool made with `create_user_tool` runs with `run_user_tool`, by its UUID.",
+        "- `get_dataset_details` reads the start of a text output. Raise `preview_lines` to read "
+        "more.",
+        "- With several Galaxies connected, name one in `server`. An id belongs to the Galaxy it "
+        "came from, so pass the same `server` with it.",
+        "- For a multi-step analysis, first look for a vetted workflow from the Intergalactic "
+        "Workflow Commission (IWC) with `search_iwc_workflows`, then use "
+        "`import_workflow_from_iwc` and `invoke_workflow`.",
+        "- Pages are Galaxy-flavored markdown documents: one attached to a history is a Notebook, "
+        "a standalone one a Report. Use `list_pages`, `get_page`, `create_page` and "
+        "`update_page`, and for earlier versions `list_page_revisions`, `get_page_revision` and "
+        "`revert_page_revision`. Their directives take encoded dataset ids, as in "
+        "`history_dataset_display(history_dataset_id=<encoded-dataset-id>)`.",
+    ]
+)
 
-Two kinds of "tool" exist here and are easy to confuse:
-- MCP tools (registered by this server) are operations like `upload_file`,
-  `run_tool`, `get_histories`, `invoke_workflow`. They appear in tools/list.
-- Galaxy tools (FastQC, Trimmomatic, Bowtie2, ...) are bioinformatics programs
-  inside a Galaxy instance. They are NOT in the MCP tools/list. Find them with
-  the MCP tools `search_tools_by_name` or `search_tools_by_keywords` (which
-  query the connected Galaxy's tool catalog), then execute via
-  `run_tool(history_id, tool_id, inputs)`.
-
-For curated multi-step analyses, prefer `search_iwc_workflows` to find a
-vetted Interactive Workflow Composer (IWC) workflow, then
-`import_workflow_from_iwc` and `invoke_workflow`.
-
-User-defined tools (created via `create_user_tool`) are run with
-`run_user_tool`, not `run_tool`. Both post to the same Galaxy endpoint; the
-difference is that a user-defined tool is addressed by UUID rather than tool id.
-
-Pages are Galaxy-flavored markdown documents: a history-attached page is a
-"Notebook", a standalone page a "Report". Manage them with `list_pages`,
-`get_page`, `create_page`, and `update_page`; inspect edit history via
-`list_page_revisions` / `get_page_revision` / `revert_page_revision`. Page
-content embeds datasets through directives that use ENCODED ids (e.g.
-`history_dataset_display(history_dataset_id=<encoded-dataset-id>)`), which you get
-from `get_history_contents` / `get_dataset_details`.
-"""
-
-_CODE_MODE_INSTRUCTIONS = """\
+_CODE_MODE_INSTRUCTIONS = """
 
 This server is running in `--discovery-mode code`. The MCP tool catalog is
 collapsed into three meta-tools:
@@ -1694,14 +1695,13 @@ def _parse_list_env(var_name: str) -> set[str] | None:
 
 _excluded_tools = _parse_list_env(EXCLUDE_TOOLS_ENV) or set()
 
-mcp.add_middleware(
-    ToolVisibilityMiddleware(
-        get_session_state=_get_request_connection_state,
-        include_tags=_parse_list_env("GALAXY_MCP_INCLUDE_TAGS"),
-        exclude_tags=_parse_list_env("GALAXY_MCP_EXCLUDE_TAGS"),
-        exclude_names=_excluded_tools,
-    )
+_tool_visibility = ToolVisibilityMiddleware(
+    get_session_state=_get_request_connection_state,
+    include_tags=_parse_list_env("GALAXY_MCP_INCLUDE_TAGS"),
+    exclude_tags=_parse_list_env("GALAXY_MCP_EXCLUDE_TAGS"),
+    exclude_names=_excluded_tools,
 )
+mcp.add_middleware(_tool_visibility)
 
 
 class ExcludedToolsError(ValueError):
@@ -1719,10 +1719,21 @@ async def check_excluded_tools(server: FastMCP, names: set[str]) -> None:
         raise ExcludedToolsError(f"{EXCLUDE_TOOLS_ENV} names no such tool: {', '.join(unknown)}")
 
 
+async def _instructions_for_shown_tools(server: FastMCP) -> str | None:
+    """The server's instructions without the lines that name a tool its filters hide."""
+    kept = []
+    for line in (server.instructions or "").split("\n"):
+        named = [await server.get_tool(name) for name in re.findall(r"`(\w+)`", line)]
+        if all(tool is None or _tool_visibility.shows(tool) for tool in named):
+            kept.append(line)
+    return "\n".join(kept) or None
+
+
 @contextlib.asynccontextmanager
 async def _excluded_tools_lifespan(server: FastMCP) -> AsyncIterator[dict[str, Any]]:
-    """Check the excluded names whenever the server starts, however it is run."""
+    """Check the excluded names and fit the instructions whenever the server starts."""
     await check_excluded_tools(server, _excluded_tools)
+    server.instructions = await _instructions_for_shown_tools(server)
     yield {}
 
 

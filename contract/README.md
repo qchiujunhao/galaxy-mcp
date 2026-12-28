@@ -6,7 +6,7 @@ when anything here changes.
 
 | Path | What it is | Written by |
 | --- | --- | --- |
-| `mcp-surface.json` | Every tool the Python server advertises: parameters, types, defaults, mutability, the Galaxy version it needs | `uv run python -m tests.surface_manifest` in `python/` |
+| `mcp-surface.json` | Every tool the Python server advertises: parameters, types, defaults, mutability, the Galaxy version it needs. Also the instructions it sends a client, which the TypeScript server sends word for word | `uv run python -m tests.surface_manifest` in `python/` |
 | `envelopes/` | Golden results: a recorded Galaxy reply and the answer the Python server gave for it, success and failure, replayed through the TypeScript MCP server and CLI | `uv run python -m tests.envelope_fixtures` in `python/` |
 | `galaxy-builtin-surface.json` | Snapshot of the MCP server Galaxy itself serves, stamped with the Galaxy commit | `python/tests/builtin_surface.py`, by hand against a Galaxy checkout |
 | `server-selection.json` | Which Galaxy a tool call uses when a server holds several: the rule, its sentences, the names a connection may take, and whether each tool reads Galaxy, writes to it or never reaches it. Each implementation's tests replay its cases and check its own tools against its table | edited by hand |

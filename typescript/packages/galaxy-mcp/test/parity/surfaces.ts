@@ -59,6 +59,8 @@ export interface ManifestTool {
 
 export interface Manifest {
   source: string;
+  /** What the server tells a client at connection, with no tool hidden. */
+  instructions: string;
   toolCount: number;
   tools: ManifestTool[];
 }

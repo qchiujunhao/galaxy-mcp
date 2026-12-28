@@ -129,6 +129,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The instructions a client gets when it connects say to submit a run once and wait, to read text
+  or tabular outputs rather than HTML or PDF reports, and to plot a chart from those data. They
+  leave out a line that names a tool the tag or name filters hide, and give IWC its right name,
+  the Intergalactic Workflow Commission.
+
 - `search_tools_by_name` returns what Galaxy's own search index (`GET /api/tools?q=`,
   which also reads help text and EDAM terms) finds for the query, in Galaxy's order, so a
   phrase describing the task finds tools too. Each tool is one row, its newest installed

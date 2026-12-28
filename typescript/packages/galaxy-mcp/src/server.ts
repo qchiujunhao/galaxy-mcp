@@ -12,6 +12,7 @@ import {
 } from "@galaxyproject/galaxy-ops";
 import { galaxyLabel, registerCard, type CardSpec } from "./apps/card-page.js";
 import { datasetsCard, historiesCard, historyCard } from "./apps/cards.js";
+import { instructionsWithout } from "./instructions.js";
 import { LaxArgumentsTransport } from "./lax-transport.js";
 import { galaxyUse, pickServer, readGalaxies, SERVER_PARAMETER, serverShape, shownUrl } from "./servers.js";
 import { hiddenTools, type ToolFilter } from "./visibility.js";
@@ -253,7 +254,10 @@ export function buildServer(
     galaxies.named && (result as { success?: boolean }).success ? { ...result, [SERVER_PARAMETER]: name } : result;
   // Declared up front: the SDK only answers tools/list once a tool is registered, and a filter
   // may leave none.
-  const server = new McpServer({ name: "galaxy", version }, { capabilities: { tools: {} } });
+  const server = new McpServer(
+    { name: "galaxy", version },
+    { capabilities: { tools: {} }, instructions: instructionsWithout(hidden) },
+  );
   const callable = cardCallable(hidden);
   const annotations = toolAnnotations();
   const shapes = new Map<string, ZodRawShape>();

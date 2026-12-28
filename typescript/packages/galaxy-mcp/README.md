@@ -129,6 +129,13 @@ so it never holds a Galaxy credential, and the server declares that it may call 
 pages through; hosts that honour `_meta.ui.visibility` enforce this. Hosts
 without MCP Apps just see the `show_*` tools' results.
 
+## Instructions to the client
+
+The server sends MCP `instructions` when a client connects: the usual steps, which outputs to read,
+how to chart them, and how to find a Galaxy tool. The text is the Python server's, word for word,
+and a line that names a hidden tool is left out. A program that builds the server itself can add its
+own lines after these in the `initialize` result.
+
 ## Hiding tools
 
 A deployment can hide tools, with the same variables as the Python server. A hidden tool is not

@@ -133,6 +133,7 @@ def build_manifest() -> dict[str, Any]:
             f"Regenerate with `{REGENERATE_COMMAND}`."
         ),
         "source": "python/src/galaxy_mcp/server.py",
+        "instructions": server._BASE_INSTRUCTIONS,
         "toolCount": len(entries),
         "tools": entries,
     }

@@ -6,6 +6,13 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### The MCP server tells a client how to use it
+
+The TypeScript server now sends MCP `instructions` when a client connects, as the Python server
+does, and in the same words. They say to submit a run once and wait, to read text or tabular outputs
+rather than HTML or PDF reports, and to plot a chart from those data. A line that names a tool hidden
+by the filters is left out.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body

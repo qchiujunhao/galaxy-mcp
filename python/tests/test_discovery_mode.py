@@ -54,16 +54,26 @@ def test_unknown_mode_falls_back_to_full():
     assert "run_galaxy_tool" not in names
 
 
-def _instructions(env_mode: str | None) -> str:
+def _instructions(env_mode: str | None, **filters: str) -> str:
     env = os.environ.copy()
+    for name in ("INCLUDE_TAGS", "EXCLUDE_TAGS", "EXCLUDE_TOOLS"):
+        env.pop(f"GALAXY_MCP_{name}", None)
+    env.update(filters)
     env.pop("GALAXY_MCP_DISCOVERY_MODE", None)
     if env_mode is not None:
         env["GALAXY_MCP_DISCOVERY_MODE"] = env_mode
 
     script = textwrap.dedent(
         """
+        import asyncio
+        from fastmcp import Client
         from galaxy_mcp import server
-        print(server.mcp.instructions or '')
+
+        async def main():
+            async with Client(server.mcp) as client:
+                print(client.instructions or '', end='')
+
+        asyncio.run(main())
         """
     )
     result = subprocess.run(
@@ -87,6 +97,17 @@ def test_code_mode_instructions_add_meta_tool_guidance():
     assert "search_tools_by_name" in text  # base content still present
     assert "run_galaxy_tool" in text
     assert "call_tool" in text
+
+
+def test_instructions_name_no_hidden_tool():
+    lines = _instructions(None).split("\n")
+
+    def without(tool: str) -> str:
+        assert any(f"`{tool}`" in line for line in lines)
+        return "\n".join(line for line in lines if f"`{tool}`" not in line)
+
+    assert _instructions(None, GALAXY_MCP_EXCLUDE_TAGS="pages") == without("list_pages")
+    assert _instructions(None, GALAXY_MCP_EXCLUDE_TOOLS="run_tool") == without("run_tool")
 
 
 def test_code_mode_without_pydantic_monty_raises_clear_error():

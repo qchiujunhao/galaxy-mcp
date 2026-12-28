@@ -282,6 +282,10 @@ class ToolVisibilityMiddleware(Middleware):
             logger.debug("get_tool lookup failed for %s: %s", context.message.name, exc)
             return None
 
+    def shows(self, tool: Tool) -> bool:
+        """Whether the filters set at startup leave this tool shown, whoever is connected."""
+        return self._is_visible(tool, set())
+
     def _is_visible(self, tool: Tool, hidden_tags: set[str]) -> bool:
         if tool.name in self._exclude_names:
             return False
