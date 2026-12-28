@@ -1333,8 +1333,8 @@ _CODE_MODE_INSTRUCTIONS = "\n" + "\n".join(
         "not search Galaxy's own tools.",
         "- `get_schema(tools=[...])` fetches the parameters of the MCP tools you name.",
         "- `run_galaxy_tool(code=...)` runs a Python script that calls MCP tools. The only "
-        "function it is given is `call_tool(name: str, params: dict) -> Any`. Chain several calls in one "
-        "script and `return` the final answer to avoid round-trips.",
+        "function it is given is `call_tool(name: str, params: dict) -> Any`. Chain several calls "
+        "in one script and `return` the final answer to avoid round-trips.",
         "- To find a Galaxy tool like FastQC, call "
         "`await call_tool('search_tools_by_name', {'query': 'fastqc'})` in that script.",
     ]
