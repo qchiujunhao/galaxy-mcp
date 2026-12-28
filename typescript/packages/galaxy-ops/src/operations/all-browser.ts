@@ -25,6 +25,7 @@ import "./get-job-logs";
 import "./wait-for-datasets";
 import "./list-jobs";
 import "./update-history";
+import "./update-purpose";
 import "./cancel-workflow-invocation";
 import "./get-iwc-workflows";
 import "./get-iwc-workflow-details";
