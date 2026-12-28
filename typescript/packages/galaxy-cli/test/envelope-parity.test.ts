@@ -308,6 +308,8 @@ const EXIT_CODES: Record<string, number> = {
   "recommend_biocontainer/package_entry_with_no_name": 64,
   "run_tool/refused_over_credentials": 64,
   "run_tool/refused_over_the_inputs": 64,
+  "run_tool/tool_request_refused": 64,
+  "run_tool/tool_request_rejected_later": 65,
   "run_tool/refused_with_nothing_readable": 64,
   "run_user_tool/refused_over_the_inputs": 64,
   "run_user_tool/refused_with_a_reply_about_credentials": 64,

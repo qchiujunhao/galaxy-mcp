@@ -1,0 +1,53 @@
+{
+  "$comment": "The nested inputs run_tool sends to POST /api/jobs for the flat ones it is given, for one made-up tool. null: only POST /api/tools can run them as they are meant. Both suites replay the cases. Edited by hand.",
+  "tool": {
+    "id": "trim",
+    "version": "2.0",
+    "has_parameters": true,
+    "inputs": [
+      {"name": "reads", "type": "data"},
+      {"name": "mates", "type": "data", "multiple": true},
+      {"name": "lines", "type": "integer"},
+      {"name": "cutoff", "type": "float"},
+      {"name": "strict", "type": "boolean", "truevalue": "--strict", "falsevalue": ""},
+      {"name": "column", "type": "data_column"},
+      {"name": "name", "type": "text"},
+      {"name": "marks", "type": "select", "multiple": true, "options": [["A", "a", false], ["B", "b", false], ["X and 1", "x,1", false]]},
+      {"name": "adv", "type": "section", "inputs": [{"name": "seed", "type": "integer"}]},
+      {"name": "ops", "type": "repeat", "inputs": [{"name": "size", "type": "integer"}]},
+      {"name": "pads", "type": "repeat", "min": 2, "inputs": [{"name": "size", "type": "integer"}]},
+      {"name": "mode", "type": "conditional", "test_param": {"name": "kind", "type": "select", "value": "a"}, "cases": [{"value": "a", "inputs": [{"name": "x", "type": "integer"}]}, {"value": "b", "inputs": [{"name": "x", "type": "text"}]}]},
+      {"name": "flag", "type": "conditional", "test_param": {"name": "on", "type": "boolean", "truevalue": "yes", "falsevalue": "no", "value": "no"}, "cases": [{"value": "yes", "inputs": [{"name": "x", "type": "integer"}]}, {"value": "no", "inputs": []}]}
+    ]
+  },
+  "cases": [
+    {"note": "a number sent as text", "flat": {"lines": "5", "cutoff": "0.5"}, "nested": {"lines": 5, "cutoff": 0.5}},
+    {"note": "a number for a text input", "flat": {"name": 5, "marks": [1]}, "nested": {"name": "5", "marks": ["1"]}},
+    {"note": "no value for a number", "flat": {"lines": "", "cutoff": ""}, "nested": {"lines": null, "cutoff": null}},
+    {"note": "text that is no number is Galaxy's to refuse", "flat": {"lines": "five", "cutoff": "0x10"}, "nested": {"lines": "five", "cutoff": "0x10"}},
+    {"note": "a column by its name", "flat": {"column": "c2"}, "nested": {"column": 2}},
+    {"note": "a boolean, plain or as the command line gets it", "flat": {"strict": "--strict"}, "nested": {"strict": true}},
+    {"note": "a boolean, plain or as the command line gets it", "flat": {"strict": "true"}, "nested": {"strict": true}},
+    {"note": "one choice of several", "flat": {"marks": "a"}, "nested": {"marks": ["a"]}},
+    {"note": "one choice of several", "flat": {"marks": "a,b"}, "nested": {"marks": ["a", "b"]}},
+    {"note": "a choice with a comma in it", "flat": {"marks": "x,1"}, "nested": {"marks": ["x,1"]}},
+    {"note": "a section", "flat": {"adv|seed": "3"}, "nested": {"adv": {"seed": 3}}},
+    {"note": "a section", "flat": {"adv": {"seed": 3}}, "nested": {"adv": {"seed": 3}}},
+    {"note": "an instance number that starts late or skips one keeps its values", "flat": {"ops_1|size": 1, "ops_10|size": 2}, "nested": {"ops": [{"size": 1}, {"size": 2}]}},
+    {"note": "the smallest number of instances is filled up", "flat": {"pads_0|size": 1}, "nested": {"pads": [{"size": 1}, {}]}},
+    {"note": "the default case", "flat": {"mode|x": "1"}, "nested": {"mode": {"x": 1}}},
+    {"note": "the default case", "flat": {"mode|kind": "b", "mode|x": "1"}, "nested": {"mode": {"kind": "b", "x": "1"}}},
+    {"note": "a case chosen by a boolean's own spelling", "flat": {"flag|on": "yes", "flag|x": "1"}, "nested": {"flag": {"on": true, "x": 1}}},
+    {"note": "a dataset without the extra keys of a listing", "flat": {"reads": {"src": "hda", "id": "f2db41e1fa331b3e", "name": "d1"}}, "nested": {"reads": {"src": "hda", "id": "f2db41e1fa331b3e"}}},
+    {"note": "a dataset without the extra keys of a listing", "flat": {"reads": {"values": [{"src": "hda", "id": "f2db41e1fa331b3e"}]}}, "nested": {"reads": {"src": "hda", "id": "f2db41e1fa331b3e"}}},
+    {"note": "two datasets for one are Galaxy's to refuse", "flat": {"reads": {"values": [{"src": "hda", "id": "f2db41e1fa331b3e"}, {"src": "hda", "id": "f2db41e1fa331b3e"}]}}, "nested": {"reads": [{"src": "hda", "id": "f2db41e1fa331b3e"}, {"src": "hda", "id": "f2db41e1fa331b3e"}]}},
+    {"note": "two datasets for one are Galaxy's to refuse", "flat": {"mates": {"values": [{"src": "hda", "id": "f2db41e1fa331b3e"}]}}, "nested": {"mates": [{"src": "hda", "id": "f2db41e1fa331b3e"}]}},
+    {"note": "a mapped run", "flat": {"reads": {"batch": true, "values": [{"src": "hdca", "id": "c0ffeec0ffeec0ff", "map_over_type": "paired"}]}}, "nested": {"reads": {"__class__": "Batch", "values": [{"src": "hdca", "id": "c0ffeec0ffeec0ff", "map_over_type": "paired"}]}}},
+    {"note": "a name the tool does not have is Galaxy's to refuse", "flat": {"line": 5, "adv|sed": 1}, "nested": {"line": 5, "adv": {}, "adv|sed": 1}},
+    {"note": "POST /api/tools only: every pair of two batches", "flat": {"reads": {"batch": true, "values": [{"src": "hdca", "id": "c0ffeec0ffeec0ff"}], "linked": false}}, "nested": null},
+    {"note": "POST /api/tools only: a library dataset", "flat": {"reads": {"src": "ldda", "id": "1cd8e2f6b131e891"}}, "nested": null},
+    {"note": "POST /api/tools only: a library dataset", "flat": {"reads": {"batch": true, "values": [{"src": "hda", "id": "f2db41e1fa331b3e"}, {"src": "ldda", "id": "1cd8e2f6b131e891"}]}}, "nested": null},
+    {"note": "POST /api/tools only: a batch over plain values", "flat": {"lines": {"batch": true, "values": [1, 2]}}, "nested": null},
+    {"note": "POST /api/tools only: an option for the run itself", "flat": {"lines": 1, "use_cached_job": true}, "nested": null}
+  ]
+}

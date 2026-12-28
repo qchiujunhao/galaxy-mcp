@@ -3,7 +3,8 @@ import type { GalaxyContext } from "../context";
 import { jsonObject } from "../json-object";
 import { legacyPost } from "../legacy";
 import { enrichedRunFailure } from "../tool-input-error";
-import { preflightToolInputs, toolCredentialsContext } from "../tool-preflight";
+import { preflightToolInputs, schemaToCheck, toolCredentialsContext } from "../tool-preflight";
+import { incompleteClause, nestedInputs, submitToolRequest, takesToolRequests } from "../tool-request";
 import { envelopeFact, readFact, recordFact } from "./envelope-facts";
 import { ITEM_PURPOSE_MAX_CHARS, purposeClause, purposeGiven, purposeNote, saveRunPurpose } from "./purpose";
 import { register, runOperation } from "./registry";
@@ -28,7 +29,7 @@ export interface ToolSubmission {
 // other server sends: a parameter inside a section, conditional or repeat is one flat key
 // with the path joined by "|" ("advanced|threshold"), not a nested object. Galaxy's legacy
 // parser reads only the flat spelling, so a nested {advanced: {threshold}} is silently the
-// default. The nested 21.01 shape belongs to the queue-and-wait path, `executeToolRequest`.
+// default. Where the run goes through POST /api/jobs instead, tool-request.ts nests them.
 const input = {
   toolId: z.string().describe("Tool id, e.g. 'fastqc/0.74'"),
   historyId: z.string().describe("Encoded history id to run in"),
@@ -66,8 +67,10 @@ type RunToolInput = {
  * Submit the run and hand back what Galaxy said, which is what the other server does.
  *
  * POST /api/tools is the synchronous submit: it queues the jobs and answers with them
- * straight away, in the "new" state. It does not wait, and neither does this -- the
- * answer is a submission record, and a caller who wants the outputs polls the jobs. The
+ * straight away, in the "new" state. It does not wait for them, and neither does this -- the
+ * answer is a submission record, and a caller who wants the outputs polls the jobs. A Galaxy
+ * that turned on tool requests gets the run through POST /api/jobs, with the same answer; there
+ * this waits up to 25 seconds for the jobs to be made (tool-request.ts). The
  * queue-and-wait path over /api/jobs and /api/tool_requests is still here as
  * `executeToolRequest` for a caller who wants it; it reports something else entirely
  * (`{toolRequestId, jobs, implicitCollections, state}`) and this op cannot both answer
@@ -108,7 +111,14 @@ async function run(i: RunToolInput, ctx: GalaxyContext): Promise<ToolSubmission>
   if (credentials !== null) body["credentials_context"] = credentials;
   let submission: ToolSubmission;
   try {
-    submission = await legacyPost<ToolSubmission>(ctx, "/api/tools", { body });
+    // The flat inputs can only be nested with the tool's own parameter tree in hand.
+    const tool = (await takesToolRequests(ctx)) ? await schemaToCheck(ctx, i.toolId, i.toolVersion) : null;
+    const nested =
+      tool?.schema["has_parameters"] && tool.unchecked === null ? nestedInputs(tool.schema, i.inputs) : null;
+    submission =
+      tool !== null && nested !== null
+        ? await submitToolRequest(ctx, { ...body, inputs: nested }, tool.schema["version"])
+        : await legacyPost<ToolSubmission>(ctx, "/api/tools", { body });
   } catch (err) {
     // A refused run gets the other server's two enriched sentences where they apply: a
     // failure that mentions credentials, and a 400, which is the status Galaxy refuses a
@@ -183,7 +193,7 @@ export const runToolOp: Operation<typeof input, ToolSubmission> = {
     return {
       message:
         `Started tool '${i.toolId}'${version} in history ` +
-        `'${i.historyId}'${credentials}${notChecked}${purpose}`,
+        `'${i.historyId}'${credentials}${notChecked}${incompleteClause(o)}${purpose}`,
     };
   },
   // server.py, run_tool: the run is a bioblend write. A 400 is the status Galaxy rejects a

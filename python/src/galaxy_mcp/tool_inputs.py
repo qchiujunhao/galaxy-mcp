@@ -17,7 +17,8 @@ The other case worth knowing about is a repeat instance Galaxy would not reach -
 ``rep_5|x`` with no ``rep_0`` -- and it is NOT refused. ``_populate_state_legacy``
 (tools/parameters/__init__.py) fills a repeat from index 0 and breaks at the first
 index no supplied key mentions, so that instance is dropped and the job runs
-without it, with no error and no warning. A value sitting there that is otherwise
+without it, with no error and no warning (tool_request.py numbers the instances again
+instead, so nothing is dropped there). A value sitting there that is otherwise
 fine is left alone, exactly as Galaxy leaves it. A value that is wrong for its
 parameter is refused for being wrong, and the message then also says to number the
 instances from 0, since the caller is about to edit that key anyway.
@@ -730,6 +731,7 @@ GALAXY_MANAGED_INPUT_KEYS = frozenset(
         "chromInfo",
         "use_cached_job",
         "send_email_notification",
+        "send_notification",
         "rerun_remap_job_id",
         "__job_resource",
     }

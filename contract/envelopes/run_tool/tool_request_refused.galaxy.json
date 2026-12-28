@@ -1,0 +1,70 @@
+{
+  "$comment": "Canned Galaxy replies -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. Matched by method and path; where a route declares a query, every declared parameter must match, and the most specific matching route wins.",
+  "baseUrl": "https://galaxy.example/",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/tools/fastqc",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "id": "fastqc",
+        "name": "FastQC",
+        "version": "0.74+galaxy1",
+        "inputs": [
+          {
+            "name": "input_file",
+            "type": "data",
+            "optional": false,
+            "multiple": false,
+            "extensions": [
+              "fastqsanger"
+            ]
+          }
+        ],
+        "has_parameters": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/tools/fastqc/test_data",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": [
+        {
+          "name": "Test-1",
+          "tool_id": "fastqc",
+          "inputs": {
+            "input_file": [
+              {
+                "src": "hda",
+                "id": "0123456789abcdef"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/configuration",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "enable_tool_requests": true,
+        "enable_celery_tasks": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/jobs",
+      "query": {},
+      "status": 400,
+      "headers": {},
+      "bodyText": "{\"err_msg\": \"History is not accessible by user\", \"err_code\": 403002}"
+    }
+  ]
+}

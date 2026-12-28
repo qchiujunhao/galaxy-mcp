@@ -1,0 +1,31 @@
+{
+  "data": {
+    "tool_request_id": "r0000001",
+    "jobs": [
+      {
+        "model_class": "Job",
+        "id": "j0000020",
+        "state": "new",
+        "tool_id": "fastqc",
+        "create_time": "2026-01-02T03:04:05.000000",
+        "update_time": "2026-01-02T03:04:05.000000",
+        "exit_code": null,
+        "tool_version": "0.74+galaxy1"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "d0000020",
+        "hid": 5,
+        "name": "FastQC on data 1: Webpage",
+        "output_name": "html_file"
+      }
+    ],
+    "output_collections": [],
+    "implicit_collections": []
+  },
+  "success": true,
+  "message": "Started tool 'fastqc' in history 'h0000'",
+  "count": null,
+  "pagination": null
+}

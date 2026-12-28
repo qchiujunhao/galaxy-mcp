@@ -1,7 +1,7 @@
 /**
  * What the Python server says when Galaxy rejects a tool run over its inputs.
  *
- * A 400 from /api/tools is Galaxy refusing the tool form, and that server does not pass the
+ * A 400 from /api/tools or /api/jobs is Galaxy refusing the tool form, and that server does not pass the
  * refusal on bare: it reads the tool's parameter list back, offers it, offers a structural
  * example from a tool test, and warns that Galaxy sometimes reports an input problem in
  * wording that sounds like a version incompatibility. All of that is one long sentence built

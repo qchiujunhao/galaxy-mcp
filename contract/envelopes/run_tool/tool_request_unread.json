@@ -1,0 +1,14 @@
+{
+  "data": {
+    "tool_request_id": "r0000001",
+    "jobs": [],
+    "outputs": [],
+    "output_collections": [],
+    "implicit_collections": [],
+    "incomplete": true
+  },
+  "success": true,
+  "message": "Started tool 'fastqc' in history 'h0000'. Galaxy accepted the run as tool request 'r0000001', but not all of its jobs and outputs could be read yet. Do not submit it again: it can still start later, and would then run twice. Look for it with get_history_contents; if nothing appears, this Galaxy's administrators have to look at its task queue",
+  "count": null,
+  "pagination": null
+}

@@ -82,6 +82,13 @@ from galaxy_mcp.tool_inputs import (
     schema_has_inputs,
     summarize_tool_inputs,
 )
+from galaxy_mcp.tool_request import (
+    ToolRequestRejectedError,
+    incomplete_clause,
+    nested_inputs,
+    submit_tool_request,
+    takes_tool_requests,
+)
 from galaxy_mcp.tus_upload import upload_via_tus
 from galaxy_mcp.version import (
     GalaxyVersion,
@@ -2797,7 +2804,26 @@ def run_tool(
             credentials_context = _get_tool_credentials_context(gi, tool_id)
 
         used_credentials = credentials_context is not None
-        if tool_version is None:
+        # The flat inputs can only be nested with the tool's own parameter tree in hand, read
+        # afresh because the run is pinned to its version.
+        tool_info: dict[str, Any] = {}
+        nested = None
+        if takes_tool_requests(gi):
+            tool_info, unread = _schema_to_check(
+                gi, tool_id, tool_version=tool_version, refresh=True
+            )
+            if tool_info.get("has_parameters") and unread is None:
+                nested = nested_inputs(tool_info, inputs)
+        if nested is not None:
+            request: dict[str, Any] = {
+                "history_id": history_id,
+                "tool_id": tool_id,
+                "inputs": nested,
+            }
+            if credentials_context is not None:
+                request["credentials_context"] = credentials_context
+            result = submit_tool_request(gi, request, tool_info["version"])
+        elif tool_version is None:
             result = gi.tools.run_tool(
                 history_id, tool_id, inputs, credentials_context=credentials_context
             )
@@ -2833,6 +2859,7 @@ def run_tool(
                 version_msg = f" at version {ran}"
             else:
                 version_msg = f" at version {ran} (not the {tool_version} requested)"
+        incomplete_msg = incomplete_clause(result)
         unchecked_msg = f" (inputs not pre-checked: {unchecked})" if unchecked else ""
         purpose_msg = (
             "" if note is None else _purpose_clause(_save_run_purpose(gi, history_id, result, note))
@@ -2842,9 +2869,11 @@ def run_tool(
             success=True,
             message=(
                 f"Started tool '{tool_id}'{version_msg} in history "
-                f"'{history_id}'{cred_msg}{unchecked_msg}{purpose_msg}"
+                f"'{history_id}'{cred_msg}{unchecked_msg}{incomplete_msg}{purpose_msg}"
             ),
         )
+    except ToolRequestRejectedError:
+        raise
     except Exception as e:
         if _is_credential_related_error(e):
             raise ValueError(

@@ -129,6 +129,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `run_tool` submits through Galaxy's tool request API (`POST /api/jobs`) on a server that
+  has it turned on (`enable_tool_requests`, on by default from Galaxy 26.2, and Celery).
+  Such a server refuses a misnamed or mistyped input before anything runs, where
+  `/api/tools` ran the tool with a default. Inputs and the reply keep their format; the
+  reply also has `tool_request_id`.
+  Every other server keeps `/api/tools`, as do `run_user_tool` and the inputs the new API has
+  no form for: library datasets, unlinked batches, batches over plain values and run options
+  such as `use_cached_job`.
 - `search_tools_by_name` returns what Galaxy's own search index (`GET /api/tools?q=`,
   which also reads help text and EDAM terms) finds for the query, in Galaxy's order, so a
   phrase describing the task finds tools too. Each tool is one row, its newest installed

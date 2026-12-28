@@ -1020,7 +1020,7 @@
           "sub": [
             {
               "path": "failure.sentence",
-              "pattern": "^Run tool failed: Unexpected HTTP status code: 400: [\\s\\S]*dataset collection supplied to single input dataset parameter[\\s\\S]*$",
+              "pattern": "^Run tool failed: Unexpected HTTP status code: 400: [\\s\\S]*(dataset collection supplied to single input dataset parameter|Input tag 'hdca' found)[\\s\\S]*$",
               "replace": "Tool inputs failed validation; not submitting to 'sort1':\n  - input: expects a single dataset (hda); got a dataset collection (hdca). To run the tool once per element, pass {\"batch\": true, \"values\": [{\"src\": \"hdca\", \"id\": \"...\"}]}\n\nCall get_tool_input_template(tool_id) for the expected shape, then fix `inputs` and call the tool again."
             }
           ]

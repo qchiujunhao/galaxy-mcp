@@ -181,7 +181,8 @@ actually answers. That is a statement about what deployed clients already depend
 which implementation got it right: the Python server was a first pass, and where the two disagreed,
 TypeScript took the Python behaviour to keep Loom's cutover invisible -- including `run_tool`,
 which had adopted Galaxy's newer tool-request path first and now submits and returns the way the
-Python one does. A few places were fixed on the Python side instead (#132).
+Python one does (both use that path today where a server has it turned on). A few places were
+fixed on the Python side instead (#132).
 
 The golden results pin a contract, then, not a preference. Some of what they pin is accidental --
 failure sentences that quote the HTTP library's error text verbatim, a Python bytes repr included
@@ -285,8 +286,10 @@ differ, the per-call `api_key`, and missing read-only hints. Each one is a renam
 removal that has to be agreed with Galaxy, so they are counted and ratcheted apart from the
 Python-TypeScript registry.
 
-Tool inputs are the deeper convergence. Today both external servers submit tools on the legacy
-path, and the Python server's preflight walks the legacy input tree by hand. The destination is
+Tool inputs are the deeper convergence. Both external servers take the legacy flat inputs and
+submit them to `POST /api/tools`, or, where Galaxy turned on tool requests, nest them the way its
+web form does and submit them to `POST /api/jobs`, so that Galaxy's own models refuse a wrong
+name. The Python server's preflight still walks the legacy input tree by hand. The destination is
 Galaxy's own parameter models on both sides (`galaxy.tool_util.parameters` and
 `@galaxy-tool-util/schema`, read from `/api/tools/{id}/inputs`, Galaxy 26.0+), which would replace
 the hand-rolled checker rather than port it to TypeScript.

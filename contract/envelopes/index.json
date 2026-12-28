@@ -1,8 +1,8 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 318,
-  "failureCaseCount": 114,
+  "caseCount": 323,
+  "failureCaseCount": 116,
   "cases": [
     {
       "tool": "search_tools_by_name",
@@ -2011,6 +2011,65 @@
       "replies": "run_tool/version_no_job_reports.galaxy.json"
     },
     {
+      "tool": "run_tool",
+      "case": "tool_request",
+      "note": "submitted through POST /api/jobs, answered as POST /api/tools answers",
+      "outcome": "success",
+      "input": {
+        "history_id": "h0000",
+        "tool_id": "fastqc",
+        "inputs": {
+          "input_file": {
+            "src": "hda",
+            "id": "d0000001"
+          }
+        }
+      },
+      "envelope": "run_tool/tool_request.json",
+      "replies": "run_tool/tool_request.galaxy.json"
+    },
+    {
+      "tool": "run_tool",
+      "case": "tool_request_mapped",
+      "note": "the same over a collection: the outputs are read off the collection the jobs fill",
+      "outcome": "success",
+      "input": {
+        "history_id": "h0000",
+        "tool_id": "fastqc",
+        "inputs": {
+          "input_file": {
+            "batch": true,
+            "values": [
+              {
+                "src": "hdca",
+                "id": "c0000010"
+              }
+            ]
+          }
+        }
+      },
+      "envelope": "run_tool/tool_request_mapped.json",
+      "replies": "run_tool/tool_request_mapped.galaxy.json"
+    },
+    {
+      "tool": "run_tool",
+      "case": "tool_request_unread",
+      "note": "accepted, and then unreadable: not a failed run, and says not to submit it again",
+      "outcome": "success",
+      "input": {
+        "history_id": "h0000",
+        "tool_id": "fastqc",
+        "inputs": {
+          "input_file": {
+            "src": "hda",
+            "id": "d0000001"
+          }
+        }
+      },
+      "envelope": "run_tool/tool_request_unread.json",
+      "replies": "run_tool/tool_request_unread.galaxy.json"
+    },
+    {
       "tool": "invoke_workflow",
       "case": "no_inputs",
       "note": "nothing supplied, so nothing to check -- one POST and the record back",
@@ -3462,6 +3521,42 @@
       },
       "envelope": "run_tool/refused_over_the_inputs.json",
       "replies": "run_tool/refused_over_the_inputs.galaxy.json"
+    },
+    {
+      "tool": "run_tool",
+      "case": "tool_request_refused",
+      "note": "the same 400 from POST /api/jobs, which refuses before it queues anything",
+      "outcome": "failure",
+      "input": {
+        "history_id": "h0001",
+        "tool_id": "fastqc",
+        "inputs": {
+          "input_file": {
+            "src": "hda",
+            "id": "d0000001"
+          }
+        }
+      },
+      "envelope": "run_tool/tool_request_refused.json",
+      "replies": "run_tool/tool_request_refused.galaxy.json"
+    },
+    {
+      "tool": "run_tool",
+      "case": "tool_request_rejected_later",
+      "note": "a request Galaxy took and then could not make the jobs of, with its reason",
+      "outcome": "failure",
+      "input": {
+        "history_id": "h0001",
+        "tool_id": "fastqc",
+        "inputs": {
+          "input_file": {
+            "src": "hda",
+            "id": "d0000001"
+          }
+        }
+      },
+      "envelope": "run_tool/tool_request_rejected_later.json",
+      "replies": "run_tool/tool_request_rejected_later.galaxy.json"
     },
     {
       "tool": "run_tool",

@@ -75,7 +75,7 @@ export async function executeToolRequest(
   return { toolRequestId, jobs, implicitCollections, state: "ok" };
 }
 
-async function pollRequestState(id: string, ctx: GalaxyContext): Promise<string> {
+export async function pollRequestState(id: string, ctx: GalaxyContext): Promise<string> {
   const start = Date.now();
   for (let attempt = 0; ; attempt++) {
     if (ctx.signal?.aborted) throw new Error("aborted");
@@ -92,14 +92,14 @@ async function pollRequestState(id: string, ctx: GalaxyContext): Promise<string>
   }
 }
 
-async function fetchDetail(id: string, ctx: GalaxyContext): Promise<ToolRequestDetail> {
+export async function fetchDetail(id: string, ctx: GalaxyContext): Promise<ToolRequestDetail> {
   const { data, error, response } = await ctx.client.GET(TR, { params: { path: { id } } });
   if (error || !data) throw classifyHttp(response.status, error);
   return data;
 }
 
 /** state_message is a plain string in Galaxy 26.0 and an {err_msg} object in 26.1+. */
-function extractErrMsg(stateMessage: unknown): string {
+export function extractErrMsg(stateMessage: unknown): string {
   if (typeof stateMessage === "string" && stateMessage) return stateMessage;
   if (stateMessage && typeof stateMessage === "object" && "err_msg" in stateMessage) {
     return String((stateMessage as { err_msg: unknown }).err_msg);

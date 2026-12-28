@@ -1,0 +1,129 @@
+{
+  "$comment": "Canned Galaxy replies -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. Matched by method and path; where a route declares a query, every declared parameter must match, and the most specific matching route wins.",
+  "baseUrl": "https://galaxy.example/",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/tools/fastqc",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "id": "fastqc",
+        "name": "FastQC",
+        "version": "0.74+galaxy1",
+        "inputs": [
+          {
+            "name": "input_file",
+            "type": "data",
+            "optional": false,
+            "multiple": false,
+            "extensions": [
+              "fastqsanger"
+            ]
+          }
+        ],
+        "has_parameters": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/configuration",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "enable_tool_requests": true,
+        "enable_celery_tasks": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/jobs",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "tool_request_id": "r0000001"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/tool_requests/r0000001/state",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": "submitted"
+    },
+    {
+      "method": "GET",
+      "path": "/api/jobs",
+      "query": {
+        "tool_request_id": "r0000001"
+      },
+      "status": 200,
+      "headers": {},
+      "body": [
+        {
+          "model_class": "Job",
+          "id": "j0000020",
+          "state": "new",
+          "tool_id": "fastqc",
+          "create_time": "2026-01-02T03:04:05.000000",
+          "update_time": "2026-01-02T03:04:05.000000",
+          "exit_code": null,
+          "handler": "main",
+          "user_id": "u0000001"
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/jobs/j0000020",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "id": "j0000020",
+        "outputs": {
+          "html_file": {
+            "src": "hda",
+            "id": "d0000020"
+          }
+        },
+        "output_collections": {}
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/datasets/d0000020",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "id": "d0000020",
+        "hid": 5,
+        "name": "FastQC on data 1: Webpage"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/tool_requests/r0000001",
+      "query": {},
+      "status": 200,
+      "headers": {},
+      "body": {
+        "id": "r0000001",
+        "state": "submitted",
+        "state_message": null,
+        "jobs": [
+          {
+            "src": "job",
+            "id": "j0000020"
+          }
+        ],
+        "implicit_collections": []
+      }
+    }
+  ]
+}

@@ -6,6 +6,15 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### `run_tool` uses Galaxy's tool request API where the server turned it on
+
+On a server with `enable_tool_requests` (on by default from Galaxy 26.2) and Celery, `run_tool`
+submits through `POST /api/jobs`. Such a server refuses a misnamed or mistyped input before anything runs, where
+`/api/tools` ran the tool with a default. Inputs and the reply keep their format; the reply also
+has `tool_request_id`. Every other server keeps `/api/tools`, as do `run_user_tool` and the inputs
+the new API has no form for: library datasets, unlinked batches, batches over plain values and run
+options such as `use_cached_job`.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body

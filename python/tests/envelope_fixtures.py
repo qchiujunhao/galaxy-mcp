@@ -3845,6 +3845,27 @@ def user_tool_mutation_cases(add: AddCase) -> None:
     )
 
 
+# A Galaxy that takes tool requests, and has worked one off.
+TOOL_REQUESTS_ON = [
+    route("/api/configuration", {"enable_tool_requests": True, "enable_celery_tasks": True}),
+    route("/api/jobs", {"tool_request_id": "r0000001"}, method="POST"),
+    route("/api/tool_requests/r0000001/state", "submitted"),
+]
+
+
+def tool_request_route(jobs: list[Any], implicit_collections: list[Any]) -> dict[str, Any]:
+    return route(
+        "/api/tool_requests/r0000001",
+        {
+            "id": "r0000001",
+            "state": "submitted",
+            "state_message": None,
+            "jobs": jobs,
+            "implicit_collections": implicit_collections,
+        },
+    )
+
+
 def run_tool_cases(add: AddCase) -> None:
     """A tool submitted, and the submission record Galaxy answers with.
 
@@ -4121,6 +4142,77 @@ def run_tool_cases(add: AddCase) -> None:
             )
         ],
     )
+
+    # A Galaxy that turned on tool requests: the run goes through POST /api/jobs, whose answer
+    # is only a request id, and the reply is put together from what the request made.
+    typed_schema = {**fastqc_schema, "has_parameters": True}
+    job_list = route(
+        "/api/jobs",
+        [
+            {k: v for k, v in submission["jobs"][0].items() if k != "tool_version"}
+            | {"handler": "main", "user_id": "u0000001"}
+        ],
+        query={"tool_request_id": "r0000001"},
+    )
+    for name, note, inputs, routes in (
+        (
+            "tool_request",
+            "submitted through POST /api/jobs, answered as POST /api/tools answers",
+            {"input_file": {"src": "hda", "id": "d0000001"}},
+            [
+                job_list,
+                route(
+                    "/api/jobs/j0000020",
+                    {
+                        "id": "j0000020",
+                        "outputs": {"html_file": {"src": "hda", "id": "d0000020"}},
+                        "output_collections": {},
+                    },
+                ),
+                route(
+                    "/api/datasets/d0000020",
+                    {"id": "d0000020", "hid": 5, "name": "FastQC on data 1: Webpage"},
+                ),
+                tool_request_route([{"src": "job", "id": "j0000020"}], []),
+            ],
+        ),
+        (
+            "tool_request_mapped",
+            "the same over a collection: the outputs are read off the collection the jobs fill",
+            mapped_input,
+            [
+                job_list,
+                route(
+                    "/api/dataset_collections/c0000021",
+                    {
+                        "id": "c0000021",
+                        "name": "FastQC on collection 1: Webpage",
+                        "elements": [
+                            {"element_identifier": "a", "object": {"id": "d0000020", "hid": 5}}
+                        ],
+                    },
+                ),
+                tool_request_route(
+                    [{"src": "job", "id": "j0000020"}],
+                    [{"src": "hdca", "id": "c0000021", "output_name": "html_file"}],
+                ),
+            ],
+        ),
+        (
+            "tool_request_unread",
+            "accepted, and then unreadable: not a failed run, and says not to submit it again",
+            {"input_file": {"src": "hda", "id": "d0000001"}},
+            [fail("/api/tool_requests/r0000001", 404, MISSING)],
+        ),
+    ):
+        add(
+            "run_tool",
+            name,
+            note,
+            {"history_id": "h0000", "tool_id": "fastqc", "inputs": inputs},
+            lambda inputs=inputs: run_tool_fn("h0000", "fastqc", inputs),
+            [route("/api/tools/fastqc", typed_schema), *TOOL_REQUESTS_ON, *routes],
+        )
 
 
 def invoke_workflow_cases(add: AddCase) -> None:
@@ -5506,6 +5598,48 @@ def run_failure_cases(add: AddFailure) -> None:
             route("/api/tools/fastqc", fastqc_schema),
             route("/api/tools/fastqc/test_data", tool_tests),
             fail("/api/tools", 400, DENIED, method="POST"),
+        ],
+    )
+    typed_schema = {**fastqc_schema, "has_parameters": True}
+    add(
+        "run_tool",
+        "tool_request_refused",
+        "the same 400 from POST /api/jobs, which refuses before it queues anything",
+        {
+            "history_id": "h0001",
+            "tool_id": "fastqc",
+            "inputs": {"input_file": {"src": "hda", "id": "d0000001"}},
+        },
+        [
+            route("/api/tools/fastqc", typed_schema),
+            route("/api/tools/fastqc/test_data", tool_tests),
+            TOOL_REQUESTS_ON[0],
+            fail("/api/jobs", 400, DENIED, method="POST"),
+        ],
+    )
+    add(
+        "run_tool",
+        "tool_request_rejected_later",
+        "a request Galaxy took and then could not make the jobs of, with its reason",
+        {
+            "history_id": "h0001",
+            "tool_id": "fastqc",
+            "inputs": {"input_file": {"src": "hda", "id": "d0000001"}},
+        },
+        [
+            route("/api/tools/fastqc", typed_schema),
+            *TOOL_REQUESTS_ON[:2],
+            route("/api/tool_requests/r0000001/state", "failed"),
+            route(
+                "/api/tool_requests/r0000001",
+                {
+                    "id": "r0000001",
+                    "state": "failed",
+                    "state_message": {"err_msg": "disk quota is exceeded", "err_data": None},
+                    "jobs": [],
+                    "implicit_collections": [],
+                },
+            ),
         ],
     )
     add(
