@@ -720,7 +720,7 @@
     "$comment": "Differences only a live run can see: how each server answers the same call against a real Galaxy, as the live scenarios in contract/scenarios/ record them. Each row rewrites ONE server's answer (`server`) into the other's spelling, and only on the steps that cite it as live/<tool> :: <where> :: <kind>; that is a presentation choice, not a ruling on who is right -- the status and reason carry the ruling, with the same statuses as the rest of this file. An adapter that stops changing anything fails the live run as stale, and an {\"expect\": \"failure\"} row (a known server bug) fails it once the step starts passing, so a row cannot outlive what it describes. A bug both servers share is two rows under one key, one per server, and a single citation applies whichever is about the server under test. Format and runner: python/tests/live/.",
     "ratchet": {
       "$comment": "How many unreviewed-gap rows and rules this section holds, held in both directions by the offline check in python/tests/test_live_scenario_files.py, the same way the ratchet above works for the static rows.",
-      "unreviewedGaps": 21
+      "unreviewedGaps": 20
     },
     "normalization": {
       "argumentValidationText": {
@@ -843,20 +843,6 @@
       },
       {
         "tool": "download_dataset",
-        "where": "data.file_size",
-        "kind": "shape-mismatch",
-        "server": "python",
-        "observed": "with file_path: python returns file_size (the size of the file it wrote); typescript omits the key",
-        "adapter": {
-          "drop": [
-            "data.file_size"
-          ]
-        },
-        "status": "unreviewed-gap",
-        "reason": "Python reports the written file's size in the file_path branch; TS reports file_size only in the in-memory branch, so a client has no size from TS after a download to disk except dataset_info.file_size (Galaxy's own figure)."
-      },
-      {
-        "tool": "download_dataset",
         "where": "message",
         "kind": "value-mismatch",
         "server": "typescript",
@@ -878,14 +864,9 @@
         "where": "failure.sentence",
         "kind": "failure-text-mismatch",
         "server": "python",
-        "observed": "undecodable id: python \"Failed to download dataset '<id>': GET: error 400: b'{\\\"err_msg\\\":\\\"Wrong  id ( <id> ) specified, unable to decode.\\\",...}', 0 attempts left: {...}\"; typescript \"Wrong  id ( <id> ) specified, unable to decode.\"; dataset in state error: python \"Failed to download dataset '<id>': Dataset '<id>' is in state 'error', not 'ok'. Set require_ok_state=False to download anyway.\"; typescript \"dataset <id> not ready (state=error)\"",
+        "observed": "undecodable id: python \"Failed to download dataset '<id>': GET: error 400: b'{\\\"err_msg\\\":\\\"Wrong  id ( <id> ) specified, unable to decode.\\\",...}', 0 attempts left: {...}\"; typescript \"Wrong  id ( <id> ) specified, unable to decode.\"",
         "adapter": {
           "sub": [
-            {
-              "path": "failure.sentence",
-              "pattern": "^Failed to download dataset '([0-9a-f]+)': Dataset '[0-9a-f]+' is in state '([a-z_]+)', not 'ok'\\. Set require_ok_state=False to download anyway\\.$",
-              "replace": "dataset \\1 not ready (state=\\2)"
-            },
             {
               "path": "failure.sentence",
               "pattern": "^Failed to download dataset '[^']*': .*?\"err_msg\":\"((?:[^\"\\\\]|\\\\.)*)\".*$",
