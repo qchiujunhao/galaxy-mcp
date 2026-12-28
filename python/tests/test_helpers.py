@@ -66,6 +66,7 @@ from galaxy_mcp.server import (
     update_page,
     upload_file,
     upload_file_from_url,
+    wait_for_datasets,
 )
 
 
@@ -93,6 +94,7 @@ get_iwc_workflow_details_fn = get_function(get_iwc_workflow_details)
 get_iwc_workflows_fn = get_function(get_iwc_workflows)
 get_job_details_fn = get_function(get_job_details)
 get_job_logs_fn = get_function(get_job_logs)
+wait_for_datasets_fn = get_function(wait_for_datasets)
 get_server_info_fn = get_function(get_server_info)
 get_tool_citations_fn = get_function(get_tool_citations)
 get_tool_details_fn = get_function(get_tool_details)
@@ -153,6 +155,7 @@ __all__ = [
     "get_iwc_workflows_fn",
     "get_job_details_fn",
     "get_job_logs_fn",
+    "wait_for_datasets_fn",
     "get_server_info_fn",
     "get_tool_citations_fn",
     "get_tool_details_fn",

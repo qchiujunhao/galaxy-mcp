@@ -31,6 +31,14 @@ the same byte.
 `preview.preview_lines` said one too many, and `preview.truncated` was true for a dataset of exactly
 `previewLines` lines. The Python server had the same fault and the same fix.
 
+### `wait_for_datasets`: a bounded wait on a history's datasets
+
+A new read operation on both servers. It waits up to `timeoutSeconds` (default 30, at most 45) for
+a history's datasets to finish and reports the state of each: the `datasetIds` named, at most 50,
+or those processing when the call began. While `done` is false it says to call again, and with
+which ids. An MCP client that cancels a call ends
+the wait, as it now does a tool run's or an upload's.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body
