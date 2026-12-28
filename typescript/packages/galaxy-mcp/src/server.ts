@@ -12,7 +12,7 @@ import {
   uploadRouteOf,
   type GalaxyContext,
 } from "@galaxyproject/galaxy-ops";
-import { galaxyLabel, registerCard, type CardSpec } from "./apps/card-page.js";
+import { galaxyLabel, registerCard, type CardLink, type CardSpec } from "./apps/card-page.js";
 import { datasetsCard, historiesCard, historyCard } from "./apps/cards.js";
 import { LaxArgumentsTransport } from "./lax-transport.js";
 import {
@@ -166,6 +166,11 @@ export interface ServerOptions extends ToolFilter {
   allowLocalFiles?: boolean;
   /** Whether to add the MCP Apps cards and the show_* tools that open them. Off by default. */
   apps?: boolean;
+  /**
+   * With the cards on, a button the embedder adds to each card's header. Its `tool` is registered
+   * on the returned server by the embedder, callable from the cards (not kept to the model).
+   */
+  cardLink?: CardLink;
   /** With several Galaxies: the one a read uses when it names none. Writes always name one. */
   defaultServer?: string;
   /**
@@ -240,9 +245,10 @@ const UPLOAD_TOOLS = ["start_file_upload", "finish_file_upload"];
 
 /**
  * With the cards on, a card's frame can call this server's tools. A card only calls the reads its
- * own definition names and, if it takes uploads, the two upload tools, so every other tool is kept
- * to the model: a fault in a card's page can then change nothing but add a file. The list is read
- * off the cards that are shown, so a hidden card leaves its tools to the model too.
+ * own definition names and, if it takes uploads, the two upload tools, so every other tool here is
+ * kept to the model: a fault in a card's page can then change nothing but add a file, unless the
+ * embedder's own cardLink tool does more. The list is read off the cards that are shown, so a
+ * hidden card leaves its tools to the model too.
  */
 const cardCallable = (hidden: Set<string>): Set<string> =>
   new Set(CARDS.filter(({ name }) => !hidden.has(name)).flatMap(({ card }) => [...cardCalls(card), ...(card.upload ? UPLOAD_TOOLS : [])]));
@@ -272,7 +278,7 @@ export function checkToolFilter({ apps = false, ...filter }: ServerOptions = {})
  */
 export function buildServer(
   given: GalaxyContext | Record<string, GalaxyContext>,
-  { allowLocalFiles = true, apps = false, defaultServer, serverParameter, notConnected, ...filter }: ServerOptions = {},
+  { allowLocalFiles = true, apps = false, cardLink, defaultServer, serverParameter, notConnected, ...filter }: ServerOptions = {},
 ): McpServer {
   // A hidden tool is never registered, so it is neither listed nor callable.
   const hidden = checkToolFilter({ apps, ...filter });
@@ -400,12 +406,12 @@ export function buildServer(
     }
     for (const { name, operation, card, guidance, also } of readCards) {
       if (hidden.has(name)) continue;
-      registerCard(server, name, card, origin, uploadTo);
+      registerCard(server, name, card, origin, { uploadTo, link: cardLink });
       const op = allOperations.find((candidate) => candidate.name === operation)!;
       register(name, op, { guidance, _meta: { ui: { resourceUri: card.uri } }, ...(also && { also }) });
     }
     if (!hidden.has("show_datasets")) {
-      registerCard(server, "show_datasets", datasetsCard, origin);
+      registerCard(server, "show_datasets", datasetsCard, origin, { link: cardLink });
       const shownShape = { ...showDatasetsShape, ...serverParam };
       shapes.set("show_datasets", shownShape);
       server.registerTool(

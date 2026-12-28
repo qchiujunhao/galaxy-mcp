@@ -100,7 +100,7 @@ describe("MCP Apps cards", () => {
     for (const card of [historiesCard, historyCard, datasetsCard]) {
       const { contents: served } = await client.readResource({ uri: card.uri });
       // Each page names the Galaxy this server is over, and only the history card may reach it.
-      const text = cardPage(card, "galaxy.invalid", card === historyCard ? { "": "http://galaxy.invalid/api/upload/resumable_upload/" } : {});
+      const text = cardPage(card, "galaxy.invalid", card === historyCard ? { uploadTo: { "": "http://galaxy.invalid/api/upload/resumable_upload/" } } : {});
       const ui = { prefersBorder: false, ...(card === historyCard && { csp: { connectDomains: ["http://galaxy.invalid"] } }) };
       expect(served).toEqual([{ uri: card.uri, mimeType: "text/html;profile=mcp-app", text, _meta: { ui } }]);
     }
@@ -120,6 +120,37 @@ describe("MCP Apps cards", () => {
     const { contents: served } = await client.readResource({ uri: historyCard.uri });
     expect(served[0]!._meta).toEqual({ ui: { prefersBorder: false } });
     expect(served[0]).toMatchObject({ text: cardPage(historyCard, galaxyLabel(baseUrl)) });
+  });
+
+  it("put the embedder's button on every card when it is given one", async () => {
+    const cardLink = { label: "Manage connections", tool: "get_management_link" };
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    // Anything else the embedder's object carries stays on the server.
+    await buildServer(ctx, { apps: true, cardLink: { ...cardLink, secret: "s3cret" } as typeof cardLink }).connect(serverSide);
+    const client = new Client({ name: "apps-test", version: "0" });
+    await client.connect(clientSide);
+    for (const card of [historiesCard, historyCard, datasetsCard]) {
+      const { contents: served } = await client.readResource({ uri: card.uri });
+      expect(served).toEqual([expect.objectContaining({ text: cardPage(card, "galaxy.invalid", { link: cardLink }) })]);
+      expect(JSON.stringify(served)).toContain("Manage connections");
+      expect(JSON.stringify(served)).not.toContain("s3cret");
+    }
+  });
+
+  it("leave the embedder's tool, registered as the README shows, callable from the cards", async () => {
+    const url = "https://example.org/connections/abc";
+    const server = buildServer(ctx, { apps: true, cardLink: { label: "Manage connections", tool: "get_management_link" } });
+    server.registerTool("get_management_link", { description: "A link to manage connections." }, async () => ({
+      content: [{ type: "text" as const, text: url }],
+      structuredContent: { url },
+    }));
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverSide);
+    const client = new Client({ name: "apps-test", version: "0" });
+    await client.connect(clientSide);
+    const listed = (await client.listTools()).tools.find((t) => t.name === "get_management_link")!;
+    expect(listed._meta).toBeUndefined();
+    expect((await client.callTool({ name: "get_management_link", arguments: {} })).structuredContent).toEqual({ url });
   });
 
   it("name a Galaxy by its host and the path it is served under", () => {
@@ -311,7 +342,7 @@ describe("the history card's Upload file button", () => {
   /** The card on a history of usegalaxy.eu, which answers the card's requests in turn. */
   async function open(data: object, ...replies: (Response | Error | Promise<Response>)[]) {
     const seen: { method: string; url: string; offset: string | undefined; body: unknown }[] = [];
-    const card = runCard(cardPage(historyCard, { eu: "usegalaxy.eu" }, { eu: ROUTE }), async (url, init) => {
+    const card = runCard(cardPage(historyCard, { eu: "usegalaxy.eu" }, { uploadTo: { eu: ROUTE } }), async (url, init) => {
       const offset = (init.headers as Record<string, string>)["Upload-Offset"];
       seen.push({ method: init.method!, url, offset, body: init.body && (await (init.body as Blob).text()) });
       const next = replies[seen.length - 1]!;
@@ -402,7 +433,7 @@ describe("the history card's Upload file button", () => {
 
   it("ends the request on its way when the user cancels", async () => {
     let signal: AbortSignal | undefined;
-    const card = runCard(cardPage(historyCard, { eu: "usegalaxy.eu" }, { eu: ROUTE }), (url, init) => {
+    const card = runCard(cardPage(historyCard, { eu: "usegalaxy.eu" }, { uploadTo: { eu: ROUTE } }), (url, init) => {
       if (url.endsWith("none")) return Promise.resolve(reply(404));
       signal = init.signal!;
       return new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));

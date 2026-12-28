@@ -14,4 +14,5 @@ export {
   type HttpServerOptions,
 } from "./http.js";
 export type { NotConnectedGalaxy } from "./servers.js";
+export type { CardLink } from "./apps/card-page.js";
 export { TOOL_TAGS, INCLUDE_TAGS_ENV, EXCLUDE_TAGS_ENV, EXCLUDE_TOOLS_ENV, type ToolFilter } from "./visibility.js";

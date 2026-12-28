@@ -161,6 +161,23 @@ straight to Galaxy. It needs:
 After a lost connection the upload goes on from the bytes Galaxy has, and gives up after five
 tries in a row bring nothing new. Cancel upload stops it.
 
+A program that embeds the server can add its own button to each card's header with `cardLink`, for
+example one that opens its account page:
+
+```ts
+const server = buildServer(ctx, { apps: true, cardLink: { label: "Manage connections", tool: "get_management_link" } });
+server.registerTool("get_management_link", { description: "…", annotations: { readOnlyHint: true } }, async () => ({
+  content: [{ type: "text", text: url }],
+  structuredContent: { url },
+}));
+```
+
+The card calls that tool with no arguments and asks the host to open the `url` it answers with,
+which must be https. The button shows only where the host relays tool calls and opens links. When the host refuses to
+open the link, the card shows its address. Besides
+the reads they page through, the cards may then call this tool. Registered as above, the model can
+call it too; to keep it to the cards, give it `_meta: { ui: { visibility: ["app"] } }`.
+
 ## Hiding tools
 
 A deployment can hide tools, with the same variables as the Python server. A hidden tool is not

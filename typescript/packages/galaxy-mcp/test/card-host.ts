@@ -75,6 +75,7 @@ export function runCard(html: string, fetch?: (url: string, init: RequestInit) =
     clearTimeout,
     AbortController,
     fetch,
+    URL,
   });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const card = {

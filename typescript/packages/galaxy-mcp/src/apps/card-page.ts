@@ -45,6 +45,24 @@ export interface CardSpec {
   upload?: boolean;
 }
 
+/**
+ * A button a program that embeds this server adds to every card's header. `tool` is one of its own
+ * tools; it takes no arguments and answers with `structuredContent.url`, an https link the host
+ * then opens.
+ */
+export interface CardLink {
+  label: string;
+  tool: string;
+}
+
+/** What a card's page can offer beyond its list. */
+export interface CardExtras {
+  /** Each Galaxy's upload route, by its server name, or under "" when there is one Galaxy. */
+  uploadTo?: Record<string, string>;
+  /** The embedder's button in the header. */
+  link?: CardLink;
+}
+
 const STEP = 5;
 const FETCH = 20;
 
@@ -61,12 +79,14 @@ export function galaxyLabel(baseUrl: string | undefined): string | undefined {
   }
 }
 
+/** A value as JavaScript for the page's own script: with `<` escaped, text such as `</script>` cannot end it. */
+const inScript = (value: unknown): string => JSON.stringify(value).replace(/</g, "\\u003c");
+
 /**
  * The page for one card. `galaxy` names the Galaxy it shows, under its title. With several
  * Galaxies it is a label for each server name, and the card shows the one its result came from.
- * `uploadTo` has each Galaxy's upload route, by the same name, or under "" when there is one Galaxy.
  */
-export function cardPage(card: CardSpec, galaxy?: string | Record<string, string>, uploadTo: Record<string, string> = {}): string {
+export function cardPage(card: CardSpec, galaxy?: string | Record<string, string>, { uploadTo = {}, link }: CardExtras = {}): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -93,14 +113,15 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   body { margin: 0; padding: 6px; color: var(--text); background: transparent; }
   p { margin: 0; }
   .card { padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 1px 2px light-dark(rgba(0, 0, 0, .04), rgba(0, 0, 0, .3)); overflow: hidden; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  /* The buttons drop under the title where they do not fit beside it. */
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
   .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .mark { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
   .mark svg { display: block; width: 26px; height: auto; }
   .heading { display: grid; min-width: 0; }
   .title { font-size: 1.02rem; font-weight: 600; letter-spacing: -.025em; line-height: 1.25; overflow-wrap: anywhere; }
   .origin { margin-top: 1px; color: var(--secondary); font-size: .76rem; overflow-wrap: anywhere; }
-  .header-actions { display: flex; flex: none; align-items: center; gap: 8px; }
+  .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .status, .message { margin-top: 10px; color: var(--secondary); font-size: .82rem; line-height: 1.4; overflow-wrap: anywhere; }
   .note { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--row); font-size: .82rem; line-height: 1.4; }
   .note b { margin-right: 8px; font-weight: 600; }
@@ -130,12 +151,10 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   dl { display: grid; grid-template-columns: 7em minmax(0, 1fr); gap: 4px 12px; margin: 10px 0 0; font-size: .86rem; }
   dt { color: var(--secondary); }
   dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-  /* In a narrow frame the header's buttons drop under the title, and a row's end keeps each line whole. */
+  /* In a narrow frame a row's end keeps each line whole. */
   @media (max-width: 520px) {
     body { padding: 4px; }
     .card { padding: 12px; border-radius: 14px; }
-    header { flex-wrap: wrap; gap: 8px; }
-    .header-actions { flex: initial; flex-wrap: wrap; gap: 6px; }
     .row { align-items: flex-start; }
     .side span { white-space: nowrap; }
   }
@@ -146,14 +165,15 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
 <script>
   const STEP = ${STEP};
   const FETCH = ${FETCH};
-  const PAGE_TOOL = ${JSON.stringify(card.pageTool ?? null)};
-  const OPEN_TOOL = ${JSON.stringify(card.openTool ?? null)};
-  const KEEP = ${JSON.stringify(card.keep)};
-  const TITLE = ${JSON.stringify(card.title)};
-  const GALAXY = ${JSON.stringify(typeof galaxy === "string" ? galaxy : null)};
-  const ORIGINS = ${JSON.stringify(typeof galaxy === "object" ? galaxy : {})};
-  const EMPTY = ${JSON.stringify(card.empty)};
-  const UPLOAD_TO = ${JSON.stringify(uploadTo)};
+  const PAGE_TOOL = ${inScript(card.pageTool ?? null)};
+  const OPEN_TOOL = ${inScript(card.openTool ?? null)};
+  const KEEP = ${inScript(card.keep)};
+  const TITLE = ${inScript(card.title)};
+  const GALAXY = ${inScript(typeof galaxy === "string" ? galaxy : null)};
+  const ORIGINS = ${inScript(typeof galaxy === "object" ? galaxy : {})};
+  const EMPTY = ${inScript(card.empty)};
+  const UPLOAD_TO = ${inScript(uploadTo)};
+  const LINK = ${inScript(link ? { label: link.label, tool: link.tool } : null)};
   const read = ${card.read};
   const rowOf = ${card.row};
   const root = document.getElementById("card");
@@ -174,6 +194,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   let latest = 0; // counts results and reopens, so that a reopen can tell a newer one came
   let failure = null;
   let unopened = null; // the address of a link the host did not open
+  let linkClicks = 0;
+  let linkFailure = null;
   let origin = GALAXY;
   const reached = new Set(); // the upload routes this frame can use
   let target = null; // { route, server, history, name }: where a file picked now would go
@@ -325,6 +347,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     target = null;
     loading = false; // a page still on its way belongs to the list this replaces
     unopened = null;
+    linkFailure = null;
     try {
       const answer = follow(envelope(result));
       view = read(answer, kept);
@@ -507,6 +530,30 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     render();
   }
 
+  /**
+   * The embedder's button: its tool makes the link, and the host opens it. Either can wait on the
+   * user, or never answer, so the button stays usable and only its latest click counts.
+   */
+  async function followLink() {
+    const click = ++linkClicks;
+    linkFailure = null;
+    render();
+    try {
+      const result = await request("tools/call", { name: LINK.tool, arguments: {} }, true);
+      if (click !== linkClicks) return;
+      if (result?.isError) throw new Error(result.content?.[0]?.text || "The link could not be made.");
+      if (!URL.canParse(result?.structuredContent?.url)) throw new Error("The tool did not answer with a link.");
+      const url = new URL(result.structuredContent.url);
+      if (url.protocol !== "https:") throw new Error("The link is not an https address.");
+      const answer = await request("ui/open-link", { url: url.href }, true).catch(() => ({ isError: true }));
+      if (answer?.isError) throw new Error("The link was not opened. The address is " + url.href);
+    } catch (error) {
+      if (click !== linkClicks) return;
+      linkFailure = error.message;
+      render();
+    }
+  }
+
   async function toggleFullscreen() {
     try {
       const result = await request("ui/request-display-mode", { mode: displayMode === "fullscreen" ? "inline" : "fullscreen" });
@@ -534,6 +581,9 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
         view?.link && canOpenLinks
           ? el("button", { type: "button", className: "link", onclick: openInGalaxy }, "Open in Galaxy")
           : null,
+        LINK && canCallTools && canOpenLinks
+          ? el("button", { type: "button", className: "link", onclick: followLink }, LINK.label)
+          : null,
         displayModes.includes("fullscreen")
           ? el("button", { type: "button", className: "link", onclick: toggleFullscreen }, displayMode === "fullscreen" ? "Exit full screen" : "Full screen")
           : null,
@@ -546,6 +596,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     const top = [header, status];
     if (noted) top.push(note);
     if (unopened) top.push(el("p", { className: "message" }, "The link was not opened. The address is " + unopened));
+    if (linkFailure) top.push(el("p", { className: "error" }, linkFailure));
     if (collapsed) return root.replaceChildren(...top);
     root.replaceChildren(...top, ...(opened === null ? list() : detail()).filter(Boolean));
   }
@@ -642,10 +693,10 @@ export function registerCard(
   name: string,
   card: CardSpec,
   galaxy?: string | Record<string, string>,
-  uploadTo: Record<string, string> = {},
+  { uploadTo = {}, ...extras }: CardExtras = {},
 ): void {
   const routes = card.upload ? uploadTo : {};
-  const html = cardPage(card, galaxy, routes);
+  const html = cardPage(card, galaxy, { ...extras, uploadTo: routes });
   const connectDomains = [...new Set(Object.values(routes).map((route) => new URL(route).origin))];
   const meta = { ui: { prefersBorder: false, ...(connectDomains.length && { csp: { connectDomains } }) } };
   server.registerResource(name, card.uri, { title: card.title, mimeType: MIME_TYPE, _meta: meta }, (uri) => ({
