@@ -248,8 +248,9 @@ def _value(param: dict[str, Any], value: Any) -> Any:
         raise _NoSuchFormError
     if param.get("multiple") and isinstance(value, str) and value:
         # An option's own value can hold a comma.
-        options = [option[1] for option in param.get("options") or []]
-        value = [value] if value in options else value.split(",")
+        options = param.get("options") or [] if kind == "select" else []
+        is_option = any(option[1] == value for option in options)
+        value = [value] if is_option else value.split(",")
     if isinstance(value, list):
         return [_scalar(param, item) for item in value]
     return _scalar(param, value)

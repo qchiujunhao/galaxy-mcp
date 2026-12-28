@@ -274,7 +274,7 @@ function typed(param: Param, value: unknown): unknown {
   let given = value;
   if (param.multiple && typeof value === "string" && value !== "") {
     // An option's own value can hold a comma.
-    const isOption = param.options?.some((option) => option[1] === value);
+    const isOption = type === "select" && param.options?.some((option) => option[1] === value);
     given = isOption ? [value] : value.split(",");
   }
   return Array.isArray(given) ? given.map((item) => scalar(param, item)) : scalar(param, given);
