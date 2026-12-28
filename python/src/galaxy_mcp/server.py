@@ -1309,7 +1309,7 @@ same shape: pick or create a history, upload data, run a Galaxy tool on the
 data, then read results back from the history.
 
 Two kinds of "tool" exist here and are easy to confuse:
-- MCP tools (registered by this server) are operations like `upload_file`,
+- MCP tools (registered by this server) are operations like `create_history`,
   `run_tool`, `get_histories`, `invoke_workflow`. They appear in tools/list.
 - Galaxy tools (FastQC, Trimmomatic, Bowtie2, ...) are bioinformatics programs
   inside a Galaxy instance. They are NOT in the MCP tools/list. Find them with
@@ -2710,7 +2710,8 @@ def run_tool(
 
     RECOMMENDED WORKFLOW:
     1. Create or select a history: create_history() or get_histories()
-    2. Upload data: upload_file() or upload_file_from_url()
+    2. Upload data: start_file_upload() or upload_file_from_url(), or upload_file() when this
+       server runs on your machine
     3. Get tool parameters: get_tool_details(tool_id, io_details=True)
     4. Call this function with properly formatted inputs
     5. Monitor job: get_job_details() or check history contents
@@ -3034,7 +3035,8 @@ def create_history(history_name: str, purpose: str | None = None) -> GalaxyResul
 
     RECOMMENDED WORKFLOW:
     1. Create a history with a descriptive name
-    2. Upload your input data: upload_file() or upload_file_from_url()
+    2. Upload your input data: start_file_upload() or upload_file_from_url(), or
+       upload_file() when this server runs on your machine
     3. Run tools on the data: run_tool()
     4. View results: get_history_contents()
 
@@ -3064,7 +3066,8 @@ def create_history(history_name: str, purpose: str | None = None) -> GalaxyResul
         )
 
     NEXT STEPS:
-    - Upload data: upload_file(file_path, history_id)
+    - Upload data: start_file_upload(file_name, size), or upload_file(file_path, history_id)
+      when this server runs on your machine
     - Upload from URL: upload_file_from_url(url, history_id)
     - Run a tool: run_tool(history_id, tool_id, inputs)
     """
@@ -3305,7 +3308,8 @@ def get_histories(
     - View history contents: get_history_contents(history_id)
     - Get history details: get_history_details(history_id)
     - Create new history: create_history("Analysis Name")
-    - Upload data: upload_file(file_path, history_id)
+    - Upload data: start_file_upload() or upload_file_from_url(), or upload_file() when this
+      server runs on your machine
     """
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
@@ -4726,7 +4730,8 @@ def upload_file(path: str, history_id: str | None = None) -> GalaxyResult:
     """
     require_local_files(
         "upload_file",
-        "Use upload_file_from_url to load data the Galaxy server can fetch itself.",
+        "Use start_file_upload to send a file from your machine, or upload_file_from_url for data "
+        "the Galaxy server can fetch itself.",
     )
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
