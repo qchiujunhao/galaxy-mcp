@@ -164,6 +164,17 @@ const ID_ARGUMENTS = [
 const ID_ARGUMENT = new RegExp(`\\b(${ID_ARGUMENTS.join("|")})\\s*=\\s*["']?([^\\s,)"']+)`, "g");
 /** An encoded id: Galaxy's cipher works in 8-byte blocks, so hex in runs of sixteen. */
 const ENCODED_ID = /^(?:[0-9a-f]{16})+$/;
+/**
+ * How to put a chart in a page. Galaxy checks nothing in a vega block, and draws an empty chart
+ * where the data cannot be read, so what goes wrong unseen is said here.
+ */
+export const WRITING_CHARTS =
+  "For an interactive chart, put a Vega-Lite 5 spec (JSON) in a fenced block opened with ```vega, with " +
+  '"tooltip": true in its mark. It can read a small tabular dataset whose first line is the header: ' +
+  '"data": {"url": "/api/datasets/ID/display", "format": {"type": "tsv"}}. Use "csv" for a csv dataset, start ' +
+  "the url with the path Galaxy is served under, if any, and escape a dot in a column name with a backslash. " +
+  "A wrong id or column leaves the chart empty, without an error";
+
 /** Where Galaxy reads directives: fenced galaxy blocks and `${galaxy ...}` embeds. */
 const DIRECTIVES = /^```[ \t]*galaxy[^\n]*\n[\s\S]*?^```|\$\{galaxy\s[^}]*\}/gm;
 

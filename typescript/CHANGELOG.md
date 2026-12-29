@@ -144,6 +144,12 @@ Saves a small table, text or image given in the call (up to 2 MB) as a dataset i
 user can open it in Galaxy, a notebook beside its history and a report on its own. It is null where
 the Galaxy's own address cannot be shown, as in `get_galaxy_connections`.
 
+### create_page and update_page say how to show a dataset
+
+Their `content` names the common directives and says that each goes alone in a `galaxy` block. Galaxy
+saves a bare directive written outside one as plain text, without an error. They also say that a `vega`
+block holds an interactive chart, which can read a tabular dataset.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body
