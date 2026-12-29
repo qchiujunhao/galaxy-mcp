@@ -13,7 +13,6 @@ import {
 } from "@galaxyproject/galaxy-ops";
 import { galaxyLabel, registerCard, type CardSpec } from "./apps/card-page.js";
 import { datasetsCard, historiesCard, historyCard } from "./apps/cards.js";
-import { pdfLibrary } from "./apps/pdf-library.js";
 import { LaxArgumentsTransport } from "./lax-transport.js";
 import { galaxyUse, pickServer, readGalaxies, SERVER_PARAMETER, serverShape, shownUrl } from "./servers.js";
 import { hiddenTools, type ToolFilter } from "./visibility.js";
@@ -164,7 +163,7 @@ export interface ServerOptions extends ToolFilter {
 const PIECE = 96 * 1024;
 
 /** A piece of a file for a card's frame: the bytes beside the text, where a model does not read them. */
-const pieceResult = ({ bytes, offset, total }: { bytes: Uint8Array; offset: number; total: number }) => ({
+export const pieceResult = ({ bytes, offset, total }: { bytes: Uint8Array; offset: number; total: number }) => ({
   content: [{ type: "text" as const, text: `${bytes.length} bytes from ${offset} of ${total}` }],
   structuredContent: { bytes: Buffer.from(bytes).toString("base64"), offset, total } as Record<string, unknown>,
 });
@@ -221,7 +220,7 @@ const cardNeeds = (card: CardSpec): string[] =>
 const cardCalls = (card: CardSpec): string[] => [
   ...cardNeeds(card),
   ...(card.content ? [card.content.tool] : []),
-  ...(card.figure ? [card.figure.tool, card.figure.pdfTool] : []),
+  ...(card.figure ? [card.figure.tool] : []),
 ];
 
 /**
@@ -234,7 +233,7 @@ function servedCard(card: CardSpec, hidden: Set<string>): CardSpec {
   return {
     ...rest,
     ...(content && !hidden.has(content.tool) && { content }),
-    ...(figure && !hidden.has(figure.tool) && !hidden.has(figure.pdfTool) && { figure }),
+    ...(figure && !hidden.has(figure.tool) && { figure }),
   };
 }
 
@@ -421,8 +420,8 @@ export function buildServer(
     }
   }
   if (apps) {
-    // The two reads behind a card's figures. They answer the card's frame and are no use to a
-    // model, so they are kept from it.
+    // The read behind a card's figures. It answers the card's frame and is no use to a model,
+    // so it is kept from it.
     const forCards = { annotations: annotationsFor({}), _meta: { ui: { visibility: ["app"] } } };
     const offset = z.number().int().min(0).default(0).describe("The byte to read from");
     if (callable.has("read_dataset_bytes") && !hidden.has("read_dataset_bytes")) {
@@ -448,19 +447,6 @@ export function buildServer(
           } catch (error) {
             return toolResult("read_dataset_bytes", { success: false, message: (error as Error).message });
           }
-        },
-      );
-    }
-    if (callable.has("read_pdf_library") && !hidden.has("read_pdf_library")) {
-      const shape = { offset };
-      shapes.set("read_pdf_library", shape);
-      server.registerTool(
-        "read_pdf_library",
-        { description: "For the cards: a piece of PDF.js, which draws a figure that is a PDF.", inputSchema: z.object(shape).strict(), ...forCards },
-        async (args) => {
-          const { offset } = args as { offset: number };
-          const library = await pdfLibrary();
-          return pieceResult({ bytes: library.subarray(offset, offset + PIECE), offset, total: library.length });
         },
       );
     }

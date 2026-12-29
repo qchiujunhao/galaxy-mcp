@@ -1,4 +1,3 @@
-import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -45,24 +44,17 @@ async function whole(client: Client, name: string, args: Record<string, unknown>
   return Buffer.concat(parts);
 }
 
-describe("the reads behind a card's figures", () => {
-  it("hand over a dataset's file in pieces, from the Galaxy named", async () => {
-    expect((await whole(await connect(at("http://galaxy.invalid")), "read_dataset_bytes", { dataset_id: "d1", extension: "pdf" })).equals(file)).toBe(true);
+describe("the read behind a card's figures", () => {
+  it("hands over a dataset's file in pieces, from the Galaxy named", async () => {
+    expect((await whole(await connect(at("http://galaxy.invalid")), "read_dataset_bytes", { dataset_id: "d1", extension: "png" })).equals(file)).toBe(true);
     const several = await connect({ us: at("http://us.invalid"), eu: at("http://eu.invalid") });
-    expect((await whole(several, "read_dataset_bytes", { dataset_id: "d1", extension: "pdf", server: "eu" })).equals(file)).toBe(true);
+    expect((await whole(several, "read_dataset_bytes", { dataset_id: "d1", extension: "png", server: "eu" })).equals(file)).toBe(true);
   });
 
-  it("say why a file could not be read", async () => {
-    const refused = await (await connect(at("http://galaxy.invalid"))).callTool({ name: "read_dataset_bytes", arguments: { dataset_id: "gone", extension: "pdf" } });
+  it("says why a file could not be read", async () => {
+    const refused = await (await connect(at("http://galaxy.invalid"))).callTool({ name: "read_dataset_bytes", arguments: { dataset_id: "gone", extension: "png" } });
     expect(refused.isError).toBe(true);
     expect(JSON.stringify(refused.content)).toContain("Not found");
-  });
-
-  it("hand over PDF.js, its worker and the symbol fonts", async () => {
-    const { scripts, fonts } = JSON.parse(gunzipSync(await whole(await connect(at("http://galaxy.invalid")), "read_pdf_library", {})).toString());
-    expect(scripts[0]).toContain("globalThis.pdfjsLib=");
-    expect(scripts[1]).toContain("globalThis.pdfjsWorker=");
-    expect(Object.keys(fonts)).toEqual(["FoxitSymbol.pfb", "FoxitDingbats.pfb"]);
   });
 });
 
@@ -91,12 +83,27 @@ describe("a figure in an opened row", () => {
   });
 
   it("is not read when it is too large, not ready, purged, or of a format browsers do not show", async () => {
-    const large = await open({ extension: "pdf", file_size: 50 * 1024 * 1024 });
+    const large = await open({ extension: "png", file_size: 50 * 1024 * 1024 });
     expect(large.root.text).toContain("This figure is 50.0 MB, too large to show here.");
     for (const card of [large, await open({ extension: "png", state: "running" }), await open({ extension: "tiff" })]) {
       expect(calls(card).filter((m) => m.params.name === "read_dataset_bytes")).toEqual([]);
     }
     expect(calls(await open({ extension: "png", purged: true })).filter((m) => m.params.name === "read_dataset_bytes")).toEqual([]);
+  });
+
+  it("asks for no more once a piece has failed, or once the file turns out to be too large", async () => {
+    const card = await open({ extension: "png" });
+    await card.deliver({ id: calls(card)[0]!.id, result: piece(0, 1) });
+    expect(calls(card)).toHaveLength(5);
+    await card.deliver({ id: calls(card)[1]!.id, result: { isError: true, content: [{ type: "text", text: "Galaxy is down" }] } });
+    await card.deliver({ id: calls(card)[2]!.id, result: piece(2, 3) });
+    expect(calls(card)).toHaveLength(5);
+    expect(card.root.text).toContain("Galaxy is down");
+
+    const large = await open({ extension: "png", file_size: undefined });
+    await large.deliver({ id: calls(large)[0]!.id, result: { content: [], structuredContent: { bytes: "AAAA", offset: 0, total: 50 * 1024 * 1024 } } });
+    expect(calls(large)).toHaveLength(1);
+    expect(large.root.text).toContain("too large to show here");
   });
 
   it("says what went wrong and offers a retry, and stops reading once the user goes back", async () => {

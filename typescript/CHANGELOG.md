@@ -6,12 +6,11 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
-### galaxy-mcp cards show images and PDFs
+### galaxy-mcp cards show images
 
-An opened `png`, `jpg`, `gif`, `webp`, `bmp`, `svg` or `pdf` dataset of up to 10 MB is drawn in the
-card; a PDF has its pages to turn. With the cards on there are two more tools, `read_dataset_bytes` and
-`read_pdf_library`, for the cards alone (`_meta.ui.visibility` is `["app"]`). With the cards off
-nothing changes. The package now carries PDF.js (Apache-2.0), about 0.6 MB compressed.
+An opened `png`, `jpg`, `gif`, `webp`, `bmp` or `svg` dataset of up to 10 MB is shown as an image in
+the card, with a button to enlarge it. With the cards on there is one more tool, `read_dataset_bytes`,
+for the cards alone (`_meta.ui.visibility` is `["app"]`). With the cards off nothing changes.
 
 ### galaxy-mcp cards show an opened dataset
 
