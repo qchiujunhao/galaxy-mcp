@@ -113,6 +113,7 @@ They are off by default, which keeps the tool list identical to the Python serve
 | --- | --- |
 | `show_histories` | The user's histories. Returns what `get_histories` returns. |
 | `show_history` | One history's datasets and collections, titled with its name. Returns what `get_history_contents` returns, plus the name as `history_name`. |
+| `show_page` | A history's notebook or a report, with the figures and tables in it. Returns what `get_page` returns, plus the history's name as `history_name` and its other notebooks as `other_notebooks`. |
 | `show_datasets` | Only the datasets an agent chose, in its order, with an optional caption shown as the assistant's note. Given one id, it opens on that dataset. |
 
 Reads stay card-free. An agent looks things up with `get_*` and calls a `show_*` tool only when the
@@ -125,7 +126,7 @@ A card shows five rows, and Show more reveals rows it already holds before it fe
 Show less hides rows again, and Collapse leaves only the header with the card's scope and count. Rows
 open into their details within the card, and Full screen appears where the host offers it.
 
-When the user opens a dataset, a collection or a history, or goes back, the card tells the model
+When the user opens a dataset, a collection, a history or a page, or goes back, the card tells the model
 through `ui/update-model-context`: its id and name, and its number and history where it has them,
 never its content. The model then knows what "this" means. Not every client passes these updates on,
 so an opened row also has Ask about this, which puts the same in a message from the user (`ui/message`), and
@@ -142,6 +143,12 @@ An opened dataset in the ok state also shows what `get_dataset_details` previews
 A dataset of datatype `html` is not read: the card says it is an HTML report, and points to Open in
 Galaxy where that link is shown. Other datatypes built on HTML, such as `ludwig_report.html`, are
 read as text: up to their first 20 lines.
+
+`show_page` draws a page's markdown in the card, with a dataset where the page has one: a figure whole, a
+table as its first lines. Six are read at once, the rest when asked for. What the card does not
+draw, such as a workflow or a chart, is named, and Open in Galaxy shows it all. HTML in the markdown
+stays text, and an image from another site is a link, never loaded. Refresh reads the page again after
+an edit. The history's other notebooks are under Back.
 
 Open in Galaxy opens the dataset's page where the host opens links, at the address
 `get_galaxy_connections` shows; a Galaxy whose address is not shown gets no link. When the host
@@ -172,8 +179,8 @@ Each tool has the Python server's three tags: a family (`connection`, `user`, `h
 filters as `includeTags`, `excludeTags` and `excludeTools`.
 
 A name no tool has stops the server at startup, so a misspelling does not leave the tool shown.
-The Python server checks this list against its own tools, so `show_histories`, `show_history` and
-`show_datasets`, which only this server has, stop it at startup.
+The Python server checks this list against its own tools, so `show_histories`, `show_history`,
+`show_page` and `show_datasets`, which only this server has, stop it at startup.
 With the cards on, so does hiding a tool a shown card pages through, such as `get_history_contents`
 for `show_history`: hide the card too, or leave the tool shown. `get_dataset_details` can be hidden:
 an opened dataset then shows its details, and an HTML report the line that says it is one. Without the cards any tool can be hidden. An embedder can call `checkToolFilter` to make the same check before serving.

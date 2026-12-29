@@ -2,7 +2,7 @@
  * A stand-in MCP Apps host for card tests: runs a card page's script against the few DOM pieces
  * it uses, and lets a test deliver host messages and click the card's buttons.
  */
-import { runInNewContext } from "node:vm";
+import { createContext, runInContext } from "node:vm";
 
 export const toolResult = (data: unknown, pagination: Record<string, unknown> | null = null) => ({
   content: [{ type: "text", text: JSON.stringify({ success: true, data, pagination }) }],
@@ -33,6 +33,9 @@ export class Node {
   setAttribute(name: string, value: string) {
     this.attributes[name] = value;
   }
+  get childNodes() {
+    return [...this.children];
+  }
   get text(): string {
     return this.children.map((child) => (typeof child === "string" ? child : child.text)).join("");
   }
@@ -53,7 +56,8 @@ export function runCard(html: string) {
   const parent = { postMessage: (message: Record<string, any>) => sent.push(message) };
   const listeners: ((event: { source: unknown; data: unknown }) => void)[] = [];
   const script = html.match(/<script>([\s\S]*)<\/script>/)![1]!;
-  runInNewContext(script, {
+  const library = html.match(/<script data-library>([\s\S]*?)<\/script>/)?.[1];
+  const page = createContext({
     window: { parent, addEventListener: (type: string, f: (typeof listeners)[number]) => type === "message" && listeners.push(f) },
     document: {
       getElementById: () => root,
@@ -66,12 +70,16 @@ export function runCard(html: string) {
       observe() {
         this.report();
       }
+      disconnect() {}
     },
     setTimeout,
     clearTimeout,
     atob,
     btoa,
+    URL,
   });
+  if (library) runInContext(library, page);
+  runInContext(script, page);
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const card = {
     root,

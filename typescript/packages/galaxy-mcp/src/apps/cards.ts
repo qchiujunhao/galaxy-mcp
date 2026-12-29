@@ -44,7 +44,7 @@ const datasetContent = `item.state === "ok" && item.accessible !== false && (ite
  * The figures a card draws itself, by Galaxy's datatype: images as the browser shows them, and
  * PDFs. TIFF and other formats most browsers cannot show stay with Galaxy.
  */
-const FIGURES = {
+export const FIGURES = {
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
   bmp: "image/bmp", svg: "image/svg+xml", pdf: "application/pdf",
 };
@@ -53,13 +53,13 @@ const datasetFigure = `item.state === "ok" && item.accessible !== false && !item
   ? { dataset_id: item.id, extension: item.extension, type: ${JSON.stringify(FIGURES)}[item.extension], size: item.file_size }
   : undefined`;
 
-const readFigure = { tool: "read_dataset_bytes", pdfTool: "read_pdf_library" };
+export const readFigure = { tool: "read_dataset_bytes", pdfTool: "read_pdf_library" };
 
 // What an opened HTML report says in place of its content.
 const datasetElsewhere = `item.state === "ok" && item.extension === "html" && !item.purged ? "An HTML report." : undefined`;
 
 /** What get_dataset_details gives for an opened dataset, drawn under its detail. */
-const showDataset = `(data, args) => {
+export const showDataset = `(data, args) => {
   if (data?.dataset_id !== args.dataset_id || data.dataset?.id !== args.dataset_id) throw new Error("Galaxy's answer was not for this dataset.");
   const preview = data.preview;
   const said = (text) => el("p", { className: "message" }, text);

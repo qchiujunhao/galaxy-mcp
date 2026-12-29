@@ -36,21 +36,23 @@ export interface CardSpec {
   read: string;
   /**
    * Page-side JavaScript:
-   * `(item) => ({ name, number, kind, meta: [string], state, side: [string], detail: [[label, value]], content, page, elsewhere, refers: { type, id } })`.
+   * `(item) => ({ name, number, kind, meta: [string], state, side: [string], detail: [[label, value]], content, held, leads, page, url, elsewhere, refers: { type, id } })`.
    * `number` is the item's place in its history, shown before the name. `kind` is a few letters for
    * the tile that leads the row; rows without one have no tile. `meta` goes under the name; `state`,
    * Galaxy's own word for it, and `side` go at the row's end. Rows without `detail` cannot be
    * opened. `content` is the arguments for the card's content read, for a row that has some, and
    * `page` the path of the item's own page under the Galaxy's address. `elsewhere` says what a row
    * holds that the card leaves to Galaxy, such as an HTML report; the opened row adds where to see it when it links to the item's page.
-   * Rows with `detail` say in `refers` what they are to Galaxy, and the model is told of the row the
+   * `url` is that page's whole address, where Galaxy's answer already has it. `held` is what the
+   * content read would give, for a row that came with it, and `leads` puts the content above the
+   * detail. Rows with `detail` say in `refers` what they are to Galaxy, and the model is told of the row the
    * user opens by that and its name.
    */
   row: string;
   /**
    * What an opened row shows under its detail. `tool` is called with the row's `content` when the
    * row opens, and `show`, page-side `(data, args) => [Node]`, draws that result's `data` for those
-   * arguments, throwing to report a reply it cannot show. Without it, or for a row without
+   * arguments, or gives `{ nodes, close }`, throwing to report a reply it cannot show. Without it, or for a row without
    * `content`, the detail is all there is.
    */
   content?: { tool: string; show: string };
@@ -60,7 +62,11 @@ export interface CardSpec {
    * PDF.js, which `pdfTool` hands over the same way the first time the card opens one.
    */
   figure?: { tool: string; pdfTool: string };
-  /** Open the row of a result that holds only one, rather than list it. */
+  /** The read behind a dataset a row's content names, which `content.show` calls itself. */
+  datasets?: { tool: string };
+  /** A script the card's own page-side code needs, put before it. */
+  library?: () => string;
+  /** Open the row of a result that holds only one, or whose first row came with its content (`held`). */
   openSingle?: boolean;
   empty: string;
 }
@@ -163,6 +169,26 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   .fullscreen .figure.zoomed { max-height: max(560px, calc(100vh - 260px)); }
   .figure.zoomed > * { width: 200%; max-width: none; max-height: none; }
   .pages { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; color: var(--secondary); font-size: .78rem; font-variant-numeric: tabular-nums; }
+  /* A page's text. Its start shows in the chat; Show all grows the card, since a phone's chat takes every scroll. */
+  .document { max-height: 460px; margin-top: 8px; overflow: hidden; }
+  .document.whole, .fullscreen .document { max-height: none; }
+  .text { font-size: .9rem; line-height: 1.5; overflow-wrap: anywhere; }
+  .text p, .text pre, .text blockquote, .text ul, .text ol, .text table, .embed { margin: 8px 0 0; }
+  .text h1, .text h2, .text h3, .text h4, .text h5, .text h6 { margin: 16px 0 0; font-size: .95rem; line-height: 1.3; }
+  .text h1 { font-size: 1.2rem; }
+  .text h2 { font-size: 1.05rem; }
+  .text > :first-child { margin-top: 0; }
+  .text ul, .text ol { padding-left: 1.5em; border: 0; list-style: revert; }
+  .text li { border: 0; }
+  .text blockquote { padding-left: 12px; border-left: 3px solid var(--strong); color: var(--secondary); }
+  .text pre { padding: 8px 10px; overflow: auto; border-radius: 8px; background: var(--row); }
+  .text code, .text pre { font: .8rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .text table { display: block; overflow-x: auto; border-collapse: collapse; font-size: .8rem; font-variant-numeric: tabular-nums; }
+  .text th, .text td { padding: 4px 10px 4px 0; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  .text hr { border: 0; border-top: 1px solid var(--line); }
+  .embed > b + button { margin-left: 8px; }
+  .inline-embed { color: var(--secondary); }
+  .text-link { display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; cursor: pointer; overflow-wrap: anywhere; }
   /* In a narrow frame the header's buttons drop under the title, and a row's end keeps each line whole. */
   @media (max-width: 520px) {
     body { padding: 4px; }
@@ -175,7 +201,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
 </head>
 <body>
 <main class="card" id="card"></main>
-<script>
+${card.library ? `<script data-library>${card.library()}</script>\n` : ""}<script>
   const STEP = ${STEP};
   const FIGURE_MAX = ${FIGURE_MAX};
   const PDF_PIXELS = 2000; // a page's longer side: sharp on a phone's screen and when zoomed
@@ -193,6 +219,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   const CONTENT_TOOL = ${JSON.stringify(card.content?.tool ?? null)};
   const FIGURE_TOOL = ${JSON.stringify(card.figure?.tool ?? null)};
   const PDF_TOOL = ${JSON.stringify(card.figure?.pdfTool ?? null)};
+  const DATASET_TOOL = ${JSON.stringify(card.datasets?.tool ?? null)};
   const OPEN_SINGLE = ${JSON.stringify(card.openSingle === true)};
   const read = ${card.read};
   const rowOf = ${card.row};
@@ -340,7 +367,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   }
 
   function counts() {
-    if (!view) return "";
+    if (!view || (opened !== null && rowOf(view.items[opened]).leads)) return "";
     const held = view.items.length;
     const total = typeof view.total === "number" ? view.total : view.nextOffset === null ? held : held + "+";
     return "Showing " + Math.min(shown, held) + " of " + total;
@@ -369,7 +396,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       failure = error.message;
     }
     closeRow();
-    if (OPEN_SINGLE && view?.items.length === 1 && rowOf(view.items[0]).detail) return openRow(0);
+    if (OPEN_SINGLE && view?.items.length && rowOf(view.items[0]).detail && (view.items.length === 1 || rowOf(view.items[0]).held)) return openRow(0, true);
     render();
     tellModel();
   }
@@ -426,14 +453,15 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     render();
   }
 
-  function openRow(index) {
+  /** Opens a row. What it holds is read anew, unless it came with the result just shown. */
+  function openRow(index, fresh = false) {
     opened = index;
     asked = null;
     content = null;
     reading++;
     render();
     tellModel();
-    readContent();
+    readContent(!fresh);
   }
 
   function closeRow() {
@@ -446,11 +474,16 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   }
 
   /** Reads what the open row holds, where the card has a read for it and the host relays calls. */
-  async function readContent() {
-    const { content: args, figure } = rowOf(view.items[opened]);
+  async function readContent(again) {
+    const { content: args, figure, held } = rowOf(view.items[opened]);
+    if (held && !(again && canCallTools)) {
+      content = drawnContent(held, args);
+      return render();
+    }
     if (FIGURE_TOOL && figure && canCallTools) return readFigure(figure);
     if (!CONTENT_TOOL || !args || !canCallTools) return;
     const ticket = ++reading;
+    content?.close?.();
     content = { loading: true };
     render();
     // The Galaxy the card's result came from, as paging does.
@@ -468,11 +501,18 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       const answer = envelope(reply);
       // With several Galaxies an answer names the one that gave it, which must be the card's.
       if (answer?.server !== kept.server) throw new Error("The answer came from another Galaxy.");
-      content = { nodes: showContent(answer.data, args) };
+      content = drawnContent(answer.data, args);
+      // A page can come back under a new title.
+      tellModel();
     } catch (error) {
       content = { error: error.message };
     }
     render();
+  }
+
+  function drawnContent(data, args) {
+    const drawn = showContent(data, args);
+    return Array.isArray(drawn) ? { nodes: drawn } : drawn;
   }
 
   /** Reads the open row's figure whole and draws it. */
@@ -496,7 +536,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       const { dataset_id, extension } = figure;
       const [data] = await Promise.all([readBytes(FIGURE_TOOL, { dataset_id, extension }, current, progress), pdf ? loadPdfLibrary() : null]);
       if (!current()) return;
-      const drawn = pdf ? await pdfFigure(data) : { nodes: await imageFigure(data, figure.type) };
+      const drawn = pdf ? await pdfFigure(data) : { nodes: await imageFigure(data, figure.type, rowOf(view.items[opened]).name) };
       if (!current()) return drawn.close?.();
       content = drawn;
     } catch (error) {
@@ -552,11 +592,11 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     return { box, zoom };
   }
 
-  async function imageFigure(data, type) {
+  async function imageFigure(data, type, name) {
     let text = "";
     for (let at = 0; at < data.length; at += 32768) text += String.fromCharCode(...data.subarray(at, at + 32768));
     // As an image an SVG runs no script and loads nothing.
-    const image = el("img", { alt: rowOf(view.items[opened]).name, src: "data:" + type + ";base64," + btoa(text) });
+    const image = el("img", { alt: name, src: "data:" + type + ";base64," + btoa(text) });
     await image.decode().catch(() => { throw new Error("This image could not be shown."); });
     const { box, zoom } = figureBox(image);
     return [box, el("div", { className: "pages" }, zoom)];
@@ -746,8 +786,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
 
   function detail() {
     const row = rowOf(view.items[opened]);
-    const figure = FIGURE_TOOL && row.figure;
-    const page = row.page && galaxyAddress && canOpenLinks ? galaxyAddress + row.page : null;
+    const leads = (FIGURE_TOOL && row.figure) || row.leads;
+    const page = canOpenLinks ? row.url ?? (row.page && galaxyAddress ? galaxyAddress + row.page : null) : null;
     return [
       assistantNote(),
       el("div", { className: "actions" },
@@ -758,12 +798,12 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       rowUnopened ? el("p", { className: "message" }, "The link was not opened. The address is " + rowUnopened) : null,
       asked ? el("p", { className: "message" }, asked) : null,
       el("b", { className: "opened" }, numbered(row), row.name),
-// A figure is what the row was opened for, so it goes above the detail; text goes under it.
-      ...(figure ? contentOf() : []),
-            el("dl", {}, ...row.detail.filter(([, value]) => value !== "" && value !== undefined && value !== null).flatMap(([label, value]) => [el("dt", {}, label), el("dd", {}, String(value))])),
+      // A figure or a page is what the row was opened for, so it goes above the detail; a text's start goes under it.
+      ...(leads ? contentOf() : []),
+      el("dl", {}, ...row.detail.filter(([, value]) => value !== "" && value !== undefined && value !== null).flatMap(([label, value]) => [el("dt", {}, label), el("dd", {}, String(value))])),
       // Pointing only to a link the card shows.
       row.elsewhere ? el("p", { className: "message" }, row.elsewhere + (page ? " Open it in Galaxy to see it." : "")) : null,
-      ...(figure ? [] : contentOf()),
+      ...(leads ? [] : contentOf()),
     ];
   }
 
@@ -784,7 +824,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     if (content.error !== undefined) {
       return [
         el("p", { className: "error" }, content.error),
-        el("div", { className: "actions" }, el("button", { type: "button", className: "link", onclick: readContent }, "Retry")),
+        el("div", { className: "actions" }, el("button", { type: "button", className: "link", onclick: () => { readContent(true); } }, "Retry")),
       ];
     }
     return content.nodes;

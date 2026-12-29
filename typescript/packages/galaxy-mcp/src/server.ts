@@ -6,6 +6,7 @@ import {
   describeOperation,
   getHistoryName,
   getSelectedDatasets,
+  listPages,
   MAX_SELECTED_DATASETS,
   readDatasetBytes,
   runWithEnvelope,
@@ -14,6 +15,7 @@ import {
 } from "@galaxyproject/galaxy-ops";
 import { galaxyLabel, registerCard, type CardSpec } from "./apps/card-page.js";
 import { datasetsCard, historiesCard, historyCard } from "./apps/cards.js";
+import { pageCard } from "./apps/page-card.js";
 import { pdfLibrary } from "./apps/pdf-library.js";
 import { LaxArgumentsTransport } from "./lax-transport.js";
 import { galaxyUse, pickServer, readGalaxies, SERVER_PARAMETER, serverShape } from "./servers.js";
@@ -170,8 +172,11 @@ const pieceResult = ({ bytes, offset, total }: { bytes: Uint8Array; offset: numb
   structuredContent: { bytes: Buffer.from(bytes).toString("base64"), offset, total } as Record<string, unknown>,
 });
 
-/** What a show_* tool adds to its read's `data` for the card, from the operation's own input. */
-type Also = (input: Record<string, unknown>, ctx: GalaxyContext) => Promise<Record<string, unknown>>;
+/** What a show_* tool adds to its read's `data` for the card, from the operation's own input or what it read. */
+type Also = (input: Record<string, unknown>, ctx: GalaxyContext, read: Promise<unknown>) => Promise<Record<string, unknown>>;
+
+/** How many of a history's other notebooks show_page names. */
+const MAX_OTHER_NOTEBOOKS = 20;
 
 /**
  * Cards over a read. Each show_* tool runs an existing read and returns what it returns, with at
@@ -206,6 +211,32 @@ const readCards: { name: string; operation: string; card: CardSpec; guidance: st
       return name === undefined ? {} : { history_name: name };
     },
   },
+  {
+    name: "show_page",
+    operation: "get_page",
+    card: pageCard,
+    guidance:
+      "Show a page, a history's notebook or a report, as a card: its text with the figures and tables it " +
+      "names. After you create or change a page for the user, show it this way. From the card the user can " +
+      "open the history's other notebooks, and may then ask for changes to one: read the page they have " +
+      "open with get_page first, and pass its content_hash to update_page as expect_hash, since they may " +
+      "have edited it in Galaxy. Use a show_* tool only when the user wants to see something, and show at " +
+      "most one card per reply across all of them. For your own lookups use get_page, which shows nothing.",
+    // The history's name and its other notebooks, for the user to move between.
+    also: async (_input, ctx, read) => {
+      const page = (await read) as { id: string; history_id?: string | null } | undefined;
+      if (!page?.history_id) return {};
+      const [name, pages] = await Promise.all([
+        getHistoryName(page.history_id, ctx).catch(() => undefined),
+        listPages({ historyId: page.history_id, limit: MAX_OTHER_NOTEBOOKS + 1 }, ctx).catch(() => []),
+      ]);
+      const others = pages.filter(({ id }) => id !== page.id).slice(0, MAX_OTHER_NOTEBOOKS);
+      return {
+        ...(name !== undefined && { history_name: name }),
+        other_notebooks: others.map(({ id, title, update_time, history_id, url }) => ({ id, title, update_time, history_id, url })),
+      };
+    },
+  },
 ];
 
 /** Each card, under the show_* tool that opens it. */
@@ -222,6 +253,7 @@ const cardNeeds = (card: CardSpec): string[] =>
 const cardCalls = (card: CardSpec): string[] => [
   ...cardNeeds(card),
   ...(card.content ? [card.content.tool] : []),
+  ...(card.datasets ? [card.datasets.tool] : []),
   ...(card.figure ? [card.figure.tool, card.figure.pdfTool] : []),
 ];
 
@@ -231,10 +263,11 @@ const cardCalls = (card: CardSpec): string[] => [
  * hiding it costs the card nothing else.
  */
 function servedCard(card: CardSpec, hidden: Set<string>): CardSpec {
-  const { content, figure, ...rest } = card;
+  const { content, datasets, figure, ...rest } = card;
   return {
     ...rest,
     ...(content && !hidden.has(content.tool) && { content }),
+    ...(datasets && !hidden.has(datasets.tool) && { datasets }),
     ...(figure && !hidden.has(figure.tool) && !hidden.has(figure.pdfTool) && { figure }),
   };
 }
@@ -326,11 +359,12 @@ export function buildServer(
         }
         const galaxy = galaxyFor(name, use === "read", args as Record<string, unknown>);
         if ("error" in galaxy) return toolResult(name, { success: false, message: galaxy.error });
-        // Started beside the read rather than after it; `also` settles its own failures.
-        const added = extra.also?.(input as Record<string, unknown>, galaxy.ctx);
         // The budget is measured on what is sent, so on the result with its server named.
         const tagged = <T extends object>(result: T) => from(result, galaxy.server);
-        const result = await runWithEnvelope(op as never, input as never, galaxy.ctx, (r) => JSON.stringify(tagged(r)));
+        const reading = runWithEnvelope(op as never, input as never, galaxy.ctx, (r) => JSON.stringify(tagged(r)));
+        // Started beside the read rather than after it; `also` settles its own failures.
+        const added = extra.also?.(input as Record<string, unknown>, galaxy.ctx, reading.then((r) => (r.success ? r.data : undefined)));
+        const result = await reading;
         if (result.success && added) Object.assign(result.data as object, await added);
         return toolResult(name, tagged(result));
       },

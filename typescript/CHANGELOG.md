@@ -6,6 +6,13 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### galaxy-mcp shows a page as a card
+
+With the cards on, `show_page` shows a history's notebook or a report with the figures and tables it
+names, and tells the model which page the user has open. HTML in a page stays text, and nothing is
+loaded from other sites. The package now depends on markdown-it (MIT), which adds about 105 KB to this
+card. With the cards off nothing changes.
+
 ### The page tools link to the page
 
 `list_pages`, `get_page`, `create_page` and `update_page` answer with each page's `url`: where the

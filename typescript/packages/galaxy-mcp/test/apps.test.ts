@@ -4,6 +4,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createGalaxyContext } from "@galaxyproject/galaxy-ops";
 import { cardPage, galaxyLabel } from "../src/apps/card-page";
 import { DATASETS_CARD_URI, HISTORIES_CARD_URI, HISTORY_CARD_URI, datasetsCard, historiesCard, historyCard } from "../src/apps/cards";
+import { pageCard } from "../src/apps/page-card";
 import { buildServer, toolNames } from "../src/server";
 import { runCard, toolResult } from "./card-host";
 
@@ -65,7 +66,7 @@ describe("MCP Apps cards", () => {
   it("add a show_* tool beside each read, pointing at its card, and change nothing else", async () => {
     const off = (await (await connect(false)).listTools()).tools;
     const { tools } = await (await connect(true)).listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual([...toolNames(), "show_datasets", "show_histories", "show_history", ...FIGURE_READS].sort());
+    expect(tools.map((t) => t.name).sort()).toEqual([...toolNames(), "show_datasets", "show_histories", "show_history", "show_page", ...FIGURE_READS].sort());
     // The one difference: tools the cards do not call are kept to the model (see the next test).
     const withoutVisibility = tools.filter((t) => !t.name.startsWith("show_") && !FIGURE_READS.includes(t.name)).map(({ _meta, ...rest }) => {
       const { visibility: _v, ...ui } = ((_meta?.ui ?? {}) as Record<string, unknown>);
@@ -89,10 +90,10 @@ describe("MCP Apps cards", () => {
   it("let a card's frame call only the reads it pages through and opens rows with, keeping every other tool to the model", async () => {
     const { tools } = await (await connect(true)).listTools();
     const visibility = (name: string) => (tools.find((t) => t.name === name)!._meta?.ui as { visibility?: string[] } | undefined)?.visibility;
-    const callable = ["get_dataset_details", "get_histories", "get_history_contents", "show_datasets"];
+    const callable = ["get_dataset_details", "get_histories", "get_history_contents", "get_page", "show_datasets"];
     for (const name of callable) expect(visibility(name), name).toBeUndefined();
-    // Those four are what the cards' own definitions name, which is where the server reads them from.
-    const named = [historiesCard, historyCard, datasetsCard].flatMap((card) => [card.pageTool, card.openTool, card.content?.tool]).filter(Boolean);
+    // Those five are what the cards' own definitions name, which is where the server reads them from.
+    const named = [historiesCard, historyCard, datasetsCard, pageCard].flatMap((card) => [card.pageTool, card.openTool, card.content?.tool]).filter(Boolean);
     expect([...new Set(named)].sort()).toEqual(callable);
     // The figure reads are the cards' alone.
     for (const name of FIGURE_READS) expect(visibility(name), name).toEqual(["app"]);
@@ -107,7 +108,7 @@ describe("MCP Apps cards", () => {
 
   it("serve each card as an MCP App", async () => {
     const client = await connect(true);
-    for (const card of [historiesCard, historyCard, datasetsCard]) {
+    for (const card of [historiesCard, historyCard, datasetsCard, pageCard]) {
       const { contents: served } = await client.readResource({ uri: card.uri });
       // Each page names the Galaxy this server is over, and links to it at the address it shows.
       expect(served).toEqual([expect.objectContaining({ uri: card.uri, mimeType: "text/html;profile=mcp-app", text: cardPage(card, "galaxy.invalid", "http://galaxy.invalid/") })]);

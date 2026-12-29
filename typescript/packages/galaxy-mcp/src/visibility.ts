@@ -60,6 +60,7 @@ export const TOOL_TAGS: Record<string, readonly [family: string, access: "read" 
   get_page_revision: ["pages", "read", "extended"],
   list_page_revisions: ["pages", "read", "extended"],
   list_pages: ["pages", "read", "extended"],
+  show_page: ["pages", "read", "extended"],
   revert_page_revision: ["pages", "write", "extended"],
   update_page: ["pages", "write", "extended"],
 };
