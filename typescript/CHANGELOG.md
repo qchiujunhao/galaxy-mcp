@@ -9,7 +9,8 @@ entry covers all three; where something only affects one surface, it says which.
 ### create_page and update_page say how to show a dataset
 
 Their `content` names the common directives and says that each goes alone in a `galaxy` block. Galaxy
-saves a bare directive written outside one as plain text, without an error.
+saves a bare directive written outside one as plain text, without an error. They also say that a `vega`
+block holds an interactive chart, which can read a tabular dataset.
 
 ### `gxy api` reads any Galaxy API path with your login
 

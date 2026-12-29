@@ -7020,6 +7020,9 @@ def create_page(
     PDF or HTML figure included, or
     `history_dataset_collection_display(history_dataset_collection_id=ID)` for a
     collection. A bare directive outside such a block is saved as plain text.
+    For an interactive chart, put a Vega-Lite 5 spec (JSON) in a fenced block opened
+    with ```vega; it can read a tabular dataset with a header row:
+    `"data": {"url": "/api/datasets/ID/display", "format": {"type": "tsv"}}`.
     Get encoded ids from get_history_contents / get_dataset_details.
 
     Args:
@@ -7098,6 +7101,8 @@ def update_page(
     HTML figure included, or
     `history_dataset_collection_display(history_dataset_collection_id=ID)` for a
     collection. A bare directive outside such a block is saved as plain text.
+    A fenced block opened with ```vega holds an interactive chart, as create_page
+    describes.
     Edits made through this tool are recorded with edit_source="agent". This does
     not change the page's content_format, so editing a page originally authored
     as HTML with markdown content can mislabel it.

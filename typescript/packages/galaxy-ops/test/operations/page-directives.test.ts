@@ -13,6 +13,7 @@ describe("the tools that write a page", () => {
       "history_dataset_display(history_dataset_id=ID) for any other dataset",
       "history_dataset_collection_display(history_dataset_collection_id=ID) for a collection",
       "A bare directive outside such a block is saved as plain text",
+      "fenced block opened with ```vega",
     ]) {
       expect(said).toContain(words);
     }

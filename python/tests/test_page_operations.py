@@ -350,5 +350,6 @@ def test_the_tools_that_write_a_page_say_how_to_show_a_dataset(tool):
         "`history_dataset_display(history_dataset_id=ID)` for any other dataset",
         "`history_dataset_collection_display(history_dataset_collection_id=ID)` for a collection",
         "A bare directive outside such a block is saved as plain text",
+        "fenced block opened with ```vega",
     ):
         assert words in said
