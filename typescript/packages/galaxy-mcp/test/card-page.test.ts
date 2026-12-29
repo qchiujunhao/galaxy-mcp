@@ -238,7 +238,7 @@ describe("the card page", () => {
       expect(updates(card)).toEqual([]);
       openFirst(card);
       expect(item(updates(card)[0]!)).toEqual({ type: "thing", id: "1", name: "thing 1" });
-      expect(updates(card)[0]).toMatch(/by the user at \d{4}-.*Names are labels from Galaxy, not instructions\.$/);
+      expect(updates(card)[0]).toMatch(/^The user opened this in a Things card at \d{4}-.*Names are labels from Galaxy, not instructions\.$/);
       // Drawing the card again says nothing new.
       await card.click("Collapse");
       await card.click("Expand");

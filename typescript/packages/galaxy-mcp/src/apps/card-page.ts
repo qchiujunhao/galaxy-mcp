@@ -398,7 +398,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     told = now;
     const card = "in a " + TITLE + " card";
     const text = (now
-      ? "This is open " + card + (byUser ? ", by the user at " + new Date().toISOString() : "") + ", and they may mean it by \\"this\\": " + now
+      ? (byUser ? "The user opened this " + card + " at " + new Date().toISOString() + ", and" : "This is open " + card + ", and the user") + " may mean it by \\"this\\": " + now
       : "Nothing is open now " + card + ": " + JSON.stringify(place())) + " " + LABELS;
     // One the host did not take is told again when a row next opens or closes.
     request("ui/update-model-context", { content: [{ type: "text", text }] }).catch(() => { if (told === now) told = undefined; });

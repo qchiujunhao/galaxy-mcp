@@ -467,7 +467,7 @@ describe("an opened row", () => {
     const card = runCard(cardPage(datasetsCard));
     const told = await opened(card, { data: { history_id: "h1", selected, available: 1 } }, { history_id: "h1", dataset_ids: ["d2"] });
     expect(told).toEqual({ type: "dataset", id: "d2", name: "counts.tsv", number: 5, history_id: "h1" });
-    expect(card.sent.find((m) => m.method === "ui/update-model-context")!.params.content[0].text).not.toContain("by the user at");
+    expect(card.sent.find((m) => m.method === "ui/update-model-context")!.params.content[0].text).toMatch(/^This is open in a Selected datasets card, and the user may mean/);
   });
 });
 
