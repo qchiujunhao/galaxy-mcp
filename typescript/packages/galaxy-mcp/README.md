@@ -125,12 +125,12 @@ A card shows five rows, and Show more reveals rows it already holds before it fe
 Show less hides rows again, and Collapse leaves only the header with the card's scope and count. Rows
 open into their details within the card, and Full screen appears where the host offers it.
 
-An opened dataset in the ok state also shows what it holds, from `get_dataset_details` or, for an
-image, from its file:
+An opened dataset in the ok state also shows what it holds, from `get_dataset_details` or, for a
+figure, from its file:
 
 - text as up to its first 20 lines. Reading more is the agent's job.
-- a `png`, `jpg`, `gif`, `webp`, `bmp` or `svg` image of up to 10 MB as the image, on white in either
-  theme.
+- a `png`, `jpg`, `gif`, `webp`, `bmp` or `svg` image, or a `pdf` a page at a time, of up to 10 MB, on
+  white in either theme.
 - for a datatype with no text preview, such as BAM, Galaxy's reason. A preview Galaxy failed to read
   can be retried.
 
@@ -144,10 +144,12 @@ refuses to open the link, the card shows its address.
 
 A card is a self-contained page with no external resources. It reads only through tool calls the
 host relays, so it never holds a Galaxy credential, and the server declares that it may call only
-the reads it pages through, `get_dataset_details` and `read_dataset_bytes`; hosts that honour
-`_meta.ui.visibility` enforce this. `read_dataset_bytes` is for the cards alone: it hands them an
-image's file in pieces of 96 KB, outside the text a model reads. Hiding it leaves the cards without
-images. Hosts without MCP Apps just see the `show_*` tools' results.
+the reads it pages through, `get_dataset_details`, `read_dataset_bytes` and `read_pdf_library`; hosts
+that honour `_meta.ui.visibility` enforce this. The last two are for the cards alone, and hand over a
+file in pieces of 96 KB, outside the text a model reads: a figure's own, and
+[PDF.js](https://mozilla.github.io/pdf.js/), which this package carries and a card takes only when it
+opens a PDF. Hiding `read_pdf_library` leaves the cards without PDFs, and hiding `read_dataset_bytes`
+without any figure. Hosts without MCP Apps just see the `show_*` tools' results.
 
 ## Hiding tools
 

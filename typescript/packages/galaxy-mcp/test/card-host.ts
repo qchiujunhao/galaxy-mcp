@@ -33,6 +33,9 @@ export class Node {
   setAttribute(name: string, value: string) {
     this.attributes[name] = value;
   }
+  set textContent(text: string) {
+    this.children = [text];
+  }
   get text(): string {
     return this.children.map((child) => (typeof child === "string" ? child : child.text)).join("");
   }
@@ -47,8 +50,10 @@ export class Node {
   }
 }
 
-export function runCard(html: string) {
+/** `globals` are what a script the card adds to its page would leave behind. */
+export function runCard(html: string, globals: Record<string, unknown> = {}) {
   const root = new Node("main");
+  const head = new Node("head");
   const sent: Record<string, any>[] = [];
   const parent = { postMessage: (message: Record<string, any>) => sent.push(message) };
   const listeners: ((event: { source: unknown; data: unknown }) => void)[] = [];
@@ -56,6 +61,7 @@ export function runCard(html: string) {
   runInNewContext(script, {
     window: { parent, addEventListener: (type: string, f: (typeof listeners)[number]) => type === "message" && listeners.push(f) },
     document: {
+      head,
       getElementById: () => root,
       createElement: (tag: string) => new Node(tag),
       createElementNS: (_namespace: string, tag: string) => new Node(tag),
@@ -71,10 +77,15 @@ export function runCard(html: string) {
     clearTimeout,
     atob,
     btoa,
+    Blob,
+    Response,
+    DecompressionStream,
+    ...globals,
   });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const card = {
     root,
+    head,
     sent,
     deliver: async (data: Record<string, unknown>) => {
       for (const listener of listeners) listener({ source: parent, data: { jsonrpc: "2.0", ...data } });

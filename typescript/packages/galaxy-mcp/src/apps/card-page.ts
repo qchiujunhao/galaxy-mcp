@@ -6,8 +6,8 @@
  * more" first reveals rows it already has, then asks the host to call the card's read tool for
  * the next page (from the result's `next_offset`, with the arguments the card was opened with).
  * Opening a row asks the host the same way for what the row holds, where the card has a read
- * for it. The page has no external scripts, styles or images: a figure's bytes come through
- * the host like everything else.
+ * for it. The page has no external scripts, styles or images: a figure's bytes, and PDF.js for a
+ * figure that is a PDF, come through the host like everything else.
  *
  * Protocol: https://github.com/modelcontextprotocol/ext-apps (`ui/initialize`,
  * `ui/notifications/tool-input` and `tool-result`, `tools/call`, `ui/request-display-mode`,
@@ -52,9 +52,11 @@ export interface CardSpec {
   content?: { tool: string; show: string };
   /**
    * How an opened row shows a figure. A row whose `figure` is `{ dataset_id, extension, type, size }`
-   * is read whole through `tool`, in pieces, and drawn in place of its `content`.
+   * is read whole through `tool`, in pieces, and drawn in place of its `content`. A PDF also needs
+   * PDF.js, which `pdfTool` hands over the same way the first time the card opens one; without it a
+   * PDF is no figure.
    */
-  figure?: { tool: string };
+  figure?: { tool: string; pdfTool?: string };
   /** Open the row of a result that holds only one, rather than list it. */
   openSingle?: boolean;
   empty: string;
@@ -173,6 +175,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
 <script>
   const STEP = ${STEP};
   const FIGURE_MAX = ${FIGURE_MAX};
+  const PDF = "application/pdf";
+  const PDF_PIXELS = 2000; // a page's longer side: sharp on a phone's screen and when zoomed
   const FETCH = ${FETCH};
   const PAGE_TOOL = ${JSON.stringify(card.pageTool ?? null)};
   const OPEN_TOOL = ${JSON.stringify(card.openTool ?? null)};
@@ -186,6 +190,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   const EMPTY = ${JSON.stringify(card.empty)};
   const CONTENT_TOOL = ${JSON.stringify(card.content?.tool ?? null)};
   const FIGURE_TOOL = ${JSON.stringify(card.figure?.tool ?? null)};
+  const PDF_TOOL = ${JSON.stringify(card.figure?.pdfTool ?? null)};
   const OPEN_SINGLE = ${JSON.stringify(card.openSingle === true)};
   const read = ${card.read};
   const rowOf = ${card.row};
@@ -373,14 +378,17 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   function closeRow() {
     opened = null;
     rowUnopened = null;
+    content?.close?.();
     content = null;
     reading++;
   }
 
   /** Reads what the open row holds, where the card has a read for it and the host relays calls. */
   async function readContent() {
-    const { content: args, figure } = rowOf(view.items[opened]);
-    if (FIGURE_TOOL && figure && canCallTools) return readFigure(figure);
+    const row = rowOf(view.items[opened]);
+    const args = row.content;
+    const figure = figureOf(row);
+    if (figure && canCallTools) return readFigure(figure);
     if (!CONTENT_TOOL || !args || !canCallTools) return;
     const ticket = ++reading;
     content = { loading: true };
@@ -407,6 +415,11 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     render();
   }
 
+  /** The figure this card can draw for a row, if any. */
+  function figureOf({ figure }) {
+    return FIGURE_TOOL && figure && (PDF_TOOL || figure.type !== PDF) ? figure : undefined;
+  }
+
   /** Reads the open row's figure whole and draws it. */
   async function readFigure(figure) {
     const ticket = ++reading;
@@ -424,12 +437,13 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       render();
     };
     try {
+      const pdf = figure.type === PDF;
       const { dataset_id, extension } = figure;
-      const data = await readBytes(FIGURE_TOOL, { dataset_id, extension }, current, progress);
+      const [data] = await Promise.all([readBytes(FIGURE_TOOL, { dataset_id, extension }, current, progress), pdf ? loadPdfLibrary() : null]);
       if (!current()) return;
-      const nodes = await imageFigure(data, figure.type);
-      if (!current()) return;
-      content = { nodes };
+      const drawn = pdf ? await pdfFigure(data) : { nodes: await imageFigure(data, figure.type) };
+      if (!current()) return drawn.close?.();
+      content = drawn;
     } catch (error) {
       if (!current()) return;
       content = { error: error.message };
@@ -438,8 +452,9 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   }
 
   /** One file through a tool that answers a piece at a time: the first piece says how long it is. */
-  async function readBytes(tool, args, current, progress) {
-    const server = kept.server;
+  async function readBytes(tool, args, current = () => true, progress = () => {}) {
+    // The library is this server's own; a figure is on the Galaxy the card's result came from.
+    const server = tool === PDF_TOOL ? undefined : kept.server;
     const piece = async (offset) => {
       const call = { name: tool, arguments: { ...args, offset, ...(server !== undefined && { server }) } };
       const result = await request("tools/call", call);
@@ -491,6 +506,66 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     await image.decode().catch(() => { throw new Error("This image could not be shown."); });
     const { box, zoom } = figureBox(image);
     return [box, el("div", { className: "pages" }, zoom)];
+  }
+
+  /**
+   * PDF.js, run as an inline script: the page's own scripts are inline too, so a host that shows
+   * the card allows it. Its worker runs in the page, because a frame may not start one.
+   */
+  let pdfLibrary = null;
+  function loadPdfLibrary() {
+    pdfLibrary ??= (async () => {
+      const packed = await readBytes(PDF_TOOL, {});
+      const { scripts, fonts } = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+      for (const script of scripts) document.head.append(el("script", { type: "module", textContent: script }));
+      for (let waited = 0; !(globalThis.pdfjsLib && globalThis.pdfjsWorker); waited += 50) {
+        if (waited > 10000) throw new Error("This host does not let the card draw a PDF.");
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      return fonts;
+    })().catch((error) => { pdfLibrary = null; throw error; });
+    return pdfLibrary;
+  }
+
+  async function pdfFigure(data) {
+    const fonts = await loadPdfLibrary();
+    const task = pdfjsLib.getDocument({
+      data,
+      // The fonts a PDF may leave out come with the library; nothing is fetched.
+      BinaryDataFactory: class {
+        async fetch({ filename }) {
+          if (!Object.hasOwn(fonts, filename)) throw new Error("Not carried: " + filename);
+          return Uint8Array.from(atob(fonts[filename]), (c) => c.charCodeAt(0));
+        }
+      },
+      standardFontDataUrl: "carried/", // only its presence matters
+      useWorkerFetch: false,
+      useWasm: false,
+    });
+    const file = await task.promise;
+    const { box, zoom } = figureBox(el("canvas"));
+    const place = el("span");
+    let at = 1;
+    const turn = async (to) => {
+      previous.disabled = next.disabled = true;
+      const page = await file.getPage(to);
+      const { width, height } = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: PDF_PIXELS / Math.max(width, height) });
+      const canvas = el("canvas", { width: Math.ceil(viewport.width), height: Math.ceil(viewport.height) });
+      await page.render({ canvas, viewport }).promise;
+      page.cleanup();
+      at = to;
+      box.replaceChildren(canvas);
+      place.textContent = "Page " + at + " of " + file.numPages;
+      previous.disabled = at === 1;
+      next.disabled = at === file.numPages;
+    };
+    const turner = (label, step) => el("button", { type: "button", className: "link", onclick: () => turn(at + step).catch((error) => { place.textContent = error.message; }) }, label);
+    const previous = turner("Previous", -1);
+    const next = turner("Next", 1);
+    await turn(1);
+    const nodes = [box, el("div", { className: "pages" }, ...(file.numPages > 1 ? [previous, place, next] : []), zoom)];
+    return { nodes, close: () => { void task.destroy(); } };
   }
 
   async function reopen() {
@@ -617,7 +692,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
 
   function detail() {
     const row = rowOf(view.items[opened]);
-    const figure = FIGURE_TOOL && row.figure;
+    const figure = figureOf(row);
     const page = row.page && galaxyAddress && canOpenLinks ? galaxyAddress + row.page : null;
     return [
       assistantNote(),

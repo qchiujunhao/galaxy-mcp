@@ -6,6 +6,13 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### galaxy-mcp cards show PDFs
+
+An opened `pdf` dataset of up to 10 MB is drawn in the card, a page at a time. With the cards on there
+is one more tool, `read_pdf_library`, for the cards alone (`_meta.ui.visibility` is `["app"]`): it
+hands a card PDF.js the first time it opens a PDF. With the cards off nothing changes. The package now
+carries PDF.js (Apache-2.0) and two symbol fonts, about 0.6 MB compressed.
+
 ### galaxy-mcp cards show images
 
 An opened `png`, `jpg`, `gif`, `webp`, `bmp` or `svg` dataset of up to 10 MB is shown as an image in

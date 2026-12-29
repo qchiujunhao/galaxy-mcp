@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createGalaxyContext } from "@galaxyproject/galaxy-ops";
@@ -44,23 +45,30 @@ async function whole(client: Client, name: string, args: Record<string, unknown>
   return Buffer.concat(parts);
 }
 
-describe("the read behind a card's figures", () => {
-  it("hands over a dataset's file in pieces, from the Galaxy named", async () => {
+describe("the reads behind a card's figures", () => {
+  it("hand over a dataset's file in pieces, from the Galaxy named", async () => {
     expect((await whole(await connect(at("http://galaxy.invalid")), "read_dataset_bytes", { dataset_id: "d1", extension: "png" })).equals(file)).toBe(true);
     const several = await connect({ us: at("http://us.invalid"), eu: at("http://eu.invalid") });
     expect((await whole(several, "read_dataset_bytes", { dataset_id: "d1", extension: "png", server: "eu" })).equals(file)).toBe(true);
   });
 
-  it("says why a file could not be read", async () => {
+  it("say why a file could not be read", async () => {
     const refused = await (await connect(at("http://galaxy.invalid"))).callTool({ name: "read_dataset_bytes", arguments: { dataset_id: "gone", extension: "png" } });
     expect(refused.isError).toBe(true);
     expect(JSON.stringify(refused.content)).toContain("Not found");
   });
+
+  it("hand over PDF.js, its worker and the symbol fonts", async () => {
+    const { scripts, fonts } = JSON.parse(gunzipSync(await whole(await connect(at("http://galaxy.invalid")), "read_pdf_library", {})).toString());
+    expect(scripts[0]).toContain("globalThis.pdfjsLib=");
+    expect(scripts[1]).toContain("globalThis.pdfjsWorker=");
+    expect(Object.keys(fonts)).toEqual(["FoxitSymbol.pfb", "FoxitDingbats.pfb"]);
+  });
 });
 
 describe("a figure in an opened row", () => {
-  const open = async (dataset: Record<string, unknown>) => {
-    const card = runCard(cardPage(datasetsCard));
+  const open = async (dataset: Record<string, unknown>, globals?: Record<string, unknown>) => {
+    const card = runCard(cardPage(datasetsCard), globals);
     await card.initialize();
     await card.open({}, { selected: [{ id: "d1", status: "available", dataset: { id: "d1", hid: 1, name: "plot", state: "ok", file_size: 9, ...dataset } }], available: 1 }, null);
     return card;
@@ -115,5 +123,50 @@ describe("a figure in an opened row", () => {
     await card.deliver({ id: calls(card)[1]!.id, result: piece(0, 4) });
     expect(calls(card)).toHaveLength(2);
     expect(card.rows()).toEqual(["plot"]);
+  });
+
+  it("is drawn a page at a time from a PDF, with PDF.js taken once and let go of with the row", async () => {
+    const drawn: number[] = [];
+    let closed = 0;
+    // PDF.js as the card uses it, for a PDF of two pages.
+    const pdfjsLib = {
+      getDocument: () => ({
+        promise: Promise.resolve({
+          numPages: 2,
+          getPage: async (number: number) => ({
+            getViewport: ({ scale }: { scale: number }) => ({ width: 500 * scale, height: 400 * scale }),
+            render: () => ({ promise: Promise.resolve(void drawn.push(number)) }),
+            cleanup() {},
+          }),
+        }),
+        destroy: async () => void closed++,
+      }),
+    };
+    const library = gzipSync(JSON.stringify({ scripts: ["one", "two"], fonts: {} }));
+    const card = await open({ extension: "pdf" }, { pdfjsLib, pdfjsWorker: {} });
+    expect(calls(card).map((m) => m.params)).toEqual([
+      { name: "read_dataset_bytes", arguments: { dataset_id: "d1", extension: "pdf", offset: 0 } },
+      { name: "read_pdf_library", arguments: { offset: 0 } },
+    ]);
+    await card.deliver({ id: calls(card)[0]!.id, result: piece(0, 9) });
+    await card.deliver({ id: calls(card)[1]!.id, result: { content: [], structuredContent: { bytes: library.toString("base64"), offset: 0, total: library.length } } });
+    await vi.waitFor(() => expect(card.root.text).toContain("Page 1 of 2"));
+    expect(card.head.all((n) => n.tag === "script").map((script) => script.text)).toEqual(["one", "two"]);
+    const canvas = card.root.all((n) => n.tag === "canvas")[0] as unknown as { width: number; height: number };
+    expect([canvas.width, canvas.height]).toEqual([2000, 1600]);
+    expect(card.button("Previous")!.disabled).toBe(true);
+    await card.click("Next");
+    expect(card.root.text).toContain("Page 2 of 2");
+    expect(card.button("Next")!.disabled).toBe(true);
+    expect(drawn).toEqual([1, 2]);
+    await card.click("Back");
+    expect(closed).toBe(1);
+  });
+
+  it("is no PDF where PDF.js is hidden: the row shows what it would without figures", async () => {
+    const card = runCard(cardPage({ ...datasetsCard, figure: { tool: "read_dataset_bytes" } }));
+    await card.initialize();
+    await card.open({}, { selected: [{ id: "d1", status: "available", dataset: { id: "d1", name: "plot", state: "ok", extension: "pdf" } }], available: 1 }, null);
+    expect(calls(card).map((m) => m.params.name)).toEqual(["get_dataset_details"]);
   });
 });
