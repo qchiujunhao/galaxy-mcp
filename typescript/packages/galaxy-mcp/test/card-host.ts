@@ -108,8 +108,8 @@ export function runCard(html: string, fetch?: (url: string, init: RequestInit) =
       for (const listener of listeners) listener({ source: parent, data: { jsonrpc: "2.0", ...data } });
       await settle();
     },
-    initialize: (hostContext: Record<string, unknown> = {}) =>
-      card.deliver({ id: sent[0]!.id, result: { hostCapabilities: { serverTools: {}, openLinks: {} }, hostContext } }),
+    initialize: (hostContext: Record<string, unknown> = {}, more: Record<string, unknown> = {}) =>
+      card.deliver({ id: sent[0]!.id, result: { hostCapabilities: { serverTools: {}, openLinks: {}, ...more }, hostContext } }),
     open: async (args: Record<string, unknown>, data: unknown, pagination: Record<string, unknown> | null, server?: string) => {
       await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: args } });
       await card.deliver({ method: "ui/notifications/tool-result", params: toolResult(data, pagination, server) });
