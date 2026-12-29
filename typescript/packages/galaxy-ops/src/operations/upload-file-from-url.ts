@@ -4,8 +4,8 @@
  * Mirrors BioBlend's put_url / paste_content which POSTs to the classic Galaxy
  * upload controller. Returns the run result immediately with no wait.
  *
- * That form takes text in the same field: anything that does not start like a URL is saved as it
- * is. A base64 data: URL would be saved as its own text, so its bytes go in the form's file field.
+ * That form takes text in the same field, and saves what does not start like a URL. A data: URL
+ * would be saved as its own text, so its bytes go in the form's file field.
  */
 
 import { z } from "zod";
@@ -25,22 +25,22 @@ const input = {
   url: z
     .string()
     .describe(
-      "URL of the file to upload. For content you already have, give the content instead: a small table as text, or " +
-        "an image as a data: URL (data:image/png;base64,...)",
+      "URL of the file to upload. For small content you already have, give the content instead: a table as text " +
+        "(text that starts with a URL is fetched), or an image as a base64 data: URL (data:image/png;base64,...)",
     ),
   historyId: z.string().optional().describe("Target history id; omit to use Galaxy's default"),
   fileType: z.string().default("auto").describe("Galaxy file type, e.g. 'fasta', 'fastq', 'bam' (default: 'auto')"),
   dbkey: z.string().default("?").describe("Genome build / database key (default: '?')"),
-  fileName: z.string().optional().describe("Name for the uploaded dataset in Galaxy (inferred from URL if omitted)"),
+  fileName: z.string().optional().describe("Name for the uploaded dataset in Galaxy (inferred from URL if omitted; give one for content)"),
 };
 
 type In = { url: string; historyId?: string; fileType?: string; dbkey?: string; fileName?: string };
 
-/** The bytes of a base64 data: URL, or undefined when `url` is not one. */
+/** The bytes of a data: URL, or undefined when `url` is not one. */
 function dataUrlBytes(url: string): Uint8Array<ArrayBuffer> | undefined {
-  const prefix = /^data:[^,\s]*;base64,/i.exec(url)?.[0];
+  const prefix = /^\s*data:([\w.+-]+\/[\w.+-]+)?(;[^,\n]*)?,/i.exec(url)?.[0];
   if (prefix === undefined) return undefined;
-  const coded = url.slice(prefix.length);
+  const coded = /; *base64,$/i.test(prefix) ? url.slice(prefix.length) : "";
   // No group to repeat in the pattern: one overflows the stack on a few megabytes.
   if (!coded || coded.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(coded)) {
     throw new GalaxyValidationError("Upload file from URL failed: the data: URL is not valid base64. Nothing was uploaded.");

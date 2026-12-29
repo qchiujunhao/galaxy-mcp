@@ -424,20 +424,41 @@ class TestDatasetOperations:
         gi = GalaxyInstance(url="https://g.example", key="k")
         responses.post("https://g.example/api/tools", json={"outputs": [{"id": "d1"}]})
         png = b"\x89PNG\r\n\x1a\n\xff" * 100
-        url = f"data:image/png;base64,{base64.b64encode(png).decode()}"
+        url = f" data:image/png;base64,{base64.b64encode(png).decode()}"
         with patch.dict(galaxy_state, {"connected": True, "gi": gi}):
-            result = upload_file_from_url_fn(url, "h1", file_type="png", file_name="Volcano")
+            result = upload_file_from_url_fn(
+                url, "h1", file_type="png", dbkey="mm10", file_name="Volcano"
+            )
         body = responses.calls[0].request.body
         assert b'name="files_0|file_data"; filename="Volcano"' in body
         assert png in body
         assert len(result.message) < 250
+        assert b'name="history_id"\r\n\r\nh1\r\n' in body
+        assert b'"file_type": "png", "dbkey": "mm10"' in body
 
-    @pytest.mark.parametrize("coded", ["", "A===", "YWJj\nYWJj"])
-    def test_upload_file_from_url_refuses_broken_base64(self, mock_galaxy_instance, coded):
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "data:image/png;base64,",
+            "data:image/png;base64,A===",
+            "data:image/png;base64,YWJj\nYWJj",
+            "data:image/svg+xml,%3Csvg/%3E",
+            "data:text/csv;charset=utf-8,a",
+        ],
+    )
+    def test_upload_file_from_url_refuses_a_data_url_it_cannot_read(
+        self, mock_galaxy_instance, url
+    ):
         with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
             with pytest.raises(ValueError, match="is not valid base64"):
-                upload_file_from_url_fn(f"data:image/png;base64,{coded}")
+                upload_file_from_url_fn(url)
         mock_galaxy_instance.tools.put_url.assert_not_called()
+
+    @pytest.mark.parametrize("text", ["gene\tpadj\ng1\t0.1\n", "data:\n  a: 1, b\n"])
+    def test_upload_file_from_url_sends_text_as_it_is(self, mock_galaxy_instance, text):
+        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+            upload_file_from_url_fn(text)
+        assert mock_galaxy_instance.tools.put_url.call_args.args == (text,)
 
     def test_upload_file_from_url_error(self, mock_galaxy_instance):
         """Test error handling for URL upload"""

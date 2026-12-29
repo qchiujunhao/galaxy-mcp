@@ -82,7 +82,7 @@ describe("upload_file_from_url", () => {
       },
     });
     await uploadFileFromUrl(
-      { url: "data:image/png;base64,iVBORw0KGgr/", historyId: "h1", fileType: "png", fileName: "Volcano" },
+      { url: " data:image/png;base64,iVBORw0KGgr/", historyId: "h1", fileType: "png", fileName: "Volcano" },
       ctxWith(client),
     );
     const form = capturedBody as FormData;
@@ -92,7 +92,7 @@ describe("upload_file_from_url", () => {
     expect([...bytes]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff]);
   });
 
-  it.each(["data:image/png;base64,", "data:image/png;base64,A===", "data:image/png;base64,YWJj\nYWJj"])(
+  it.each(["data:image/png;base64,", "data:image/png;base64,A===", "data:image/png;base64,YWJj\nYWJj", "data:image/svg+xml,%3Csvg/%3E", "data:text/csv;charset=utf-8,a"])(
     "refuses %j before asking Galaxy",
     async (url) => {
       await expect(uploadFileFromUrl({ url }, ctxWith(mockClient({})))).rejects.toThrow("is not valid base64");

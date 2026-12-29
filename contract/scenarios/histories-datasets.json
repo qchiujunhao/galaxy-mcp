@@ -635,13 +635,13 @@
     },
     {
       "id": "datasets.upload.content_as_url",
-      "note": "Content given in place of the URL: text is saved as text, and a base64 data: URL as the bytes it stands for.",
+      "note": "Content given in place of the URL: text is saved as text, and an image given as a data: URL as that image.",
       "fixtures": [{"as": "h", "history": {}}],
       "steps": [
         {
           "call": "upload_file_from_url",
           "args": {"url": "\tpadj\ng1\t0.1\n", "history_id": "${h.id}", "file_type": "tabular", "file_name": "hd-genes"},
-          "expect": [{"path": "data.outputs", "length": {"eq": 1}}],
+          "expect": [{"path": "data.outputs", "length": {"eq": 1}}, {"path": "data.outputs.0.history_id", "equals": "${h.id}"}],
           "divergences": ["live/upload_file_from_url :: message :: value-mismatch"],
           "save": {"table": "data.outputs.0.id"}
         },
@@ -652,7 +652,11 @@
             "history_id": "${h.id}",
             "file_name": "hd-figure"
           },
-          "expect": [{"path": "data.outputs", "length": {"eq": 1}}],
+          "expect": [
+            {"path": "data.outputs", "length": {"eq": 1}},
+            {"path": "data.outputs.0.name", "equals": "hd-figure"},
+            {"path": "data.outputs.0.history_id", "equals": "${h.id}"}
+          ],
           "divergences": ["live/upload_file_from_url :: message :: value-mismatch"],
           "save": {"figure": "data.outputs.0.id"}
         },

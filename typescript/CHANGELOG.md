@@ -8,8 +8,8 @@ entry covers all three; where something only affects one surface, it says which.
 
 ### `upload_file_from_url` takes small content in place of the URL
 
-Text is saved as it is, as Galaxy's paste box does, and a base64 `data:` URL, such as a PNG image, as the
-bytes it stands for. Before, a `data:` URL was saved as its own text.
+Text is saved as Galaxy's paste box saves it, and an image given as a base64 `data:` URL as that image.
+Before, a `data:` URL was saved as its own text.
 
 ### `gxy api` reads any Galaxy API path with your login
 
