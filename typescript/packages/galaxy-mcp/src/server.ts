@@ -218,7 +218,7 @@ const readCards: { name: string; operation: string; card: CardSpec; guidance: st
     operation: "get_histories",
     card: historiesCard,
     guidance:
-      "Show the user's histories as a card they can page through, with a small limit such as 5 to 20: " +
+      "Show the user's histories as a card they can page through and open, with a small limit such as 5 to 20: " +
       "without one, every history comes back at once. The card opens on five rows. Use a show_* tool only " +
       "when the user wants to see something, and show at most one card per reply across all of them. For " +
       "your own lookups and polling use get_histories, which shows nothing.",

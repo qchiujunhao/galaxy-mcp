@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
 import { httpError } from "../errors";
-import { type Linked, linkPage, stripRendered, type PageDetail } from "./pages-common";
+import { WRITING_CHARTS, linkPage, stripRendered, type Linked, type PageDetail } from "./pages-common";
 import { pyGet, pyStr } from "../python-values";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, Operation } from "./types";
@@ -15,7 +15,8 @@ const input = {
       'history_dataset_as_table(history_dataset_id=ID, title="...") for a tabular dataset, ' +
       "history_dataset_display(history_dataset_id=ID) for any other dataset, a PDF or HTML figure included, or " +
       "history_dataset_collection_display(history_dataset_collection_id=ID) for a collection. " +
-      "A bare directive outside such a block is saved as plain text",
+      "A bare directive outside such a block is saved as plain text. " +
+      WRITING_CHARTS,
   ),
   annotation: z.string().nullish().describe("Optional annotation attached to the page"),
   slug: z.string().min(1).nullish().describe("URL slug, lowercase/digits/hyphens. Required for a standalone report"),

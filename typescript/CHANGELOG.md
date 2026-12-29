@@ -92,6 +92,13 @@ image in the card, with a button to enlarge it. With the cards on there is one m
 `read_dataset_bytes`, for the cards alone (`_meta.ui.visibility` is `["app"]`). With the cards off
 nothing changes. galaxy-ops exports the read as `readDatasetBytes`; galaxy-cli has no command for it.
 
+### galaxy-mcp cards tell the model what the user opened
+
+Opening a row in a card now tells the model which dataset, collection or history it is, by id and
+name, so "plot this dataset" works without naming it. Ask about this, beside Back, names it
+in a message from the user, for a client that does not pass the card's updates to the model. Neither
+carries any content. Collections and histories can now be opened in the cards, as datasets could.
+
 ### galaxy-mcp cards show an opened dataset
 
 Opening a dataset in the `show_history` or `show_datasets` card now reads it with
@@ -142,7 +149,8 @@ the Galaxy's own address cannot be shown, as in `get_galaxy_connections`.
 ### create_page and update_page say how to show a dataset
 
 Their `content` names the common directives and says that each goes alone in a `galaxy` block. Galaxy
-saves a bare directive written outside one as plain text, without an error.
+saves a bare directive written outside one as plain text, without an error. They also say that a `vega`
+block holds an interactive chart, which can read a tabular dataset.
 
 ### `gxy api` reads any Galaxy API path with your login
 

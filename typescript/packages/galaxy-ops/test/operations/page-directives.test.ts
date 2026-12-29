@@ -13,6 +13,9 @@ describe("the tools that write a page", () => {
       "history_dataset_display(history_dataset_id=ID) for any other dataset",
       "history_dataset_collection_display(history_dataset_collection_id=ID) for a collection",
       "A bare directive outside such a block is saved as plain text",
+      "a Vega-Lite 5 spec (JSON) in a fenced block opened with ```vega",
+      '"data": {"url": "/api/datasets/ID/display", "format": {"type": "tsv"}}',
+      "A wrong id or column leaves the chart empty",
     ]) {
       expect(said).toContain(words);
     }

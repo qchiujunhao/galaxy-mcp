@@ -9,6 +9,7 @@ import {
   stripRendered,
   type HashedPage,
   type PageDetail,
+  WRITING_CHARTS,
 } from "./pages-common";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, Operation } from "./types";
@@ -24,7 +25,8 @@ const input = {
         'for an image, history_dataset_as_table(history_dataset_id=ID, title="...") for a tabular dataset, ' +
         "history_dataset_display(history_dataset_id=ID) for any other dataset, a PDF or HTML figure included, or " +
         "history_dataset_collection_display(history_dataset_collection_id=ID) for a collection. " +
-        "A bare directive outside such a block is saved as plain text",
+        "A bare directive outside such a block is saved as plain text. " +
+        WRITING_CHARTS,
     ),
   title: z.string().min(1).nullish().describe("New title. Omit to leave unchanged"),
   sectionHeading: z

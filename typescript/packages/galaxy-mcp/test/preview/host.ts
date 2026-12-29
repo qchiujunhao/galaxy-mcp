@@ -4,7 +4,8 @@
  *
  * It answers `ui/initialize`, hands a card the call that opened it and that call's result, relays
  * the card's own `tools/call` to `/call`, grants full screen, opens a link in a new tab, and sizes
- * each frame to what its card reports. Each card is handed to its frame as a document, with scripts allowed and nothing
+ * each frame to what its card reports. Under a card it prints what the card last told the model, and
+ * any message it sent. Each card is handed to its frame as a document, with scripts allowed and nothing
  * else, which is how a host shows the resource it read from the server.
  */
 
@@ -35,6 +36,7 @@ export function hostPage(cards: PreviewedCard[]): string {
   section { width: var(--width, 480px); max-width: 100%; }
   section.fullscreen { position: fixed; inset: 0; z-index: 1; width: auto; padding: 16px; overflow: auto; background: light-dark(#ececf0, #111113); }
   h2 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+  .told { margin: 6px 0 0; font-size: 12px; overflow-wrap: anywhere; }
   iframe { display: block; width: 100%; height: 120px; border: 0; }
 </style>
 </head>
@@ -64,7 +66,9 @@ export function hostPage(cards: PreviewedCard[]): string {
     title.textContent = card.label;
     frame.title = card.label;
     frame.setAttribute("sandbox", "allow-scripts");
-    section.append(title, frame);
+    const told = document.createElement("p");
+    told.className = "told";
+    section.append(title, frame, told);
     document.getElementById("cards").append(section);
 
     const send = (message) => frame.contentWindow.postMessage({ jsonrpc: "2.0", ...message }, "*");
@@ -79,12 +83,15 @@ export function hostPage(cards: PreviewedCard[]): string {
       if (event.source !== frame.contentWindow) return;
       const message = event.data || {};
       if (message.method === "ui/initialize") {
-        send({ id: message.id, result: { protocolVersion: "2026-01-26", hostInfo: { name: "card preview", version: "0" }, hostCapabilities: { serverTools: {}, openLinks: {} }, hostContext: context() } });
+        send({ id: message.id, result: { protocolVersion: "2026-01-26", hostInfo: { name: "card preview", version: "0" }, hostCapabilities: { serverTools: {}, openLinks: {}, updateModelContext: { text: {} }, message: { text: {} } }, hostContext: context() } });
       } else if (message.method === "ui/notifications/initialized") {
         send({ method: "ui/notifications/tool-input", params: { arguments: card.args } });
         send({ method: "ui/notifications/tool-result", params: await call(card.tool, card.args) });
       } else if (message.method === "tools/call") {
         send({ id: message.id, result: await call(message.params.name, message.params.arguments) });
+      } else if (message.method === "ui/update-model-context" || message.method === "ui/message") {
+        told.textContent = message.method + ": " + message.params.content[0].text;
+        send({ id: message.id, result: {} });
       } else if (message.method === "ui/open-link") {
         window.open(message.params.url, "_blank", "noopener");
         send({ id: message.id, result: {} });
