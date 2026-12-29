@@ -91,7 +91,7 @@ export function hostPage(cards: PreviewedCard[]): string {
         send({ id: message.id, result: await call(message.params.name, message.params.arguments) });
       } else if (message.method === "ui/update-model-context" || message.method === "ui/message") {
         told.textContent = message.method + ": " + message.params.content[0].text;
-          send({ id: message.id, result: {} });
+        send({ id: message.id, result: {} });
       } else if (message.method === "ui/open-link") {
         window.open(message.params.url, "_blank", "noopener");
         send({ id: message.id, result: {} });
