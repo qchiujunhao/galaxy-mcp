@@ -8,9 +8,10 @@ entry covers all three; where something only affects one surface, it says which.
 
 ### galaxy-mcp cards tell the model what the user opened
 
-Opening a dataset in a card now tells the model which one, by id, name and history, so "plot this
-dataset" works without naming it. Ask about this, beside Back, sends the same as a message from the user,
-for a client that does not pass the card's updates to the model. Neither carries the dataset's content.
+Opening a row in a card now tells the model which dataset, collection or history it is, by id and
+name, so "plot this dataset" works without naming it. Ask about this, beside Back, sends the same as
+a message from the user, for a client that does not pass the card's updates to the model. Neither
+carries any content. Collections and histories can now be opened in the cards, as datasets could.
 
 ### `gxy api` reads any Galaxy API path with your login
 

@@ -223,7 +223,7 @@ describe("the history card", () => {
     }
   });
 
-  it("opens datasets, and names a collection's type without opening it", async () => {
+  it("opens datasets and collections, and names a collection's type", async () => {
     const card = runCard(cardPage(historyCard));
     await card.initialize();
     await card.open({ history_id: "h1" }, { history_id: "h1", contents }, { total_items: 2, has_next: false, next_offset: null });
@@ -233,9 +233,12 @@ describe("the history card", () => {
     expect(card.root.all((n) => n.className === "kind").map((n) => n.text)).toEqual(["FASTQ", "SET"]);
     expect(card.root.text).toContain("list, 3 elements");
     const openable = card.root.all((n) => n.tag === "button" && n.className === "row");
-    expect(openable).toHaveLength(1);
+    expect(openable).toHaveLength(2);
     await openable[0]!.listeners.click!();
     expect(card.root.text).toContain("fastqsanger");
+    await card.click("Back");
+    card.root.all((n) => n.tag === "button" && n.className === "row")[1]!.listeners.click!();
+    expect(card.root.text).toContain("TypelistElements3IDc1");
   });
 
   it("reads what show_history actually returns", async () => {
@@ -280,12 +283,12 @@ describe("a card over several Galaxies", () => {
   });
 });
 
-describe("an opened dataset", () => {
-  const opened = async (card: ReturnType<typeof runCard>, answer: Record<string, unknown>, args: Record<string, unknown>) => {
+describe("an opened row", () => {
+  const opened = async (card: ReturnType<typeof runCard>, answer: Record<string, unknown>, args: Record<string, unknown>, row = 0) => {
     await card.initialize({}, { updateModelContext: { text: {} }, message: { text: {} } });
     await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: args } });
     await card.deliver({ method: "ui/notifications/tool-result", params: { content: [{ type: "text", text: JSON.stringify({ success: true, ...answer }) }] } });
-    card.root.all((n) => n.tag === "button" && n.className === "row")[0]!.listeners.click!();
+    card.root.all((n) => n.tag === "button" && n.className === "row")[row]!.listeners.click!();
     const told = card.sent.filter((m) => m.method === "ui/update-model-context").at(-1)!.params.content[0].text as string;
     return JSON.parse(told.match(/\{.*\}/)![0]);
   };
@@ -298,6 +301,13 @@ describe("an opened dataset", () => {
     expect(card.sent.at(-1)!.params.content[0].text).toBe(
       'I have this Galaxy dataset open: "reads.fastq" (number 1, id d1, in history h1, on eu). My next question is about it.',
     );
+  });
+
+  it("is told as a collection or a history where it is one", async () => {
+    const collection = await opened(runCard(cardPage(historyCard)), { data: { history_id: "h1", contents } }, { history_id: "h1" }, 1);
+    expect(collection).toEqual({ type: "collection", id: "c1", name: "samples", number: 2, history_id: "h1" });
+    const history = await opened(runCard(cardPage(historiesCard)), { data: histories }, {});
+    expect(history).toEqual({ type: "history", id: "h1", name: "RNA-seq" });
   });
 
   it("is told from a chosen set too", async () => {

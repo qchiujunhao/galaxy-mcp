@@ -41,6 +41,8 @@ export const historiesCard: CardSpec = {
       galaxyDate(history.update_time) && "Updated " + galaxyDate(history.update_time),
       typeof history.count === "number" ? history.count + (history.count === 1 ? " item" : " items") : "",
     ],
+    detail: [["Items", history.count], ["Updated", galaxyTime(history.update_time)], ["ID", history.id]],
+    refers: { type: "history", id: history.id },
   })`,
   empty: "No histories yet.",
 };
@@ -77,6 +79,8 @@ export const historyCard: CardSpec = {
         kind: "SET",
         meta: [(item.collection_type || "collection") + (typeof item.element_count === "number" ? ", " + item.element_count + " elements" : "")],
         state: item.populated_state && item.populated_state !== "ok" ? item.populated_state : "",
+        detail: [["Type", item.collection_type], ["Elements", item.element_count], ["State", item.populated_state], ["ID", item.id]],
+        refers: { type: "collection", id: item.id },
       }
     : {
         name: item.name || "Unnamed dataset",
