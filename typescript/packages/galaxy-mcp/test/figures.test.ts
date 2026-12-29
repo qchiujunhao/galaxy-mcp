@@ -249,6 +249,22 @@ describe("a figure in an opened row", () => {
     expect(lasting.button("Retry")).toBeDefined();
   });
 
+  it("does not go on with a waiting piece once another has failed", async () => {
+    const card = await open({ extension: "png" });
+    const waits: (() => void)[] = [];
+    card.page.setTimeout = (go: () => void, ms: number) => {
+      if (ms !== 30_000) waits.push(go);
+      return 0;
+    };
+    await card.deliver({ id: calls(card)[0]!.id, result: piece(0, 1) });
+    await card.deliver({ id: calls(card)[1]!.id, error: { code: -32603, message: "HTTP 429" } });
+    await card.deliver({ id: calls(card)[2]!.id, result: { isError: true, content: [{ type: "text", text: "Galaxy is down" }] } });
+    waits[0]!();
+    await card.deliver({});
+    expect(calls(card)).toHaveLength(5);
+    expect(card.root.text).toContain("Galaxy is down");
+  });
+
   it("says what went wrong and offers a retry, and stops reading once the user goes back", async () => {
     const card = await open({ extension: "png" });
     await card.deliver({ id: calls(card)[0]!.id, result: { isError: true, content: [{ type: "text", text: "Galaxy is down" }] } });
@@ -375,10 +391,21 @@ describe("a figure in an opened row", () => {
     const card = await open({ extension: "pdf" });
     const [figure, library] = calls(card);
     await card.deliver({ id: library!.id, result: { isError: true, content: [{ type: "text", text: "This server was installed without PDF.js" }] } });
-    await card.deliver({ id: figure!.id, result: piece(0, 9) });
+    await card.deliver({ id: figure!.id, result: piece(0, 1) });
+    expect(calls(card)).toHaveLength(2);
     expect(card.root.text).toContain("This server was installed without PDF.js");
     void card.click("Retry");
     expect(calls(card).slice(2).map((m) => m.params.name)).toEqual(["read_dataset_bytes", "read_pdf_library"]);
+  });
+
+  it("says that PDF.js waits, when a host allows no more calls for now", async () => {
+    const card = await open({ extension: "pdf" });
+    card.page.setTimeout = () => 0;
+    const [figure, library] = calls(card);
+    await card.deliver({ id: figure!.id, result: piece(0, 9) });
+    expect(card.root.text).toContain("Loading content\u2026");
+    await card.deliver({ id: library!.id, error: { code: -32603, message: "HTTP 429" } });
+    expect(card.root.text).toContain("Too many requests at once. Going on shortly\u2026");
   });
 
   it("is no PDF where PDF.js is hidden: the row shows what it would without figures", async () => {
