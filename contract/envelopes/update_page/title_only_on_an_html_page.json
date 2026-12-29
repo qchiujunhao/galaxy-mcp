@@ -26,7 +26,7 @@
     "edit_source": "agent",
     "generate_time": null,
     "generate_version": null,
-    "url": "https://galaxy.example/published/page?id=pg000002",
+    "url": "https://galaxy.example/published/page?id=pg000002&displayOnly=true",
     "content_hash": "b415db4b"
   },
   "success": true,
