@@ -4,7 +4,6 @@ import contextlib
 import importlib.metadata
 import importlib.util
 import inspect
-import io
 import json
 import logging
 import os
@@ -34,7 +33,6 @@ import anyio
 import bioblend
 import pydantic_core
 import requests
-from bioblend.util import FileStream
 from dotenv import dotenv_values, find_dotenv
 from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_context
@@ -5007,9 +5005,8 @@ def upload_file(path: str, history_id: str | None = None) -> GalaxyResult:
     """
     require_local_files(
         "upload_file",
-        "Use start_file_upload to send a file from your machine, upload_file_from_url for data "
-        "the Galaxy server can fetch itself, or create_dataset to save a small table or image you "
-        "already have.",
+        "Use start_file_upload to send a file from your machine, or upload_file_from_url for data "
+        "the Galaxy server can fetch itself.",
     )
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
@@ -5043,88 +5040,6 @@ def upload_file(path: str, history_id: str | None = None) -> GalaxyResult:
         if status in (401, 403):
             msg += f" ({_STATUS_HINTS[status]})"
         raise ValueError(msg) from e
-
-
-# The most create_dataset takes in one call. Anything bigger is a file to upload.
-CREATE_DATASET_MAX_BYTES = 2_000_000
-
-
-@mcp.tool(tags={"datasets", "write", "core"})
-def create_dataset(
-    history_id: str,
-    name: str,
-    content: str | None = None,
-    content_base64: str | None = None,
-    file_type: str = "auto",
-) -> GalaxyResult:
-    """
-    Save a small table, text or image you already have (up to 2 MB) as a new dataset in a
-    history. For a file on disk or at a URL, use the upload tools.
-
-    Args:
-        history_id: Encoded id of the history to save into
-        name: Name for the dataset
-        content: The content as text, such as a tab-separated table. Saved with Unix line
-                endings. Give this or content_base64
-        content_base64: The content as base64 on one line, for a PNG image and other binary
-                       files. For code to fill in: too long to write out
-        file_type: Galaxy file type, e.g. 'tabular', 'csv', 'png' (default: 'auto'). Galaxy shows
-                  PNG figures, not SVG
-
-    Returns:
-        GalaxyResult answered before Galaxy has processed it: data.outputs[0].id is the dataset
-        to check, and to refer to in a page
-    """
-
-    def refuse(why: str) -> ValueError:
-        return ValueError(f"Create dataset failed: {why} Nothing was saved.")
-
-    if (content is None) == (content_base64 is None):
-        raise refuse("give either content or content_base64.")
-    if content is not None:
-        raw = content.encode()
-    else:
-        try:
-            raw = base64.b64decode(content_base64 or "", validate=True)
-        except ValueError:
-            raise refuse(
-                "content_base64 is not plain base64: one line, without a data: prefix."
-            ) from None
-    if not raw:
-        raise refuse("the content is empty.")
-    if len(raw) > CREATE_DATASET_MAX_BYTES:
-        raise refuse(
-            f"the content is {len(raw)} bytes and the limit is {CREATE_DATASET_MAX_BYTES}; "
-            "use upload_file or upload_file_from_url."
-        )
-
-    state = ensure_connected()
-    gi: GalaxyInstance = state["gi"]
-    element = {
-        "src": "files",
-        "name": name,
-        "ext": file_type,
-        "to_posix_lines": content is not None,
-    }
-    # A file part of the form, so Galaxy stores the content once: its `pasted` and `base64://`
-    # sources keep another copy in the database, with the job.
-    payload = {
-        "history_id": history_id,
-        "targets": json.dumps([{"destination": {"type": "hdas"}, "elements": [element]}]),
-        "files_0|file_data": FileStream("content", io.BytesIO(raw)),
-    }
-    try:
-        result = gi.make_post_request(f"{gi.url}/tools/fetch", payload=payload, files_attached=True)
-        outputs = result.get("outputs") or [{}]
-        return GalaxyResult(
-            data=result,
-            success=True,
-            message=f"Saved '{name}' as dataset '{outputs[0].get('id', '')}'",
-        )
-    except Exception as e:
-        raise ValueError(
-            format_error("Create dataset", e, {"history_id": history_id, "name": name})
-        ) from e
 
 
 @mcp.tool(tags={"datasets", "write", "core"})

@@ -387,7 +387,6 @@ exit code comes from (see [Output and exit codes](#output-and-exit-codes)). A Ty
 | `upload_file` *(write)* | Upload a local file via the tus resumable-upload protocol |
 | `start_file_upload` *(write)* | Open an upload on Galaxy for a file the caller sends there itself, such as one an MCP server cannot read |
 | `finish_file_upload` *(write)* | Add that file to a history once Galaxy has every byte |
-| `create_dataset` *(write)* | Save a small table, text or image given in the call as a dataset. On the command line, `upload_file` takes a file |
 | `upload_file_from_url` *(write)* | Upload a file from a URL via the classic upload tool |
 
 ### Tools

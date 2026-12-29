@@ -410,7 +410,6 @@ const EXIT_CODES: Record<string, number> = {
   "create_page/galaxy_too_old": 76,
   // EX_NOPERM 77 -- auth: a 401 or a 403
   "create_collection/history_not_accessible": 77,
-  "create_dataset/refused_by_galaxy": 77,
   "delete_user_tool/permission_denied_with_an_empty_body": 77,
   "extract_workflow_from_history/history_not_accessible": 77,
   "finish_file_upload/history_not_owned": 77,

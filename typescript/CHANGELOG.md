@@ -140,11 +140,6 @@ reported.
   the sending to its web proxy (`X-Accel-Redirect` or `X-Sendfile`) also answers with no content, and
   that is an error saying to connect through the proxy.
 
-### New operation `create_dataset`
-
-Saves a small table, text or image given in the call (up to 2 MB) as a dataset in a history: text as
-`content`, a PNG as `contentBase64`.
-
 ### The page tools link to the page
 
 `list_pages`, `get_page`, `create_page` and `update_page` answer with each page's `url`: where the

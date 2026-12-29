@@ -56,9 +56,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `create_dataset` saves a small table, text or image given in the call (up to 2 MB) as a dataset
-  in a history: text as `content`, a PNG as `content_base64`.
-
 - `list_pages`, `get_page`, `create_page` and `update_page` answer with each page's `url`:
   where the user can open it in Galaxy, a notebook or report on its own. It is null where
   the Galaxy's own address cannot be shown, as in `get_galaxy_connections`.

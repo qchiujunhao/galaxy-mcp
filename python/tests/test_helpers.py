@@ -12,7 +12,6 @@ from galaxy_mcp.server import (
     cancel_workflow_invocation,
     connect,
     create_collection,
-    create_dataset,
     create_history,
     create_page,
     create_user_tool,
@@ -82,7 +81,6 @@ def get_function(tool_or_function):
 # Create function aliases for testing
 cancel_workflow_invocation_fn = get_function(cancel_workflow_invocation)
 connect_fn = get_function(connect)
-create_dataset_fn = get_function(create_dataset)
 create_history_fn = get_function(create_history)
 download_dataset_fn = get_function(download_dataset)
 search_tools_by_keywords_fn = get_function(search_tools_by_keywords)
@@ -145,7 +143,6 @@ __all__ = [
     "PaginationInfo",
     "cancel_workflow_invocation_fn",
     "connect_fn",
-    "create_dataset_fn",
     "create_history_fn",
     "download_dataset_fn",
     "search_tools_by_keywords_fn",
