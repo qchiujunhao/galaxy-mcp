@@ -684,6 +684,45 @@
       ]
     },
     {
+      "id": "datasets.upload.content_as_url",
+      "note": "Content given in place of the URL: text is saved as text, and an image given as a data: URL as that image.",
+      "fixtures": [{"as": "h", "history": {}}],
+      "steps": [
+        {
+          "call": "upload_file_from_url",
+          "args": {"url": "\tpadj\ng1\t0.1\n", "history_id": "${h.id}", "file_type": "tabular", "file_name": "hd-genes"},
+          "expect": [{"path": "data.outputs", "length": {"eq": 1}}, {"path": "data.outputs.0.history_id", "equals": "${h.id}"}],
+          "divergences": ["live/upload_file_from_url :: message :: value-mismatch"],
+          "save": {"table": "data.outputs.0.id"}
+        },
+        {
+          "call": "upload_file_from_url",
+          "args": {
+            "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+            "history_id": "${h.id}",
+            "file_name": "hd-figure"
+          },
+          "expect": [
+            {"path": "data.outputs", "length": {"eq": 1}},
+            {"path": "data.outputs.0.name", "equals": "hd-figure"},
+            {"path": "data.outputs.0.history_id", "equals": "${h.id}"}
+          ],
+          "divergences": ["live/upload_file_from_url :: message :: value-mismatch"],
+          "save": {"figure": "data.outputs.0.id"}
+        },
+        {"wait": {"dataset": "${table}", "state": "ok", "timeout": 240}},
+        {
+          "verify": {"dataset_text": "${table}"},
+          "expect": [{"path": "content", "equals": "\tpadj\ng1\t0.1\n"}]
+        },
+        {"wait": {"dataset": "${figure}", "state": "ok", "timeout": 240}},
+        {
+          "verify": {"dataset": "${figure}"},
+          "expect": [{"path": "file_ext", "equals": "png"}, {"path": "file_size", "equals": 70}]
+        }
+      ]
+    },
+    {
       "id": "datasets.upload.from_url",
       "note": "Galaxy fetches a URL into the history under the name asked for and sniffs the format. The tool returns the upload job queued, so the dataset is waited for and then read back from Galaxy.",
       "requires": {"capabilities": ["network"]},

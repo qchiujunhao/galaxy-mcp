@@ -296,7 +296,7 @@ editable markdown, which is what it is for.
 - `wait_for_datasets`: Wait up to `timeout_seconds` (default 30, at most 45) for a history's datasets to finish, the `dataset_ids` named or those now processing, then report their states
 - `list_jobs`: A page of jobs, filtered by history, state and update time, newest first (an unknown history is an empty page, not a 404)
 - `upload_file`: Upload a local file into a history
-- `upload_file_from_url`: Have Galaxy fetch a file from a URL into a history
+- `upload_file_from_url`: Have Galaxy fetch a file from a URL into a history, or save small content given in its place
 - `start_file_upload`: Open an upload on Galaxy for a file the client has and this server cannot read; the client sends the bytes to the returned address itself
 - `finish_file_upload`: Add that file to a history once Galaxy has every byte
 - `download_dataset`: Download a dataset to a `file_path` on disk

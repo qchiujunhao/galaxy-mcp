@@ -4,6 +4,7 @@ import contextlib
 import importlib.metadata
 import importlib.util
 import inspect
+import io
 import json
 import logging
 import os
@@ -33,6 +34,7 @@ import anyio
 import bioblend
 import pydantic_core
 import requests
+from bioblend.util import FileStream
 from dotenv import dotenv_values, find_dotenv
 from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_context
@@ -5006,7 +5008,7 @@ def upload_file(path: str, history_id: str | None = None) -> GalaxyResult:
     require_local_files(
         "upload_file",
         "Use start_file_upload to send a file from your machine, or upload_file_from_url for data "
-        "the Galaxy server can fetch itself.",
+        "the Galaxy server can fetch itself, or small content you give it.",
     )
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
@@ -5042,6 +5044,23 @@ def upload_file(path: str, history_id: str | None = None) -> GalaxyResult:
         raise ValueError(msg) from e
 
 
+def _data_url_bytes(url: str) -> bytes | None:
+    """The bytes of a data: URL, or None when `url` is not one."""
+    prefix = re.match(r"\s*data:([\w.+-]+/[\w.+-]+)?(;[^,\n]*)?,", url, re.IGNORECASE | re.ASCII)
+    if prefix is None:
+        return None
+    is_base64 = re.search(r"; *base64,$", prefix[0], re.IGNORECASE)
+    try:
+        raw = base64.b64decode(url[prefix.end() :], validate=True) if is_base64 else b""
+    except ValueError:
+        raw = b""
+    if not raw:
+        raise ValueError(
+            "Upload file from URL failed: the data: URL is not valid base64. Nothing was uploaded."
+        )
+    return raw
+
+
 @mcp.tool(tags={"datasets", "write", "core"})
 def upload_file_from_url(
     url: str,
@@ -5051,24 +5070,48 @@ def upload_file_from_url(
     file_name: str | None = None,
 ) -> GalaxyResult:
     """
-    Upload a file from a URL to Galaxy
+    Upload a file from a URL, or small content given in its place, to Galaxy
 
     Args:
-        url: URL of the file to upload (e.g., 'https://example.com/data.fasta')
+        url: URL of the file to upload (e.g., 'https://example.com/data.fasta'). For small
+             content you already have, give the content instead: a table as text, or an
+             image as a base64 data: URL (data:image/png;base64,...). Text that starts with a
+             URL is fetched; to save it as text, give a data: URL
         history_id: Galaxy history ID where to upload the file - optional, uses current history
                    (a 16-character hex string)
         file_type: Galaxy file format name (default: 'auto' for auto-detection)
                   Common types: 'fasta', 'fastq', 'bam', 'vcf', 'bed', 'tabular', etc.
         dbkey: Database key/genome build (default: '?', e.g., 'hg38', 'mm10', 'dm6')
-        file_name: Optional name for the uploaded file in Galaxy (inferred from URL if not provided)
+        file_name: Optional name for the uploaded file in Galaxy (inferred from URL if not provided;
+                   give one for content)
 
     Returns:
         GalaxyResult with upload status and information about the created dataset(s) in data field
     """
     state = ensure_connected()
+    raw = _data_url_bytes(url)
+    # Content can be long, and the caller has it: name it by its start.
+    start = url.split("\n", 1)[0][:200]
+    shown = url if start == url else f"{start}..."
 
     try:
         gi: GalaxyInstance = state["gi"]
+        if raw is not None:
+            # As text the form would save the data: URL itself, so its bytes go in the file field.
+            inputs = {"file_type": file_type, "dbkey": dbkey, "files_0|type": "upload_dataset"}
+            if file_name:
+                inputs["files_0|NAME"] = file_name
+            payload = {
+                "tool_id": "upload1",
+                "inputs": inputs,
+                "files_0|file_data": FileStream(file_name or "Pasted Entry", io.BytesIO(raw)),
+            }
+            if history_id:
+                payload["history_id"] = history_id
+            result = gi.make_post_request(f"{gi.url}/tools", payload=payload, files_attached=True)
+            return GalaxyResult(
+                data=result, success=True, message=f"Uploaded file from URL '{shown}'"
+            )
         # Prepare kwargs for put_url
         kwargs = {
             "file_type": file_type,
@@ -5080,7 +5123,7 @@ def upload_file_from_url(
         return GalaxyResult(
             data=result,
             success=True,
-            message=f"Uploaded file from URL '{url}'",
+            message=f"Uploaded file from URL '{shown}'",
         )
     except Exception as e:
         raise ValueError(
@@ -5088,7 +5131,7 @@ def upload_file_from_url(
                 "Upload file from URL",
                 e,
                 {
-                    "url": url,
+                    "url": shown,
                     "history_id": history_id,
                     "file_type": file_type,
                     "dbkey": dbkey,

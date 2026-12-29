@@ -115,7 +115,7 @@ const localFileTools: Record<string, { uses: (input: Record<string, unknown>) =>
     action: "upload_file",
     alternative:
       "Use start_file_upload to send a file from your machine, or upload_file_from_url for data the Galaxy server " +
-      "can fetch itself.",
+      "can fetch itself, or small content you give it.",
   },
   download_dataset: {
     uses: (input) => Boolean(input.filePath),

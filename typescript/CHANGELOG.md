@@ -151,6 +151,11 @@ the Galaxy's own address cannot be shown, as in `get_galaxy_connections`.
 Their `content` names the common directives and says that each goes alone in a `galaxy` block. Galaxy
 saves a bare directive written outside one as plain text, without an error.
 
+### `upload_file_from_url` takes small content in place of the URL
+
+Text is saved as Galaxy's paste box saves it, and an image given as a base64 `data:` URL as that image.
+Before, a `data:` URL was saved as its own text.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body
