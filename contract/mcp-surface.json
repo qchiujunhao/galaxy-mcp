@@ -1,7 +1,7 @@
 {
   "$comment": "Generated snapshot of the Galaxy MCP tool surface -- do not edit by hand. Regenerate with `uv run python -m tests.surface_manifest`.",
   "source": "python/src/galaxy_mcp/server.py",
-  "toolCount": 57,
+  "toolCount": 58,
   "tools": [
     {
       "name": "cancel_workflow_invocation",
@@ -120,6 +120,62 @@
           "name",
           "collection_type",
           "elements"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "create_dataset",
+      "tags": [
+        "core",
+        "datasets",
+        "write"
+      ],
+      "annotations": {},
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "history_id": {
+            "type": "string",
+            "description": "Encoded id of the history to save into"
+          },
+          "name": {
+            "type": "string",
+            "description": "Name for the dataset"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The content as text, such as a tab-separated table. Saved with Unix line\n    endings. Give this or content_base64"
+          },
+          "content_base64": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The content as base64 on one line, for a PNG image and other binary\n           files. For code to fill in: too long to write out"
+          },
+          "file_type": {
+            "default": "auto",
+            "type": "string",
+            "description": "Galaxy file type, e.g. 'tabular', 'csv', 'png' (default: 'auto'). Galaxy shows\n      PNG figures, not SVG"
+          }
+        },
+        "required": [
+          "history_id",
+          "name"
         ],
         "type": "object"
       }

@@ -114,8 +114,8 @@ const localFileTools: Record<string, { uses: (input: Record<string, unknown>) =>
     uses: () => true,
     action: "upload_file",
     alternative:
-      "Use start_file_upload to send a file from your machine, or upload_file_from_url for data the Galaxy server " +
-      "can fetch itself.",
+      "Use start_file_upload to send a file from your machine, upload_file_from_url for data the Galaxy server " +
+      "can fetch itself, or create_dataset to save a small table or image you already have.",
   },
   download_dataset: {
     uses: (input) => Boolean(input.filePath),

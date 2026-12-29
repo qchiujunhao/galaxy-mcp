@@ -1,8 +1,8 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 349,
-  "failureCaseCount": 130,
+  "caseCount": 351,
+  "failureCaseCount": 131,
   "cases": [
     {
       "tool": "search_tools_by_name",
@@ -1880,6 +1880,20 @@
       "replies": "create_history/named.galaxy.json"
     },
     {
+      "tool": "create_dataset",
+      "case": "table",
+      "note": "text given in the call, sent as a file part, so the form is not compared",
+      "outcome": "success",
+      "input": {
+        "history_id": "h0001",
+        "name": "Top genes",
+        "content": "gene\tpadj\nFBgn0003360\t0.001\n",
+        "file_type": "tabular"
+      },
+      "envelope": "create_dataset/table.json",
+      "replies": "create_dataset/table.galaxy.json"
+    },
+    {
       "tool": "create_history",
       "case": "with_purpose",
       "note": "the purpose written as the annotation straight after the history is made",
@@ -3229,6 +3243,19 @@
       },
       "envelope": "create_history/refused_by_galaxy.json",
       "replies": "create_history/refused_by_galaxy.galaxy.json"
+    },
+    {
+      "tool": "create_dataset",
+      "case": "refused_by_galaxy",
+      "note": "a history the user may not add to",
+      "outcome": "failure",
+      "input": {
+        "history_id": "h0001",
+        "name": "Top genes",
+        "content": "gene\n"
+      },
+      "envelope": "create_dataset/refused_by_galaxy.json",
+      "replies": "create_dataset/refused_by_galaxy.galaxy.json"
     },
     {
       "tool": "run_tool",

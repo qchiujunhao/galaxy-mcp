@@ -9,6 +9,7 @@
     "get_history_contents",
     "update_history",
     "update_purpose",
+    "create_dataset",
     "upload_file",
     "upload_file_from_url",
     "start_file_upload",
@@ -681,6 +682,44 @@
           "divergences": ["live/upload_file :: failure.sentence :: failure-text-mismatch"]
         },
         {"verify": {"history": "${h.id}"}, "expect": [{"path": "count", "equals": 0}]}
+      ]
+    },
+    {
+      "id": "datasets.create.text_and_image",
+      "note": "Content given in the call becomes a dataset: text as text, and base64 as the bytes it stands for.",
+      "fixtures": [{"as": "h", "history": {}}],
+      "steps": [
+        {
+          "call": "create_dataset",
+          "args": {"history_id": "${h.id}", "name": "hd-genes", "content": "gene\tpadj\ng1\t0.1\n", "file_type": "tabular"},
+          "expect": [{"path": "data.outputs", "length": {"eq": 1}}, {"path": "message", "contains": "Saved 'hd-genes'"}],
+          "save": {"table": "data.outputs.0.id"}
+        },
+        {
+          "call": "create_dataset",
+          "args": {
+            "history_id": "${h.id}",
+            "name": "hd-figure",
+            "content_base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+            "file_type": "png"
+          },
+          "expect": [{"path": "data.outputs", "length": {"eq": 1}}],
+          "save": {"figure": "data.outputs.0.id"}
+        },
+        {"wait": {"dataset": "${table}", "state": "ok", "timeout": 240}},
+        {
+          "verify": {"dataset": "${table}"},
+          "expect": [
+            {"path": "name", "equals": "hd-genes"},
+            {"path": "file_ext", "equals": "tabular"},
+            {"path": "file_size", "equals": 17}
+          ]
+        },
+        {"wait": {"dataset": "${figure}", "state": "ok", "timeout": 240}},
+        {
+          "verify": {"dataset": "${figure}"},
+          "expect": [{"path": "file_ext", "equals": "png"}, {"path": "file_size", "equals": 70}]
+        }
       ]
     },
     {

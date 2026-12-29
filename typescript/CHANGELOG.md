@@ -133,6 +133,11 @@ reported.
   the sending to its web proxy (`X-Accel-Redirect` or `X-Sendfile`) also answers with no content, and
   that is an error saying to connect through the proxy.
 
+### New operation `create_dataset`
+
+Saves a small table, text or image given in the call (up to 2 MB) as a dataset in a history: text as
+`content`, a PNG as `contentBase64`.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body
