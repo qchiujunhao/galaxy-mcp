@@ -125,9 +125,10 @@ A card shows five rows, and Show more reveals rows it already holds before it fe
 Show less hides rows again, and Collapse leaves only the header with the card's scope and count. Rows
 open into their details within the card, and Full screen appears where the host offers it.
 
-When a dataset, a collection or a history is opened or closed, the card tells the model through
-`ui/update-model-context`: its id and name, and its number, history and Galaxy where it has them, never
-its content. The model then knows what "this" means. Not every client passes these updates on.
+When a dataset, a collection or a history is opened, the card tells the model its id and name through
+`ui/update-model-context`, with its number, history and Galaxy where it has them, never its content.
+When it is closed, the card says that nothing is open. The model then knows what "this" means. Not
+every client passes these updates on.
 
 An opened dataset in the ok state also shows what `get_dataset_details` previews of it:
 
