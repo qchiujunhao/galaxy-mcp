@@ -2119,7 +2119,7 @@
         "properties": {
           "url": {
             "type": "string",
-            "description": "URL of the file to upload (e.g., 'https://example.com/data.fasta')"
+            "description": "URL of the file to upload (e.g., 'https://example.com/data.fasta'). For content you\n already have, give the content instead: a small table as text, or an image as a\n data: URL (data:image/png;base64,...)"
           },
           "history_id": {
             "anyOf": [

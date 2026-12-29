@@ -74,6 +74,42 @@ describe("upload_file_from_url", () => {
     expect("history_id" in body).toBe(false);
   });
 
+  it("sends a base64 data: URL as the bytes it stands for, in the form's file field", async () => {
+    const client = mockClient({
+      POST: (_path, init) => {
+        capturedBody = (init as any)?.body;
+        return { data: { outputs: [{ id: "ds1" }], jobs: [] }, response: { status: 200 } };
+      },
+    });
+    await uploadFileFromUrl(
+      { url: "data:image/png;base64,iVBORw0KGgr/", historyId: "h1", fileType: "png", fileName: "Volcano" },
+      ctxWith(client),
+    );
+    const form = capturedBody as FormData;
+    expect(form.get("history_id")).toBe("h1");
+    expect(JSON.parse(String(form.get("inputs")))).toMatchObject({ file_type: "png", "files_0|NAME": "Volcano" });
+    const bytes = new Uint8Array(await (form.get("files_0|file_data") as Blob).arrayBuffer());
+    expect([...bytes]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff]);
+  });
+
+  it.each(["data:image/png;base64,", "data:image/png;base64,A===", "data:image/png;base64,YWJj\nYWJj"])(
+    "refuses %j before asking Galaxy",
+    async (url) => {
+      await expect(uploadFileFromUrl({ url }, ctxWith(mockClient({})))).rejects.toThrow("is not valid base64");
+    },
+  );
+
+  it.each(["gene\tpadj\ng1\t0.1\n", "data:\n  a: 1\n"])("sends the text %j as it is", async (url) => {
+    const client = mockClient({
+      POST: (_path, init) => {
+        capturedBody = (init as any)?.body;
+        return { data: { outputs: [], jobs: [] }, response: { status: 200 } };
+      },
+    });
+    await uploadFileFromUrl({ url }, ctxWith(client));
+    expect((capturedBody as Record<string, unknown>)["files_0|url_paste"]).toBe(url);
+  });
+
   it("(d) project() message references historyId", () => {
     const meta = uploadFileFromUrlOp.project!({}, { url: "https://x.com/f.fa", historyId: "h42" });
     expect(meta.message).toContain("h42");

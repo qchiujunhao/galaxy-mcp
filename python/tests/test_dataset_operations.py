@@ -2,10 +2,13 @@
 Test dataset-related operations
 """
 
+import base64
 from unittest.mock import Mock, patch
 
 import bioblend
 import pytest
+import responses
+from bioblend.galaxy import GalaxyInstance
 
 from .test_helpers import (
     download_dataset_fn,
@@ -415,6 +418,26 @@ class TestDatasetOperations:
                 dbkey="?",
                 file_name="custom_name.txt",
             )
+
+    @responses.activate
+    def test_upload_file_from_url_sends_a_data_url_as_its_bytes(self):
+        gi = GalaxyInstance(url="https://g.example", key="k")
+        responses.post("https://g.example/api/tools", json={"outputs": [{"id": "d1"}]})
+        png = b"\x89PNG\r\n\x1a\n\xff" * 100
+        url = f"data:image/png;base64,{base64.b64encode(png).decode()}"
+        with patch.dict(galaxy_state, {"connected": True, "gi": gi}):
+            result = upload_file_from_url_fn(url, "h1", file_type="png", file_name="Volcano")
+        body = responses.calls[0].request.body
+        assert b'name="files_0|file_data"; filename="Volcano"' in body
+        assert png in body
+        assert len(result.message) < 250
+
+    @pytest.mark.parametrize("coded", ["", "A===", "YWJj\nYWJj"])
+    def test_upload_file_from_url_refuses_broken_base64(self, mock_galaxy_instance, coded):
+        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+            with pytest.raises(ValueError, match="is not valid base64"):
+                upload_file_from_url_fn(f"data:image/png;base64,{coded}")
+        mock_galaxy_instance.tools.put_url.assert_not_called()
 
     def test_upload_file_from_url_error(self, mock_galaxy_instance):
         """Test error handling for URL upload"""
