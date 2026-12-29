@@ -25,7 +25,7 @@
     "edit_source": "user",
     "generate_time": null,
     "generate_version": null,
-    "url": "https://galaxy.example/published/page?id=pg000004"
+    "url": "https://galaxy.example/published/page?id=pg000004&displayOnly=true"
   },
   "success": true,
   "message": "Created page 'pg000004'",

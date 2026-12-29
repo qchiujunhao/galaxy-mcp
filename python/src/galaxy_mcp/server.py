@@ -6765,19 +6765,14 @@ def _strip_rendered(page: dict[str, Any], include_rendered: bool) -> dict[str, A
 def _link_page(page: dict[str, Any], gi: GalaxyInstance) -> dict[str, Any]:
     """Add ``url``, a page's address in Galaxy, for the user to open.
 
-    Both are the routes Galaxy's client uses to show a page rather than edit it: a notebook
-    beside its history, and a report on its own. Whoever opens one sees it only if Galaxy lets
-    them see the page. None where Galaxy's own address cannot be shown, as in
-    get_galaxy_connections.
+    The route shows a page on its own, notebook or report. The one under /histories/ID puts
+    the user's current history beside a notebook, which may not be the history it belongs to.
+    Whoever opens a page sees it only if Galaxy lets them. None where Galaxy's own address
+    cannot be shown, as in get_galaxy_connections.
     """
     galaxy = shown_url(gi.base_url)
-    page_id, history_id = page.get("id"), page.get("history_id")
-    path = (
-        f"histories/{quote(history_id, safe='')}/pages/{quote(page_id or '', safe='')}"
-        "?displayOnly=true"
-        if history_id
-        else f"published/page?id={quote(page_id or '', safe='')}"
-    )
+    page_id = page.get("id")
+    path = f"published/page?id={quote(page_id or '', safe='')}&displayOnly=true"
     page["url"] = galaxy + path if galaxy and page_id else None
     return page
 

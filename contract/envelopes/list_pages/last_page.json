@@ -19,7 +19,7 @@
       "tags": [],
       "create_time": "2026-01-01T00:00:00",
       "update_time": "2026-01-02T00:00:00",
-      "url": "https://galaxy.example/histories/h0000/pages/p0000?displayOnly=true"
+      "url": "https://galaxy.example/published/page?id=p0000&displayOnly=true"
     },
     {
       "id": "p0001",
@@ -40,7 +40,7 @@
       "tags": [],
       "create_time": "2026-01-01T00:00:00",
       "update_time": "2026-01-02T00:00:00",
-      "url": "https://galaxy.example/histories/h0000/pages/p0001?displayOnly=true"
+      "url": "https://galaxy.example/published/page?id=p0001&displayOnly=true"
     }
   ],
   "success": true,

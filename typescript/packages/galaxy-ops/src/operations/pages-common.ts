@@ -71,16 +71,15 @@ export interface PageDetail extends PageSummary {
 export type Linked<P> = P & { url: string | null };
 
 /**
- * Add a page's address in Galaxy, for the user to open. Both are the routes Galaxy's client uses to
- * show a page rather than edit it: a notebook beside its history, and a report on its own. Whoever
- * opens one sees it only if Galaxy lets them see the page.
+ * Add a page's address in Galaxy, for the user to open. The route shows a page on
+ * its own, notebook or report. The one under /histories/ID puts the user's current history beside a
+ * notebook, which may not be the history it belongs to. Whoever opens a page sees it only if Galaxy
+ * lets them.
  */
-export function linkPage<P extends Pick<PageSummary, "id" | "history_id">>(page: P, ctx: GalaxyContext): Linked<P> {
+export function linkPage<P extends Pick<PageSummary, "id">>(page: P, ctx: GalaxyContext): Linked<P> {
   // One slash before the path, as the requests go out, however many the address was configured with.
   const galaxy = shownUrl(ctx.baseUrl)?.replace(/\/+$/, "/");
-  const path = page.history_id
-    ? `histories/${encodeURIComponent(page.history_id)}/pages/${encodeURIComponent(page.id)}?displayOnly=true`
-    : `published/page?id=${encodeURIComponent(page.id)}`;
+  const path = `published/page?id=${encodeURIComponent(page.id)}&displayOnly=true`;
   return { ...page, url: galaxy && page.id ? galaxy + path : null };
 }
 
