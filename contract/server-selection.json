@@ -78,6 +78,7 @@
     "use": {
       "cancel_workflow_invocation": "write",
       "create_collection": "write",
+      "create_dataset": "write",
       "create_history": "write",
       "create_page": "write",
       "create_user_tool": "write",

@@ -56,6 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `create_dataset` saves a small table, text or image given in the call (up to 2 MB) as a dataset
+  in a history: text as `content`, a PNG as `content_base64`.
 - `create_collection` groups datasets already in a history into a new `list`, `paired` or
   `list:paired` collection (`POST /api/histories/{id}/contents`), so reads uploaded one file
   at a time can go to a workflow or a batch tool run as one input. Each element is an object:

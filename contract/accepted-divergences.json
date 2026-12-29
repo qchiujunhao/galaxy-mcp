@@ -667,6 +667,14 @@
         "reason": "Ours can replace one section by its heading and refuse a write whose expect_hash no longer matches the page, both with Galaxy's own section and hash rules (sectionDiffUtils.ts, page_assistant.py); the built-in update_page writes the whole page unconditionally. Whether it should take them is galaxyproject/galaxy's call."
       },
       {
+        "tool": "create_dataset",
+        "param": null,
+        "kind": "missing-builtin-tool",
+        "observed": "python=write (tag) params=[content type=string required=false default=none; content_base64 type=string required=false default=none; file_type type=string required=false default=\"auto\"; history_id type=string required=true default=none; name type=string required=true default=none]",
+        "status": "intentional",
+        "reason": "Only here. Galaxy's server uploads only from a URL; this one saves content the caller already has, for a model or a page that has no file Galaxy could read."
+      },
+      {
         "tool": "upload_file",
         "param": null,
         "kind": "missing-builtin-tool",

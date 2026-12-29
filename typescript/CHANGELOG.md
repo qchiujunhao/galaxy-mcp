@@ -6,6 +6,11 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### New operation `create_dataset`
+
+Saves a small table, text or image given in the call (up to 2 MB) as a dataset in a history: text as
+`content`, a PNG as `contentBase64`.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body

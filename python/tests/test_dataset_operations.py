@@ -2,12 +2,16 @@
 Test dataset-related operations
 """
 
+import base64
 from unittest.mock import Mock, patch
 
 import bioblend
 import pytest
+import responses
+from bioblend.galaxy import GalaxyInstance
 
 from .test_helpers import (
+    create_dataset_fn,
     download_dataset_fn,
     galaxy_state,
     get_collection_details_fn,
@@ -373,6 +377,35 @@ class TestDatasetOperations:
         with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
             with pytest.raises(ValueError, match="Dataset .* is in state 'running', not 'ok'"):
                 download_dataset_fn(dataset_id)
+
+    @responses.activate
+    def test_create_dataset_sends_the_bytes_as_a_file_part(self):
+        gi = GalaxyInstance(url="https://g.example", key="k")
+        responses.post("https://g.example/api/tools/fetch", json={"outputs": [{"id": "d1"}]})
+        png = b"\x89PNG\r\n\x1a\n\xff"
+        with patch.dict(galaxy_state, {"connected": True, "gi": gi}):
+            result = create_dataset_fn(
+                "h1", "Volcano", content_base64=base64.b64encode(png).decode(), file_type="png"
+            )
+        assert result.message == "Saved 'Volcano' as dataset 'd1'"
+        body = responses.calls[0].request.body
+        assert b'name="files_0|file_data"; filename="content"' in body
+        assert png in body
+        assert b'"to_posix_lines": false' in body
+
+    @pytest.mark.parametrize(
+        ("given", "why"),
+        [
+            ({}, "give either content or content_base64"),
+            ({"content": "a", "content_base64": "YQ=="}, "give either content or content_base64"),
+            ({"content_base64": "data:image/png;base64,YQ=="}, "is not base64"),
+            ({"content": ""}, "the content is empty"),
+            ({"content": "é" * 1_000_001}, "the limit is 2000000"),
+        ],
+    )
+    def test_create_dataset_refuses_before_asking_galaxy(self, given, why):
+        with pytest.raises(ValueError, match=why):
+            create_dataset_fn("h1", "n", **given)
 
     def test_upload_file_from_url(self, mock_galaxy_instance):
         """Test file upload from URL"""

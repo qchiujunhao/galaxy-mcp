@@ -51,6 +51,7 @@ from .mcp_session import LiveMCPSession
 from .test_helpers import (
     cancel_workflow_invocation_fn,
     create_collection_fn,
+    create_dataset_fn,
     create_history_fn,
     create_page_fn,
     create_user_tool_fn,
@@ -3266,6 +3267,35 @@ def history_mutation_cases(add: AddCase) -> None:
         lambda: create_history_fn("RNA-seq Sample A"),
         [route("/api/histories", created, method="POST")],
     )
+    add(
+        "create_dataset",
+        "table",
+        "text given in the call, sent as a file part, so the form is not compared",
+        {
+            "history_id": "h0001",
+            "name": "Top genes",
+            "content": "gene\tpadj\nFBgn0003360\t0.001\n",
+            "file_type": "tabular",
+        },
+        lambda: create_dataset_fn(
+            "h0001",
+            "Top genes",
+            content="gene\tpadj\nFBgn0003360\t0.001\n",
+            file_type="tabular",
+        ),
+        [
+            route(
+                "/api/tools/fetch",
+                {
+                    "outputs": [
+                        {"id": "d0000new", "hid": 3, "name": "Top genes", "state": "queued"}
+                    ],
+                    "jobs": [{"id": "j0000new", "state": "new"}],
+                },
+                method="POST",
+            )
+        ],
+    )
     history_note = "AI assistant: Find genes that respond to heat in sample A"
     add(
         "create_history",
@@ -5114,6 +5144,13 @@ def more_http_failure_cases(add: AddFailure) -> None:
         "the one tool with no try block, so bioblend's text is the whole sentence",
         {"history_name": "nope"},
         [fail("/api/histories", 400, DENIED, method="POST")],
+    )
+    add(
+        "create_dataset",
+        "refused_by_galaxy",
+        "a history the user may not add to",
+        {"history_id": "h0001", "name": "Top genes", "content": "gene\n"},
+        [fail("/api/tools/fetch", 403, DENIED, method="POST")],
     )
     add(
         "run_tool",
