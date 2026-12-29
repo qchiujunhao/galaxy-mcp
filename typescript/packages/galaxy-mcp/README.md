@@ -123,8 +123,15 @@ that is not in the history, or that the user cannot access, is shown as such.
 
 A card shows five rows, and Show more reveals rows it already holds before it fetches the next page.
 Show less hides rows again, and Collapse leaves only the header with the card's scope and count. Rows
-open into their details within the card, and Full screen appears where the host offers it. A card is a
-self-contained page with no external resources. It reads only through tool calls the host relays,
+open into their details within the card, and Full screen appears where the host offers it.
+
+When the user opens a dataset, or goes back, the card tells the model through
+`ui/update-model-context`: the dataset's id, name and number and its history, never its content. The
+model then knows what "this dataset" means. Not every client passes these updates on, so an opened
+dataset also has Ask about this, which puts the same in a message from the user (`ui/message`), and
+only when pressed. Each appears where the host offers it.
+
+A card is a self-contained page with no external resources. It reads only through tool calls the host relays,
 so it never holds a Galaxy credential, and the server declares that it may call only the reads it
 pages through; hosts that honour `_meta.ui.visibility` enforce this. Hosts
 without MCP Apps just see the `show_*` tools' results.

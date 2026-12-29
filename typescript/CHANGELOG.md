@@ -6,6 +6,12 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### galaxy-mcp cards tell the model what the user opened
+
+Opening a dataset in a card now tells the model which one, by id, name and history, so "plot this
+dataset" works without naming it. Ask about this, beside Back, sends the same as a message from the user,
+for a client that does not pass the card's updates to the model. Neither carries the dataset's content.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body

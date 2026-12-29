@@ -74,8 +74,8 @@ export function runCard(html: string) {
       for (const listener of listeners) listener({ source: parent, data: { jsonrpc: "2.0", ...data } });
       await settle();
     },
-    initialize: (hostContext: Record<string, unknown> = {}) =>
-      card.deliver({ id: sent[0]!.id, result: { hostCapabilities: { serverTools: {} }, hostContext } }),
+    initialize: (hostContext: Record<string, unknown> = {}, more: Record<string, unknown> = {}) =>
+      card.deliver({ id: sent[0]!.id, result: { hostCapabilities: { serverTools: {}, ...more }, hostContext } }),
     open: async (args: Record<string, unknown>, data: unknown, pagination: Record<string, unknown> | null) => {
       await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: args } });
       await card.deliver({ method: "ui/notifications/tool-result", params: toolResult(data, pagination) });

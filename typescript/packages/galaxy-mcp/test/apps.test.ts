@@ -280,6 +280,33 @@ describe("a card over several Galaxies", () => {
   });
 });
 
+describe("an opened dataset", () => {
+  const opened = async (card: ReturnType<typeof runCard>, answer: Record<string, unknown>, args: Record<string, unknown>) => {
+    await card.initialize({}, { updateModelContext: { text: {} }, message: { text: {} } });
+    await card.deliver({ method: "ui/notifications/tool-input", params: { arguments: args } });
+    await card.deliver({ method: "ui/notifications/tool-result", params: { content: [{ type: "text", text: JSON.stringify({ success: true, ...answer }) }] } });
+    card.root.all((n) => n.tag === "button" && n.className === "row")[0]!.listeners.click!();
+    const told = card.sent.filter((m) => m.method === "ui/update-model-context").at(-1)!.params.content[0].text as string;
+    return JSON.parse(told.match(/\{.*\}/)![0]);
+  };
+
+  it("is told to the model with its history and the Galaxy it is on", async () => {
+    const card = runCard(cardPage(historyCard, { us: "usegalaxy.org", eu: "usegalaxy.eu" }));
+    const told = await opened(card, { data: { history_id: "h1", history_name: "RNA-seq run", contents }, server: "eu" }, { history_id: "h1" });
+    expect(told).toEqual({ type: "dataset", id: "d1", name: "reads.fastq", number: 1, history_id: "h1", history_name: "RNA-seq run", server: "eu" });
+    void card.click("Ask about this");
+    expect(card.sent.at(-1)!.params.content[0].text).toBe(
+      'I have this Galaxy dataset open: "reads.fastq" (number 1, id d1, in history h1, on eu). My next question is about it.',
+    );
+  });
+
+  it("is told from a chosen set too", async () => {
+    const selected = [{ id: "d2", status: "available", dataset: detailed[1] }];
+    const told = await opened(runCard(cardPage(datasetsCard)), { data: { history_id: "h1", selected, available: 1 } }, { history_id: "h1", dataset_ids: ["d2"] });
+    expect(told).toEqual({ type: "dataset", id: "d2", name: "counts.tsv", number: 5, history_id: "h1" });
+  });
+});
+
 describe("the histories card", () => {
   it("shows each history's size and keeps a name filter across pages", async () => {
     const card = runCard(cardPage(historiesCard));
