@@ -181,7 +181,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Encoded history id to attach the page to (notebook)."
           },
           "title": {
             "anyOf": [
@@ -192,7 +193,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Page title."
           },
           "content": {
             "anyOf": [
@@ -203,7 +205,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Initial markdown content."
           },
           "annotation": {
             "anyOf": [
@@ -214,7 +217,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Optional annotation attached to the page."
           },
           "slug": {
             "anyOf": [
@@ -225,7 +229,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "URL slug (required for standalone reports)."
           }
         },
         "type": "object"
@@ -2056,7 +2061,8 @@
         "additionalProperties": false,
         "properties": {
           "page_id": {
-            "type": "string"
+            "type": "string",
+            "description": "Encoded id of the page."
           },
           "content": {
             "anyOf": [
@@ -2067,7 +2073,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "New markdown content. Omit to leave content unchanged."
           },
           "title": {
             "anyOf": [
@@ -2078,7 +2085,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "New title. Omit to leave unchanged."
           },
           "section_heading": {
             "anyOf": [
@@ -2089,7 +2097,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "The exact heading line of the section to replace (markdown\npages only; every section with that heading line is replaced). \"\" is the\ntext before the first heading."
           },
           "section_content": {
             "anyOf": [
@@ -2100,7 +2109,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "That section's new text, heading line included."
           },
           "expect_hash": {
             "anyOf": [
@@ -2111,7 +2121,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "content_hash from when the page was read; refused if it changed\n(a read then the write, not atomic)."
           }
         },
         "required": [
