@@ -15,6 +15,9 @@ const paged = (items: string) => `(page) => ({
   nextOffset: page.pagination?.has_next ? page.pagination.next_offset : null,
 })`;
 
+// What an opened dataset is to the model: see tellModel in card-page.ts.
+const datasetRefers = `{ type: "dataset", id: item.id }`;
+
 const datasetDetail = `[
   ["Format", item.extension], ["State", item.state], ["Size", bytes(item.file_size)],
   ["Created", galaxyTime(item.create_time)], ["Updated", galaxyTime(item.update_time)],
@@ -74,6 +77,8 @@ export const historiesCard: CardSpec = {
       galaxyDate(history.update_time) && "Updated " + galaxyDate(history.update_time),
       typeof history.count === "number" ? history.count + (history.count === 1 ? " item" : " items") : "",
     ],
+    detail: [["Items", history.count], ["Updated", galaxyTime(history.update_time)], ["ID", history.id]],
+    refers: { type: "history", id: history.id },
   })`,
   empty: "No histories yet.",
 };
@@ -88,6 +93,7 @@ export const historyCard: CardSpec = {
     ...(${paged("page.data?.contents")})(page),
     // show_history names the history; the pages the card fetches after it do not need to.
     title: page.data?.history_name || "",
+    history: { id: kept.history_id, name: page.data?.history_name },
     // Said only where the list is not the ordinary one: get_history_contents leaves deleted and
     // hidden items out unless asked for them, and the rows' numbers show an order by number. Every
     // other order get_history_contents takes has a caption; a test checks the list stays complete.
@@ -109,6 +115,8 @@ export const historyCard: CardSpec = {
         kind: "SET",
         meta: [(item.collection_type || "collection") + (typeof item.element_count === "number" ? ", " + item.element_count + " elements" : "")],
         state: item.populated_state && item.populated_state !== "ok" ? item.populated_state : "",
+        detail: [["Type", item.collection_type], ["Elements", item.element_count], ["State", item.populated_state], ["ID", item.id]],
+        refers: { type: "collection", id: item.id },
       }
     : {
         name: item.name || "Unnamed dataset",
@@ -117,6 +125,7 @@ export const historyCard: CardSpec = {
         meta: [item.extension, item.deleted ? "deleted" : "", item.visible === false ? "hidden" : ""],
         state: item.state,
         detail: ${datasetDetail},
+        refers: ${datasetRefers},
         content: ${datasetContent},
         page: ${datasetPage},
         elsewhere: ${datasetElsewhere},
@@ -137,6 +146,7 @@ export const datasetsCard: CardSpec = {
       items: selected,
       total: selected.length,
       nextOffset: null,
+      history: { id: page.data?.history_id },
       caption: page.data?.caption || "",
       scope: ["Chosen by the assistant", missing ? missing + " unavailable" : ""].filter(Boolean).join(" \\u00b7 "),
     };
@@ -147,7 +157,7 @@ export const datasetsCard: CardSpec = {
     // A dash where the datatype would be, so these rows line up with the ones Galaxy returned.
     if (entry.status === "unavailable") return { name, number: item.hid, kind: "\\u2013", meta: ["Not available in this history"], state: "" };
     if (entry.status === "inaccessible") return { name, number: item.hid, kind: "\\u2013", meta: ["You do not have access to this dataset"], state: "" };
-    return { name: name + (item.name_truncated ? "\\u2026" : ""), number: item.hid, kind: kindOf(item.extension), meta: [item.extension, bytes(item.file_size)], state: item.state, detail: ${datasetDetail}, content: ${datasetContent}, page: ${datasetPage}, elsewhere: ${datasetElsewhere} };
+    return { name: name + (item.name_truncated ? "\\u2026" : ""), number: item.hid, kind: kindOf(item.extension), meta: [item.extension, bytes(item.file_size)], state: item.state, detail: ${datasetDetail}, content: ${datasetContent}, page: ${datasetPage}, elsewhere: ${datasetElsewhere}, refers: ${datasetRefers} };
   }`,
   content: readDataset,
   openSingle: true,

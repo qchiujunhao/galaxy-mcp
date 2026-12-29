@@ -125,6 +125,12 @@ A card shows five rows, and Show more reveals rows it already holds before it fe
 Show less hides rows again, and Collapse leaves only the header with the card's scope and count. Rows
 open into their details within the card, and Full screen appears where the host offers it.
 
+When a dataset, a collection or a history is opened, or the user goes back, the card tells the model
+through `ui/update-model-context`: its id and name, and its number and history where it has them,
+never its content. The model then knows what "this" means. Not every client passes these updates on,
+so an opened row also has Ask about this, which puts the same in a message from the user
+(`ui/message`), and only when pressed. Each appears where the host offers it.
+
 An opened dataset in the ok state also shows what `get_dataset_details` previews of it:
 
 - text as up to its first 20 lines. Reading more is the agent's job.
