@@ -193,7 +193,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   let collapsed = false;
   let opened = null; // index of the row whose detail is open
   let told = null; // the open row the model was last told of, as text
-  let asking = false; // whether the chat still has to answer the open row's message
+  let asking = null; // the open row's message the chat has still to answer
   let asked = null; // what became of that message, where it may not have gone
   let content = null; // the open row's content: { loading }, { nodes } or { error }
   let reading = 0; // counts content reads, so a reply for a row the user has left is dropped
@@ -409,21 +409,20 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     const { type, id, name, number, history_id, server } = openItem();
     const where = [number === undefined ? "" : "number " + number, "id " + id, history_id ? "in history " + history_id : "", server ? "on " + server : ""].filter(Boolean).join(", ");
     const text = "I have this Galaxy " + type + " open: " + JSON.stringify(name) + " (" + where + "). My next question is about it. " + LABELS;
-    const ticket = reading;
-    asking = true;
+    const mine = asking = {};
     asked = null;
     render();
     const answer = await request("ui/message", { role: "user", content: [{ type: "text", text }] }, true).catch(() => ({ isError: true }));
     // The user has left the row since.
-    if (ticket !== reading) return;
-    asking = false;
+    if (asking !== mine) return;
+    asking = null;
     asked = answer?.isError ? "The chat may not have taken this. You can name it in your message by its ID." : null;
     render();
   }
 
   function openRow(index, byUser = true) {
     opened = index;
-    asking = false;
+    asking = null;
     asked = null;
     content = null;
     reading++;
@@ -434,7 +433,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
 
   function closeRow() {
     opened = null;
-    asking = false;
+    asking = null;
     asked = null;
     rowUnopened = null;
     content = null;
@@ -598,7 +597,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       assistantNote(),
       el("div", { className: "actions" },
         el("button", { type: "button", className: "link", onclick: () => { closeRow(); render(); tellModel(); } }, "Back"),
-        canMessage ? el("button", { type: "button", className: "link", disabled: asking, onclick: askAbout }, "Ask about this") : null,
+        canMessage ? el("button", { type: "button", className: "link", disabled: asking !== null, onclick: askAbout }, "Ask about this") : null,
         page ? el("button", { type: "button", className: "link", onclick: () => { openLink(page); } }, "Open in Galaxy") : null,
       ),
       rowUnopened ? el("p", { className: "message" }, "The link was not opened. The address is " + rowUnopened) : null,
