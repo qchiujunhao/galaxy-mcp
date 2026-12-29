@@ -25,8 +25,8 @@ const input = {
   url: z
     .string()
     .describe(
-      "URL of the file to upload. For small content you already have, give the content instead: a table as text " +
-        "(text that starts with a URL is fetched), or an image as a base64 data: URL (data:image/png;base64,...)",
+      "URL of the file to upload. For small content you already have, give the content instead: a table as text, " +
+        "or an image as a base64 data: URL (data:image/png;base64,...). Text that starts with a URL is fetched; to save it as text, give a data: URL",
     ),
   historyId: z.string().optional().describe("Target history id; omit to use Galaxy's default"),
   fileType: z.string().default("auto").describe("Galaxy file type, e.g. 'fasta', 'fastq', 'bam' (default: 'auto')"),

@@ -4787,9 +4787,9 @@ def upload_file_from_url(
 
     Args:
         url: URL of the file to upload (e.g., 'https://example.com/data.fasta'). For small
-             content you already have, give the content instead: a table as text (text that
-             starts with a URL is fetched), or an image as a base64 data: URL
-             (data:image/png;base64,...)
+             content you already have, give the content instead: a table as text, or an
+             image as a base64 data: URL (data:image/png;base64,...). Text that starts with a
+             URL is fetched; to save it as text, give a data: URL
         history_id: Galaxy history ID where to upload the file - optional, uses current history
                    (a 16-character hex string)
         file_type: Galaxy file format name (default: 'auto' for auto-detection)
