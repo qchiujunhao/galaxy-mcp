@@ -279,6 +279,7 @@ const EXIT_CODES: Record<string, number> = {
   // EX_USAGE 64 -- validation: the caller has to change something, and a retry cannot help
   "create_page/refused_by_galaxy": 64,
   "create_page/report_without_a_title": 64,
+  "create_dataset/refused_by_galaxy": 77,
   "create_history/refused_by_galaxy": 64,
   "create_user_tool/refused_by_galaxy": 64,
   "get_dataset_details/is_a_collection": 64,
