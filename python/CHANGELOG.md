@@ -131,7 +131,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `create_page` and `update_page` say that each directive goes alone in a `galaxy` fenced
   block, and name the common ones. Galaxy saves a bare directive written outside
-  one as plain text, without an error.
+  one as plain text, without an error. They also say that a `vega` block holds an
+  interactive chart, which can read a tabular dataset.
 - `search_tools_by_name` returns what Galaxy's own search index (`GET /api/tools?q=`,
   which also reads help text and EDAM terms) finds for the query, in Galaxy's order, so a
   phrase describing the task finds tools too. Each tool is one row, its newest installed

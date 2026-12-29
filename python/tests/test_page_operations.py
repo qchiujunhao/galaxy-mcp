@@ -347,5 +347,6 @@ def test_the_tools_that_write_a_page_say_how_to_show_a_dataset(tool):
         "history_dataset_as_image(",
         "history_dataset_as_table(",
         "history_dataset_display(",
+        "```vega",
     ):
         assert words in tool.__doc__
