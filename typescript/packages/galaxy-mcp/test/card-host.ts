@@ -21,11 +21,15 @@ export class Node {
     this.children.push(...nodes);
   }
   replaceChildren(...nodes: (Node | string)[]) {
+    // As in a browser, a box taken out of the page loses where it was scrolled to.
+    for (const child of this.children) if (typeof child !== "string" && "scrollTop" in child) Object.assign(child, { scrollTop: 0, scrollLeft: 0 });
     this.children = nodes;
   }
   addEventListener(type: string, listener: () => unknown) {
     this.listeners[type] = listener;
   }
+  /** An image's: nothing here can be broken. */
+  async decode() {}
   setAttribute(name: string, value: string) {
     this.attributes[name] = value;
   }
@@ -65,6 +69,8 @@ export function runCard(html: string) {
     },
     setTimeout,
     clearTimeout,
+    atob,
+    btoa,
   });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const card = {
