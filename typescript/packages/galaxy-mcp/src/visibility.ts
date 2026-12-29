@@ -22,6 +22,8 @@ export const TOOL_TAGS: Record<string, readonly [family: string, access: "read" 
   get_collection_details: ["datasets", "read", "extended"],
   get_dataset_details: ["datasets", "read", "core"],
   show_datasets: ["datasets", "read", "core"],
+  read_dataset_bytes: ["datasets", "read", "core"],
+  read_pdf_library: ["datasets", "read", "core"],
   upload_file: ["datasets", "write", "core"],
   upload_file_from_url: ["datasets", "write", "core"],
   start_file_upload: ["datasets", "write", "core"],

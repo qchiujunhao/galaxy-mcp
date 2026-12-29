@@ -102,6 +102,7 @@ export type GalaxyUse = "read" | "write" | "none";
  * connections this server holds.
  */
 const OFF_GALAXY = new Set([
+  "read_pdf_library",
   "get_galaxy_connections",
   "get_iwc_workflows",
   "get_iwc_workflow_details",

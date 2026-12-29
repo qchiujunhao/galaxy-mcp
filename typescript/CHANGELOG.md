@@ -77,6 +77,21 @@ embedder's own `tool`, with no arguments, and asks the host to open the https `u
 On every card, the header's buttons now drop under the title at any width where they do not fit
 beside it, not only in a narrow frame.
 
+### galaxy-mcp cards show PDFs
+
+An opened `pdf` dataset of up to 10 MB is drawn in the card, a page at a time. With the cards on there
+is one more tool, `read_pdf_library`, for the cards alone (`_meta.ui.visibility` is `["app"]`): it
+hands a card PDF.js the first time it opens a PDF. With the cards off nothing changes. The package now
+carries PDF.js 6.5.438 (Apache-2.0, with core-js, MIT) and two Foxit symbol fonts, about 0.6 MB
+compressed; `dist/pdf-library.LICENSE.txt` has their licences.
+
+### galaxy-mcp cards show images
+
+An opened `png`, `jpg`, `jpeg`, `gif`, `webp`, `bmp` or `svg` dataset of up to 10 MB is shown as an
+image in the card, with a button to enlarge it. With the cards on there is one more tool,
+`read_dataset_bytes`, for the cards alone (`_meta.ui.visibility` is `["app"]`). With the cards off
+nothing changes. galaxy-ops exports the read as `readDatasetBytes`; galaxy-cli has no command for it.
+
 ### galaxy-mcp cards show an opened dataset
 
 Opening a dataset in the `show_history` or `show_datasets` card now reads it with

@@ -6,8 +6,9 @@
  * more" first reveals rows it already has, then asks the host to call the card's read tool for
  * the next page (from the result's `next_offset`, with the arguments the card was opened with).
  * Opening a row asks the host the same way for what the row holds, where the card has a read
- * for it. The page has no external scripts, styles or images. All it sends Galaxy is a file the
- * user picks.
+ * for it. The page has no external scripts, styles or images: a figure's bytes, and PDF.js for a
+ * figure that is a PDF, come through the host like everything else. All it sends Galaxy is a file
+ * the user picks.
  *
  * Protocol: https://github.com/modelcontextprotocol/ext-apps (`ui/initialize`,
  * `ui/notifications/tool-input` and `tool-result`, `tools/call`, `ui/request-display-mode`,
@@ -51,6 +52,13 @@ export interface CardSpec {
    * `content`, the detail is all there is.
    */
   content?: { tool: string; show: string };
+  /**
+   * How an opened row shows a figure. A row whose `figure` is `{ dataset_id, extension, type, size }`
+   * is read whole through `tool`, in pieces, and drawn in place of its `content`. A PDF also needs
+   * PDF.js, which `pdfTool` hands over the same way the first time the card opens one; without it a
+   * PDF is no figure.
+   */
+  figure?: { tool: string; pdfTool?: string };
   /** Open the row of a result that holds only one, rather than list it. */
   openSingle?: boolean;
   empty: string;
@@ -80,6 +88,8 @@ export interface CardExtras {
 
 const STEP = 5;
 const FETCH = 20;
+/** The largest figure a card reads: it all passes through the host, a piece at a time. */
+const FIGURE_MAX = 10 * 1024 * 1024;
 
 /**
  * A Galaxy's address as a card shows it: the host, and any path the Galaxy is served under.
@@ -169,6 +179,15 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   /* An opened row's content: its own box, scrolled within the card. */
   .content { max-height: 360px; margin: 10px 0 0; padding: 8px 10px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--row); font-size: .78rem; line-height: 1.4; }
   pre.content { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; }
+  /* A figure on white, as it was made to be read, whatever the theme. Zoomed, it scrolls in its box. */
+  .figure { display: grid; place-items: center; margin-top: 10px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .figure:empty, .message:empty { display: none; }
+  .figure > * { display: block; max-width: 100%; max-height: 560px; }
+  .fullscreen .figure > * { max-height: max(560px, calc(100vh - 260px)); }
+  .figure.zoomed { max-height: 560px; place-items: start; }
+  .fullscreen .figure.zoomed { max-height: max(560px, calc(100vh - 260px)); }
+  .figure.zoomed > * { width: 200%; max-width: var(--most, none); max-height: none; }
+  .pages { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; color: var(--secondary); font-size: .78rem; font-variant-numeric: tabular-nums; }
   /* In a narrow frame a row's end keeps each line whole. */
   @media (max-width: 520px) {
     body { padding: 4px; }
@@ -182,6 +201,11 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
 <main class="card" id="card"></main>
 <script>
   const STEP = ${STEP};
+  const FIGURE_MAX = ${FIGURE_MAX};
+  const PDF = "application/pdf";
+  // How large a page is drawn: sharp on a phone's screen and when zoomed, a long one too.
+  const PDF_PIXELS = 4_000_000;
+  const PDF_SIDE = 8000;
   const FETCH = ${FETCH};
   const PAGE_TOOL = ${inScript(card.pageTool ?? null)};
   const OPEN_TOOL = ${inScript(card.openTool ?? null)};
@@ -194,6 +218,8 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   const ADDRESSES = new Map(Object.entries(${inScript(typeof address === "object" ? address : {})}));
   const EMPTY = ${inScript(card.empty)};
   const CONTENT_TOOL = ${inScript(card.content?.tool ?? null)};
+  const FIGURE_TOOL = ${inScript(card.figure?.tool ?? null)};
+  const PDF_TOOL = ${inScript(card.figure?.pdfTool ?? null)};
   const OPEN_SINGLE = ${inScript(card.openSingle === true)};
   const UPLOAD_TO = ${inScript(uploadTo)};
   const LINK = ${inScript(link ? { label: link.label, tool: link.tool } : null)};
@@ -407,13 +433,17 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   function closeRow() {
     opened = null;
     rowUnopened = null;
+    content?.close?.();
     content = null;
     reading++;
   }
 
   /** Reads what the open row holds, where the card has a read for it and the host relays calls. */
   async function readContent() {
-    const args = rowOf(view.items[opened]).content;
+    const row = rowOf(view.items[opened]);
+    const args = row.content;
+    const figure = figureOf(row);
+    if (figure && canCallTools) return readFigure(figure);
     if (!CONTENT_TOOL || !args || !canCallTools) return;
     const ticket = ++reading;
     content = { loading: true };
@@ -438,6 +468,185 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       content = { error: error.message };
     }
     render();
+  }
+
+  /** The figure this card can draw for a row, if any. */
+  function figureOf({ figure }) {
+    return FIGURE_TOOL && figure && (PDF_TOOL || figure.type !== PDF) ? figure : undefined;
+  }
+
+  /** Reads the open row's figure whole and draws it. */
+  async function readFigure(figure) {
+    const ticket = ++reading;
+    const current = () => ticket === reading;
+    // The text alone: drawing the card again would take a button away under the user's pointer.
+    const loading = el("p", { className: "message" }, "Loading content\u2026");
+    const progress = (share) => { loading.textContent = "Loading\u2026 " + Math.round(share * 100) + "%"; };
+    content = { nodes: [loading] };
+    render();
+    try {
+      checkSize(figure.size);
+      const pdf = figure.type === PDF;
+      const { dataset_id, extension } = figure;
+      const [data] = await Promise.all([readBytes(FIGURE_TOOL, { dataset_id, extension }, current, progress), pdf ? loadPdfLibrary() : null]);
+      if (!current()) return;
+      const drawn = pdf ? await pdfFigure(data) : { nodes: await imageFigure(data, figure.type) };
+      if (!current()) return drawn.close?.();
+      content = drawn;
+    } catch (error) {
+      if (!current()) return;
+      content = error.final ? { nodes: [el("p", { className: "message" }, error.message)] } : { error: error.message };
+    }
+    render();
+  }
+
+  /** What reading the file again would not change, so there is no Retry beside it. */
+  const final = (message) => Object.assign(new Error(message), { final: true });
+
+  function checkSize(size) {
+    if (size === 0) throw final("The dataset is empty.");
+    if (size > FIGURE_MAX) throw final("This file is " + bytes(size) + ", too large to show here.");
+  }
+
+  /** One file through a tool that answers a piece at a time: the first piece says how long it is. */
+  async function readBytes(tool, args, current = () => true, progress = () => {}) {
+    // The library is this server's own; a figure is on the Galaxy the card's result came from.
+    const server = tool === PDF_TOOL ? undefined : kept.server;
+    const piece = async (offset) => {
+      const call = { name: tool, arguments: { ...args, offset, ...(server !== undefined && { server }) } };
+      const result = await request("tools/call", call);
+      if (result?.isError) throw new Error(result.content?.[0]?.text || "Galaxy returned an error.");
+      const answer = result?.structuredContent;
+      if (typeof answer?.bytes !== "string" || typeof answer.total !== "number") throw new Error("The file did not reach the card.");
+      if (answer.server !== server) throw new Error("The answer came from another Galaxy.");
+      return { total: answer.total, data: Uint8Array.from(atob(answer.bytes), (c) => c.charCodeAt(0)) };
+    };
+    const first = await piece(0);
+    checkSize(first.total);
+    const size = first.data.length;
+    if (size === 0 || size > first.total) throw new Error("Part of the file is missing.");
+    const whole = new Uint8Array(first.total);
+    whole.set(first.data);
+    let next = size;
+    let held = size;
+    // A few at once: each waits on the host, the server and Galaxy in turn.
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      while (next < whole.length && current()) {
+        const offset = next;
+        next += size;
+        // One piece that fails ends the read, so the others ask for no more.
+        const { data } = await piece(offset).catch((error) => { next = whole.length; throw error; });
+        if (data.length !== Math.min(size, whole.length - offset)) throw new Error("Part of the file is missing.");
+        whole.set(data, offset);
+        held += data.length;
+        progress(held / whole.length);
+      }
+    }));
+    return whole;
+  }
+
+  /** The figure in its box, and the button that enlarges it. */
+  function figureBox(node) {
+    const box = el("div", { className: "figure", tabIndex: 0, onscroll: () => { box.scrolled = [box.scrollTop, box.scrollLeft]; } }, node);
+    const zoom = el("button", { type: "button", className: "link", onclick: () => {
+      const zoomed = box.className === "figure";
+      box.className = zoomed ? "figure zoomed" : "figure";
+      zoom.textContent = zoomed ? "Zoom out" : "Zoom in";
+    } }, "Zoom in");
+    return { box, zoom };
+  }
+
+  async function imageFigure(data, type) {
+    let text = "";
+    for (let at = 0; at < data.length; at += 32768) text += String.fromCharCode(...data.subarray(at, at + 32768));
+    // As an image an SVG runs no script and loads nothing.
+    const image = el("img", { alt: rowOf(view.items[opened]).name, src: "data:" + type + ";base64," + btoa(text) });
+    await image.decode().catch(() => { throw final("This image could not be shown."); });
+    // Zoomed, up to twice its own size; an SVG has no size it is best at.
+    if (type !== "image/svg+xml") image.style.setProperty("--most", 2 * image.naturalWidth + "px");
+    const { box, zoom } = figureBox(image);
+    return [box, el("div", { className: "pages" }, zoom)];
+  }
+
+  /**
+   * PDF.js, run as an inline script: the page's own scripts are inline too, so a host that shows
+   * the card allows it. Its worker runs in the page, because a frame may not start one.
+   */
+  let pdfLibrary = null;
+  function loadPdfLibrary() {
+    pdfLibrary ??= (async () => {
+      const packed = await readBytes(PDF_TOOL, {});
+      const { scripts, fonts } = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+      for (const script of scripts) document.head.append(el("script", { type: "module", textContent: script }));
+      for (let waited = 0; !(globalThis.pdfjsLib && globalThis.pdfjsWorker); waited += 50) {
+        if (waited > 10000) throw new Error("This host does not let the card draw a PDF.");
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      return fonts;
+    })().catch((error) => { pdfLibrary = null; throw error; });
+    return pdfLibrary;
+  }
+
+  async function pdfFigure(data) {
+    // Taken now: by the time they are used the user may have gone back.
+    const { name } = rowOf(view.items[opened]);
+    const elsewhere = inGalaxy();
+    const fonts = await loadPdfLibrary();
+    let missing = false;
+    const task = pdfjsLib.getDocument({
+      data,
+      // What a PDF needs beside itself PDF.js asks for here. Two symbol fonts come with it, and it
+      // finds a stand-in for any other font. Its image decoders and Asian character maps are not
+      // carried, since a frame may not run the decoders, and without them it draws the rest and
+      // says nothing.
+      BinaryDataFactory: class {
+        async fetch({ filename }) {
+          if (Object.hasOwn(fonts, filename)) return Uint8Array.from(atob(fonts[filename]), (c) => c.charCodeAt(0));
+          if (!/\\.(pfb|ttf)$/.test(filename)) missing = true;
+          throw new Error("Not carried: " + filename);
+        }
+      },
+      // Only that these are given matters: PDF.js then asks above.
+      standardFontDataUrl: "carried/",
+      cMapUrl: "carried/",
+      wasmUrl: "carried/",
+      useWorkerFetch: false,
+    });
+    const file = await task.promise.catch((error) => {
+      void task.destroy();
+      throw final(error.name === "PasswordException" ? "This PDF needs a password." + elsewhere : "This PDF could not be opened: " + error.message);
+    });
+    const { box, zoom } = figureBox(el("canvas"));
+    const place = el("span");
+    const note = el("p", { className: "message" });
+    let at = 1;
+    const turn = async (to) => {
+      previous.disabled = next.disabled = true;
+      at = to;
+      let drawn = null;
+      try {
+        const page = await file.getPage(at);
+        const { width, height } = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({ scale: Math.min(Math.sqrt(PDF_PIXELS / (width * height)), PDF_SIDE / Math.max(width, height)) });
+        const canvas = el("canvas", { width: Math.ceil(viewport.width), height: Math.ceil(viewport.height), role: "img", aria: { label: name + ", page " + at } });
+        await page.render({ canvas, viewport }).promise;
+        page.cleanup();
+        drawn = canvas;
+      } catch {
+        // Said below. The other pages may still be fine.
+      }
+      box.replaceChildren(...(drawn ? [drawn] : []));
+      place.textContent = "Page " + at + " of " + file.numPages;
+      note.textContent = !drawn ? "This page could not be drawn." + elsewhere : missing ? "Parts of this PDF could not be drawn here." + elsewhere : "";
+      previous.disabled = at === 1;
+      next.disabled = at === file.numPages;
+    };
+    const turner = (label, step) => el("button", { type: "button", className: "link", onclick: () => turn(at + step) }, label);
+    const previous = turner("Previous", -1);
+    const next = turner("Next", 1);
+    await turn(1);
+    const nodes = [box, el("div", { className: "pages" }, ...(file.numPages > 1 ? [previous, place, next] : []), zoom), note];
+    return { nodes, close: () => { void task.destroy(); } };
   }
 
   async function reopen() {
@@ -650,6 +859,7 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
   }
 
   function render() {
+    root.className = displayMode === "fullscreen" ? "card fullscreen" : "card";
     const header = el("header", {},
       el("div", { className: "brand" },
         mark(),
@@ -735,9 +945,15 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
     return typeof row.number === "number" ? el("span", { className: "hid" }, row.number + ":") : null;
   }
 
+  /** The address of a row's page in Galaxy, where the card links to it. */
+  const pageOf = (row) => (row.page && galaxyAddress && canOpenLinks ? galaxyAddress + row.page : null);
+  /** Points only to a link the card shows. */
+  const inGalaxy = () => (pageOf(rowOf(view.items[opened])) ? " Open it in Galaxy to see it." : "");
+
   function detail() {
     const row = rowOf(view.items[opened]);
-    const page = row.page && galaxyAddress && canOpenLinks ? galaxyAddress + row.page : null;
+    const figure = figureOf(row);
+    const page = pageOf(row);
     return [
       assistantNote(),
       el("div", { className: "actions" },
@@ -746,10 +962,11 @@ export function cardPage(card: CardSpec, galaxy?: string | Record<string, string
       ),
       rowUnopened ? el("p", { className: "message" }, "The link was not opened. The address is " + rowUnopened) : null,
       el("b", { className: "opened" }, numbered(row), row.name),
+      // A figure is what the row was opened for, so it goes above the detail; text goes under it.
+      ...(figure ? contentOf() : []),
       el("dl", {}, ...row.detail.filter(([, value]) => value !== "" && value !== undefined && value !== null).flatMap(([label, value]) => [el("dt", {}, label), el("dd", {}, String(value))])),
-      // Pointing only to a link the card shows.
-      row.elsewhere ? el("p", { className: "message" }, row.elsewhere + (page ? " Open it in Galaxy to see it." : "")) : null,
-      ...contentOf(),
+      row.elsewhere ? el("p", { className: "message" }, row.elsewhere + inGalaxy()) : null,
+      ...(figure ? [] : contentOf()),
     ];
   }
 

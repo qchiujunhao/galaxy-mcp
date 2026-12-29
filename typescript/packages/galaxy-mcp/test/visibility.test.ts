@@ -12,7 +12,7 @@ import { loadManifest } from "./parity/surfaces";
 /** The Python server's tools and their tags, from the contract it generates. */
 const python = loadManifest().tools;
 
-const CARD_TOOLS = ["show_histories", "show_history", "show_datasets"];
+const CARD_TOOLS = ["show_histories", "show_history", "show_datasets", "read_dataset_bytes", "read_pdf_library"];
 
 describe("tool tags", () => {
   it("tag every tool this server can serve, and nothing else", () => {
@@ -134,6 +134,25 @@ describe("hiding tools by name", () => {
       expect((contents[0] as { text: string }).text).toContain('const CONTENT_TOOL = null;');
     }
     expect(cardPage(historyCard)).toContain('const CONTENT_TOOL = "get_dataset_details";');
+  });
+
+  it("shows no figures when the read behind them is hidden, and serves it only with a card that uses it", async () => {
+    const { client } = await listed({ apps: true, excludeTools: ["read_dataset_bytes"] });
+    const { contents } = await client.readResource({ uri: DATASETS_CARD_URI });
+    expect((contents[0] as { text: string }).text).toContain("const FIGURE_TOOL = null;");
+    // PDF.js is of no use without the PDF.
+    expect((await listed({ apps: true, excludeTools: ["read_dataset_bytes"] })).names).not.toContain("read_pdf_library");
+    expect((await listed({ apps: false })).names).not.toContain("read_dataset_bytes");
+    expect((await listed({ apps: true, excludeTools: ["show_history", "show_datasets"] })).names).not.toContain("read_dataset_bytes");
+  });
+
+  it("shows images but no PDFs when only PDF.js is hidden", async () => {
+    const { client, names } = await listed({ apps: true, excludeTools: ["read_pdf_library"] });
+    const { contents } = await client.readResource({ uri: DATASETS_CARD_URI });
+    const page = (contents[0] as { text: string }).text;
+    expect(page).toContain('const FIGURE_TOOL = "read_dataset_bytes";');
+    expect(page).toContain("const PDF_TOOL = null;");
+    expect(names).toContain("read_dataset_bytes");
   });
 
   it("keeps a hidden card's read to the model", async () => {
