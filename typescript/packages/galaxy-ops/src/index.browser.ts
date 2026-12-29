@@ -138,6 +138,7 @@ export {
   type InvocationResult,
   type InvokeWorkflowResult,
 } from "./operations/invoke-workflow";
+export { createDatasetOp, createDataset, CREATE_DATASET_MAX_BYTES, type CreateDatasetResult } from "./operations/create-dataset";
 export { uploadFileFromUrlOp, uploadFileFromUrl, type UploadFileFromUrlResult } from "./operations/upload-file-from-url";
 export { listPagesOp, listPages } from "./operations/list-pages";
 export { getPageOp, getPage } from "./operations/get-page";

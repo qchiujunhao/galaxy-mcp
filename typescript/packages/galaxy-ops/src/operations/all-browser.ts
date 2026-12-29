@@ -6,6 +6,7 @@ import "./get-server-info";
 import "./get-histories";
 import "./list-history-ids";
 import "./get-history-details";
+import "./create-dataset";
 import "./create-history";
 import "./get-dataset-details";
 import "./get-collection-details";

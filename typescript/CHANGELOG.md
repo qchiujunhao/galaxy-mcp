@@ -50,6 +50,10 @@ offers Open in Galaxy, for its page in Galaxy, where the host opens links and
 callable by the cards as well as the model; hiding it is still allowed, and an opened dataset then
 shows its details and, for an HTML report, that it is one. With the cards off nothing changes.
 `pnpm cards:preview` has datasets to open.
+### New operation `create_dataset`
+
+Saves a small table, text or image given in the call (up to 2 MB) as a dataset in a history: text as
+`content`, a PNG as `contentBase64`.
 
 ### `gxy api` reads any Galaxy API path with your login
 

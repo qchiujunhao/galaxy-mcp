@@ -1,0 +1,22 @@
+{
+  "data": {
+    "outputs": [
+      {
+        "id": "d0000new",
+        "hid": 3,
+        "name": "Top genes",
+        "state": "queued"
+      }
+    ],
+    "jobs": [
+      {
+        "id": "j0000new",
+        "state": "new"
+      }
+    ]
+  },
+  "success": true,
+  "message": "Saved 'Top genes' as dataset 'd0000new'",
+  "count": null,
+  "pagination": null
+}

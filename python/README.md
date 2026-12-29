@@ -294,6 +294,7 @@ editable markdown, which is what it is for.
 - `get_job_logs`: A job's stdout and stderr by `job_id`, each cut to `log_bytes` (default 4096) on line boundaries with a line saying how much was omitted; `0` returns them uncut
 - `list_jobs`: A page of jobs, filtered by history, state and update time, newest first (an unknown history is an empty page, not a 404)
 - `upload_file`: Upload a local file into a history
+- `create_dataset`: Save a small table, text or image given in the call as a dataset
 - `upload_file_from_url`: Have Galaxy fetch a file from a URL into a history
 - `download_dataset`: Download a dataset to a `file_path` on disk
 
