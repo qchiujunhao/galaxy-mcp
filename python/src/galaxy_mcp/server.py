@@ -7033,10 +7033,13 @@ def create_page(
     report -- reports REQUIRE both a title and a unique slug
     (lowercase/digits/hyphens).
 
-    Content is Galaxy-flavored markdown. To embed a dataset, use a directive
-    with the ENCODED dataset id, e.g.
-    `history_dataset_display(history_dataset_id=<encoded-dataset-id>)` or
-    `history_dataset_collection_display(history_dataset_collection_id=...)`.
+    Content is Galaxy-flavored markdown. To show a dataset, put one directive with
+    the ENCODED id alone in a fenced block opened with ```galaxy:
+    `history_dataset_as_image(history_dataset_id=ID)` for a figure,
+    `history_dataset_as_table(history_dataset_id=ID, title="...")` for a table,
+    `history_dataset_display(history_dataset_id=ID)` for anything else,
+    `history_dataset_collection_display(history_dataset_collection_id=ID)` for a
+    collection. Outside such a block a directive is saved as plain text.
     Get encoded ids from get_history_contents / get_dataset_details.
 
     Args:
@@ -7105,7 +7108,9 @@ def update_page(
 
     Content is Galaxy-flavored markdown using ENCODED ids in directives
     (e.g. `history_dataset_id=<encoded-dataset-id>`) -- never raw integer ids or
-    HIDs. Get encoded ids from get_history_contents / get_dataset_details.
+    HIDs. Each directive goes alone in a fenced block opened with ```galaxy; outside
+    one it is saved as plain text. create_page lists the common ones. Get encoded ids
+    from get_history_contents / get_dataset_details.
     Edits made through this tool are recorded with edit_source="agent". This does
     not change the page's content_format, so editing a page originally authored
     as HTML with markdown content can mislabel it.

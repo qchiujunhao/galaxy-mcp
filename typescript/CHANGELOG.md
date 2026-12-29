@@ -6,6 +6,11 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### create_page and update_page say how to show a dataset
+
+Their `content` names the common directives and that each goes in its own `galaxy` block. Galaxy saves
+a directive written outside one as plain text, without an error.
+
 ### galaxy-mcp shows a page as a card
 
 With the cards on, `show_page` shows a history's notebook or a report with the figures and tables it

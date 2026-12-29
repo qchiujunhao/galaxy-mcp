@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
 import { httpError } from "../errors";
-import { linkPage, stripRendered, type Linked, type PageDetail } from "./pages-common";
+import { WRITING_DIRECTIVES, linkPage, stripRendered, type Linked, type PageDetail } from "./pages-common";
 import { pyGet, pyStr } from "../python-values";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, Operation } from "./types";
@@ -9,7 +9,7 @@ import type { AnyOperation, Operation } from "./types";
 const input = {
   historyId: z.string().min(1).nullish().describe("Encoded history id to attach the page to (makes it a notebook)"),
   title: z.string().min(1).nullish().describe('Page title. A notebook left untitled is named "Untitled Notebook"'),
-  content: z.string().nullish().describe("Initial Galaxy-flavored markdown, with ENCODED ids in directives"),
+  content: z.string().nullish().describe(`Initial Galaxy-flavored markdown, with ENCODED ids in directives. ${WRITING_DIRECTIVES}`),
   annotation: z.string().nullish().describe("Optional annotation attached to the page"),
   slug: z.string().min(1).nullish().describe("URL slug, lowercase/digits/hyphens. Required for a standalone report"),
 };

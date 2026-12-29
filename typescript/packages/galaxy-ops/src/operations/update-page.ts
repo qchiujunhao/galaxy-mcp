@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { GalaxyContext } from "../context";
 import { GalaxyValidationError, httpError } from "../errors";
 import {
+  WRITING_DIRECTIVES,
   applySectionEdit,
   contentHash,
   linkPage,
@@ -18,7 +19,7 @@ const input = {
   content: z
     .string()
     .nullish()
-    .describe("New Galaxy-flavored markdown, with ENCODED ids in directives. Omit to leave unchanged"),
+    .describe(`New Galaxy-flavored markdown, with ENCODED ids in directives. Omit to leave unchanged. ${WRITING_DIRECTIVES}`),
   title: z.string().min(1).nullish().describe("New title. Omit to leave unchanged"),
   sectionHeading: z
     .string()

@@ -150,6 +150,15 @@ export function applySectionEdit(original: string, heading: string, section: str
   return parts.join("\n");
 }
 
+/** How to put a dataset in a page, for the tools that write one. */
+export const WRITING_DIRECTIVES =
+  "To show a dataset, put one directive alone in a fenced block opened with ```galaxy: " +
+  "history_dataset_as_image(history_dataset_id=ID) for a figure, " +
+  'history_dataset_as_table(history_dataset_id=ID, title="...") for a table, ' +
+  "history_dataset_display(history_dataset_id=ID) for anything else, " +
+  "history_dataset_collection_display(history_dataset_collection_id=ID) for a collection. " +
+  "Outside such a block a directive is saved as plain text";
+
 /** The directive arguments Galaxy decodes as encoded ids, lib/galaxy/managers/markdown_util.py. */
 const ID_ARGUMENTS = [
   "history_id",
