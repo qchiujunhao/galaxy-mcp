@@ -279,7 +279,6 @@ const EXIT_CODES: Record<string, number> = {
   // EX_USAGE 64 -- validation: the caller has to change something, and a retry cannot help
   "create_page/refused_by_galaxy": 64,
   "create_page/report_without_a_title": 64,
-  "create_dataset/refused_by_galaxy": 77,
   "create_history/refused_by_galaxy": 64,
   "create_user_tool/refused_by_galaxy": 64,
   "get_dataset_details/is_a_collection": 64,
@@ -385,6 +384,7 @@ const EXIT_CODES: Record<string, number> = {
   "create_page/galaxy_too_old": 76,
   // EX_NOPERM 77 -- auth: a 401 or a 403
   "create_collection/history_not_accessible": 77,
+  "create_dataset/refused_by_galaxy": 77,
   "delete_user_tool/permission_denied_with_an_empty_body": 77,
   "extract_workflow_from_history/history_not_accessible": 77,
   "get_collection_details/permission_denied": 77,

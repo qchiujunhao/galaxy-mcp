@@ -4720,7 +4720,8 @@ def upload_file(path: str, history_id: str | None = None) -> GalaxyResult:
     """
     require_local_files(
         "upload_file",
-        "Use upload_file_from_url to load data the Galaxy server can fetch itself.",
+        "Use upload_file_from_url to load data the Galaxy server can fetch itself, or "
+        "create_dataset to save a small table or image you already have.",
     )
     state = ensure_connected()
     gi: GalaxyInstance = state["gi"]
@@ -4775,9 +4776,10 @@ def create_dataset(
     Args:
         history_id: Encoded id of the history to save into
         name: Name for the dataset
-        content: The content as text, such as a tab-separated table. Give this or content_base64
-        content_base64: The content as base64, for a PNG image and other binary files. For code
-                       to fill in: too long to write out
+        content: The content as text, such as a tab-separated table. Saved with Unix line
+                endings. Give this or content_base64
+        content_base64: The content as base64 on one line, for a PNG image and other binary
+                       files. For code to fill in: too long to write out
         file_type: Galaxy file type, e.g. 'tabular', 'csv', 'png' (default: 'auto'). Galaxy shows
                   PNG figures, not SVG
 
@@ -4797,13 +4799,15 @@ def create_dataset(
         try:
             raw = base64.b64decode(content_base64 or "", validate=True)
         except ValueError:
-            raise refuse("content_base64 is not base64.") from None
+            raise refuse(
+                "content_base64 is not plain base64: one line, without a data: prefix."
+            ) from None
     if not raw:
         raise refuse("the content is empty.")
     if len(raw) > CREATE_DATASET_MAX_BYTES:
         raise refuse(
             f"the content is {len(raw)} bytes and the limit is {CREATE_DATASET_MAX_BYTES}; "
-            "upload it as a file."
+            "use upload_file or upload_file_from_url."
         )
 
     state = ensure_connected()

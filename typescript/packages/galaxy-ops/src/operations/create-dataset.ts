@@ -25,11 +25,11 @@ export interface CreateDatasetResult {
 const input = {
   historyId: z.string().describe("Encoded id of the history to save into"),
   name: z.string().describe("Name for the dataset"),
-  content: z.string().nullish().describe("The content as text, such as a tab-separated table. Give this or content_base64"),
+  content: z.string().nullish().describe("The content as text, such as a tab-separated table. Saved with Unix line endings. Give this or contentBase64"),
   contentBase64: z
     .string()
     .nullish()
-    .describe("The content as base64, for a PNG image and other binary files. For code to fill in: too long to write out"),
+    .describe("The content as base64 on one line, for a PNG image and other binary files. For code to fill in: too long to write out"),
   fileType: z
     .string()
     .default("auto")
@@ -45,14 +45,16 @@ function bytesOf(i: In): Uint8Array<ArrayBuffer> {
   let bytes: Uint8Array<ArrayBuffer>;
   if (i.content != null) bytes = new TextEncoder().encode(i.content);
   else {
-    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(i.contentBase64!)) {
-      throw refuse("content_base64 is not base64.");
+    const coded = i.contentBase64!;
+    // No group to repeat in the pattern: one overflows the stack on a few megabytes.
+    if (coded.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(coded)) {
+      throw refuse("content_base64 is not plain base64: one line, without a data: prefix.");
     }
-    bytes = Uint8Array.from(atob(i.contentBase64!), (c) => c.charCodeAt(0));
+    bytes = Uint8Array.from(atob(coded), (c) => c.charCodeAt(0));
   }
   if (bytes.length === 0) throw refuse("the content is empty.");
   if (bytes.length > CREATE_DATASET_MAX_BYTES) {
-    throw refuse(`the content is ${bytes.length} bytes and the limit is ${CREATE_DATASET_MAX_BYTES}; upload it as a file.`);
+    throw refuse(`the content is ${bytes.length} bytes and the limit is ${CREATE_DATASET_MAX_BYTES}; use upload_file or upload_file_from_url.`);
   }
   return bytes;
 }

@@ -398,7 +398,9 @@ class TestDatasetOperations:
         [
             ({}, "give either content or content_base64"),
             ({"content": "a", "content_base64": "YQ=="}, "give either content or content_base64"),
-            ({"content_base64": "data:image/png;base64,YQ=="}, "is not base64"),
+            ({"content_base64": "data:image/png;base64,YQ=="}, "is not plain base64"),
+            ({"content_base64": "A==="}, "is not plain base64"),
+            ({"content_base64": "A" * 6_000_000}, "is 4500000 bytes and the limit is 2000000"),
             ({"content": ""}, "the content is empty"),
             ({"content": "é" * 1_000_001}, "the limit is 2000000"),
         ],

@@ -153,7 +153,7 @@
               }
             ],
             "default": null,
-            "description": "The content as text, such as a tab-separated table. Give this or content_base64"
+            "description": "The content as text, such as a tab-separated table. Saved with Unix line\n    endings. Give this or content_base64"
           },
           "content_base64": {
             "anyOf": [
@@ -165,7 +165,7 @@
               }
             ],
             "default": null,
-            "description": "The content as base64, for a PNG image and other binary files. For code\n           to fill in: too long to write out"
+            "description": "The content as base64 on one line, for a PNG image and other binary\n           files. For code to fill in: too long to write out"
           },
           "file_type": {
             "default": "auto",

@@ -37,7 +37,9 @@ describe("create_dataset", () => {
   it.each([
     [{}, "give either content or content_base64"],
     [{ content: "a", contentBase64: "YQ==" }, "give either content or content_base64"],
-    [{ contentBase64: "data:image/png;base64,YQ==" }, "is not base64"],
+    [{ contentBase64: "data:image/png;base64,YQ==" }, "is not plain base64"],
+    [{ contentBase64: "A===" }, "is not plain base64"],
+    [{ contentBase64: "A".repeat(6_000_000) }, "is 4500000 bytes and the limit is 2000000"],
     [{ content: "" }, "the content is empty"],
     [{ content: "é".repeat(CREATE_DATASET_MAX_BYTES / 2 + 1) }, "the limit is 2000000"],
   ])("refuses before asking Galaxy (%#)", async (given, why) => {
