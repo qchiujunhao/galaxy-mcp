@@ -128,6 +128,8 @@ open into their details within the card, and Full screen appears where the host 
 An opened dataset in the ok state also shows what `get_dataset_details` previews of it:
 
 - text as up to its first 20 lines. Reading more is the agent's job.
+- `png`, `jpg`, `gif`, `webp`, `bmp` and `svg` images, and `pdf` files a page at a time, drawn in the
+  card up to 10 MB, on white in either theme.
 - for a datatype with no text preview, such as BAM, Galaxy's reason. A preview Galaxy failed to read
   can be retried.
 
@@ -141,8 +143,11 @@ refuses to open the link, the card shows its address.
 
 A card is a self-contained page with no external resources. It reads only through tool calls the
 host relays, so it never holds a Galaxy credential, and the server declares that it may call only
-the reads it pages through and `get_dataset_details`; hosts that honour `_meta.ui.visibility`
-enforce this. Hosts without MCP Apps just see the `show_*` tools' results.
+the reads it pages through, `get_dataset_details`, and the two reads behind a figure; hosts that honour `_meta.ui.visibility`
+enforce this. Those two, `read_dataset_bytes` and `read_pdf_library`, are for the cards alone. They
+hand over a file in pieces of 96 KB, outside the text a model reads. PDFs are drawn by
+[PDF.js](https://mozilla.github.io/pdf.js/), which this package carries and a card takes only when it
+opens one. Hiding either read turns figures off. Hosts without MCP Apps just see the `show_*` tools' results.
 
 ## Hiding tools
 

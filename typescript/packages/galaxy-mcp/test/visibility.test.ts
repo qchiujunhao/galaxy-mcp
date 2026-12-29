@@ -12,7 +12,7 @@ import { loadManifest } from "./parity/surfaces";
 /** The Python server's tools and their tags, from the contract it generates. */
 const python = loadManifest().tools;
 
-const CARD_TOOLS = ["show_histories", "show_history", "show_datasets"];
+const CARD_TOOLS = ["show_histories", "show_history", "show_datasets", "read_dataset_bytes", "read_pdf_library"];
 
 describe("tool tags", () => {
   it("tag every tool this server can serve, and nothing else", () => {
@@ -134,6 +134,16 @@ describe("hiding tools by name", () => {
       expect((contents[0] as { text: string }).text).toContain('const CONTENT_TOOL = null;');
     }
     expect(cardPage(historyCard)).toContain('const CONTENT_TOOL = "get_dataset_details";');
+  });
+
+  it("shows no figures when a read behind them is hidden, and keeps both from a server without cards", async () => {
+    for (const excludeTools of [["read_dataset_bytes"], ["read_pdf_library"]]) {
+      const { client } = await listed({ apps: true, excludeTools });
+      const { contents } = await client.readResource({ uri: DATASETS_CARD_URI });
+      expect((contents[0] as { text: string }).text).toContain("const FIGURE_TOOL = null;");
+    }
+    expect((await listed({ apps: false })).names).not.toContain("read_dataset_bytes");
+    expect((await listed({ apps: true, excludeTools: ["show_history", "show_datasets"] })).names).not.toContain("read_dataset_bytes");
   });
 
   it("keeps a hidden card's read to the model", async () => {
