@@ -138,6 +138,12 @@ reported.
 Saves a small table, text or image given in the call (up to 2 MB) as a dataset in a history: text as
 `content`, a PNG as `contentBase64`.
 
+### The page tools link to the page
+
+`list_pages`, `get_page`, `create_page` and `update_page` answer with each page's `url`: where the
+user can open it in Galaxy, a notebook beside its history and a report on its own. It is null where
+the Galaxy's own address cannot be shown, as in `get_galaxy_connections`.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body

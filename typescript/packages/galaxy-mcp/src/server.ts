@@ -10,6 +10,7 @@ import {
   MAX_SELECTED_DATASETS,
   readDatasetBytes,
   runWithEnvelope,
+  shownUrl,
   uploadRouteOf,
   type GalaxyContext,
 } from "@galaxyproject/galaxy-ops";
@@ -24,7 +25,6 @@ import {
   readGalaxies,
   SERVER_PARAMETER,
   serverShape,
-  shownUrl,
   type NotConnectedGalaxy,
 } from "./servers.js";
 import { hiddenTools, type ToolFilter } from "./visibility.js";

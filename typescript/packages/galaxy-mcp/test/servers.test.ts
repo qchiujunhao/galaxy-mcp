@@ -3,11 +3,11 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createGalaxyContext, OUTPUT_BUDGET_BYTES, type GalaxyContext } from "@galaxyproject/galaxy-ops";
+import { createGalaxyContext, OUTPUT_BUDGET_BYTES, type GalaxyContext, shownUrl } from "@galaxyproject/galaxy-ops";
 import { __resetIwcCacheForTest } from "../../galaxy-ops/src/iwc-manifest";
 import { HISTORIES_CARD_URI } from "../src/apps/cards";
 import { buildServer, type ServerOptions } from "../src/server";
-import { galaxyUse, isUsableName, pickServer, serverShape, shownUrl } from "../src/servers";
+import { galaxyUse, isUsableName, pickServer, serverShape } from "../src/servers";
 import { runCard } from "./card-host";
 
 interface Contract {
