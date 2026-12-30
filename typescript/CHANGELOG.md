@@ -149,7 +149,8 @@ the Galaxy's own address cannot be shown, as in `get_galaxy_connections`.
 ### create_page and update_page say how to show a dataset
 
 Their `content` names the common directives and says that each goes alone in a `galaxy` block. Galaxy
-saves a bare directive written outside one as plain text, without an error.
+saves a bare directive written outside one as plain text, without an error. They also say that a `vega`
+block holds an interactive chart, which can read a tabular dataset.
 
 ### `upload_file_from_url` takes small content in place of the URL
 
