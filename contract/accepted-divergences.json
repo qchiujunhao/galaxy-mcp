@@ -155,6 +155,14 @@
         "reason": "Both cap the elements returned and the caps differ: 100 here, 500 there."
       },
       {
+        "tool": "cancel_job",
+        "param": null,
+        "kind": "missing-builtin-tool",
+        "observed": "python=write (tag) params=[job_id type=string required=true default=none]",
+        "status": "intentional",
+        "reason": "Only here, and on purpose: DELETE /api/jobs/{id}. Galaxy's server can run a tool and cancel a workflow invocation but cannot cancel a single job, so an agent that started one with the wrong input could not stop it."
+      },
+      {
         "tool": "create_collection",
         "param": null,
         "kind": "missing-builtin-tool",
@@ -633,6 +641,14 @@
         "observed": "python=type=integer required=false default=0",
         "status": "unreviewed-gap",
         "reason": "The other half of that window; Galaxy's has none."
+      },
+      {
+        "tool": "update_dataset",
+        "param": null,
+        "kind": "missing-builtin-tool",
+        "observed": "python=write (tag) params=[dataset_id type=string required=true default=none; deleted type=boolean required=false default=none; name type=string required=false default=none]",
+        "status": "intentional",
+        "reason": "Only here, and on purpose: PUT /api/histories/{id}/contents/{id}, limited to the name and the deleted flag. Galaxy's server can list and read datasets but cannot rename or delete one, so an agent could not tidy up what it had made."
       },
       {
         "tool": "update_history",

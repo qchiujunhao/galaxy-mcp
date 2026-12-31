@@ -18,6 +18,7 @@
     "get_job_logs",
     "wait_for_datasets",
     "list_jobs",
+    "cancel_job",
     "recommend_biocontainer"
   ],
   "uncovered": [
@@ -1258,6 +1259,46 @@
             {"path": "failure.sentence", "equals": "packages must contain at least one conda package name"}
           ],
           "divergences": ["live/recommend_biocontainer :: failure.kind :: failure-text-mismatch"]
+        }
+      ]
+    },
+    {
+      "id": "jobs.cancel.ended_and_unknown",
+      "note": "A job that has ended is left as it is and the answer says so, and an id no job has is not found. Cancelling a job that still waits depends on timing, so the goldens pin that answer.",
+      "requires": {"tools": ["cat1"]},
+      "fixtures": [
+        {"as": "h", "history": {"name": "${run.tag}-tools-jobs"}},
+        {"as": "d", "dataset": {"history": "${h.id}", "content": "1\n"}}
+      ],
+      "steps": [
+        {
+          "call": "run_tool",
+          "args": {"history_id": "${h.id}", "tool_id": "cat1", "inputs": {"input1": {"src": "hda", "id": "${d.id}"}}},
+          "expect": [{"path": "data.jobs.0.tool_id", "equals": "cat1"}],
+          "save": {"out": "data.outputs.0.id", "job": "data.jobs.0.id"}
+        },
+        {"wait": {"job": "${job}", "state": "ok"}},
+        {
+          "call": "cancel_job",
+          "args": {"job_id": "${job}"},
+          "expect": [
+            {"path": "data.job_id", "equals": "${job}"},
+            {"path": "data.cancelled", "equals": false},
+            {"path": "message", "equals": "Job '${job}' had already ended; nothing was changed"}
+          ],
+          "parity": "exact"
+        },
+        {
+          "verify": {"dataset": "${out}"},
+          "expect": [{"path": "state", "equals": "ok"}, {"path": "deleted", "equals": false}]
+        },
+        {
+          "call": "cancel_job",
+          "args": {"job_id": "0123456789abcdef"},
+          "outcome": "failure",
+          "expect": [
+            {"path": "failure.sentence", "equals": "Job ID '0123456789abcdef' not found or not accessible. Make sure the job exists and you have permission to view it."}
+          ]
         }
       ]
     }

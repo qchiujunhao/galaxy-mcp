@@ -28,13 +28,13 @@ Two differences with that server are recorded once here rather than as a row per
 
 | Status | Differences |
 | --- | --- |
-| `intentional` | `19` |
+| `intentional` | `21` |
 | `pending-port` | `0` |
 | `pending-decision` | `4` |
 | `unreviewed-gap` | `57` |
-| **total** | `80` |
+| **total** | `82` |
 
-These are counted apart and ratcheted apart -- at 57 -- because they are not this repository's to close on its own: each one is a rename, an addition or a removal somebody has to agree with galaxyproject/galaxy. 23 have been ruled on so far; the rest have not.
+These are counted apart and ratcheted apart -- at 57 -- because they are not this repository's to close on its own: each one is a rename, an addition or a removal somebody has to agree with galaxyproject/galaxy. 25 have been ruled on so far; the rest have not.
 
 ## What each surface is missing
 
@@ -44,7 +44,7 @@ Every tool any surface has, against the surfaces that do not have it. A name her
 
 **Missing from TypeScript** (5): `connect`, `get_invocation_details`, `get_job_status`, `list_file_source_templates`, `list_user_file_sources`
 
-**Missing from Built-in** (17): `create_collection`, `extract_workflow_from_history`, `finish_file_upload`, `get_galaxy_connections`, `get_iwc_workflows`, `get_job_logs`, `get_tool_input_template`, `get_user_tool`, `get_workflow_input_template`, `import_workflow`, `list_jobs`, `recommend_iwc_workflows`, `start_file_upload`, `update_history`, `update_purpose`, `upload_file`, `wait_for_datasets`
+**Missing from Built-in** (19): `cancel_job`, `create_collection`, `extract_workflow_from_history`, `finish_file_upload`, `get_galaxy_connections`, `get_iwc_workflows`, `get_job_logs`, `get_tool_input_template`, `get_user_tool`, `get_workflow_input_template`, `import_workflow`, `list_jobs`, `recommend_iwc_workflows`, `start_file_upload`, `update_dataset`, `update_history`, `update_purpose`, `upload_file`, `wait_for_datasets`
 
 ## Tools
 
@@ -54,6 +54,7 @@ A row per tool, then a row per parameter the surfaces disagree about. `--` means
 
 | Tool | Parameter | Cases | Python | TypeScript | Built-in | Difference | Status | Why |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `cancel_job` |  | `5` | `write (tag)` | `write (hint)` | -- | `vs built-in: missing-builtin-tool` | `intentional` | Only here, and on purpose: DELETE /api/jobs/{id}. Galaxy's server can run a tool and cancel a workflow invocation but cannot cancel a single job, so an agent that started one with the wrong input could not stop it. |
 | `cancel_workflow_invocation` |  | `2` | `write (tag)` | `write (hint)` | `write (mcp default)` |  |  |  |
 | `connect` |  | `0` | `write (tag)` | -- | `write (mcp default)` | `missing-ts-tool` | `intentional` | TS takes the Galaxy URL and key when the server is built, so there is no per-session connect call to expose. |
 | `connect` | `api_key` |  | `type=string required=false default=none` | -- | -- | `vs built-in: missing-builtin-param` | `unreviewed-gap` | Ours takes the key as an argument, because connect is the tool that establishes a session; the built-in's api_key is the per-call credential the comparison drops everywhere. So this row is the one place the dropped parameter is a real difference in what the tool does. |
@@ -164,6 +165,7 @@ A row per tool, then a row per parameter the surfaces disagree about. `--` means
 | `search_tools_by_name` | `limit` |  | `type=integer required=false default=25` | `type=integer required=false default=25` | -- | `vs built-in: missing-builtin-param` | `unreviewed-gap` | Ours pages the matches; Galaxy's returns them all. |
 | `search_tools_by_name` | `offset` |  | `type=integer required=false default=0` | `type=integer required=false default=0` | -- | `vs built-in: missing-builtin-param` | `unreviewed-gap` | The other half of that window; Galaxy's has none. |
 | `start_file_upload` |  | `2` | `write (tag)` | `write (hint)` | -- | `vs built-in: missing-builtin-tool` | `intentional` | Only here. The client sends a file of its own straight to Galaxy, which a server that runs apart from the client cannot read. Galaxy's server uploads only from a URL. |
+| `update_dataset` |  | `9` | `write (tag)` | `write (hint)` | -- | `vs built-in: missing-builtin-tool` | `intentional` | Only here, and on purpose: PUT /api/histories/{id}/contents/{id}, limited to the name and the deleted flag. Galaxy's server can list and read datasets but cannot rename or delete one, so an agent could not tidy up what it had made. |
 | `update_history` |  | `6` | `write (tag)` | `write (hint)` | -- | `vs built-in: missing-builtin-tool` | `unreviewed-gap` | Only here. Galaxy's server can create a history and read it, but cannot rename, annotate, tag, publish or delete one. |
 | `update_page` |  | `14` | `write (tag), requires >=26.1` | `write (hint), requires >=26.1` | `write (mcp default)` |  |  |  |
 | `update_page` | `expect_hash` |  | `type=string required=false default=none` | `type=string required=false default=none` | -- | `vs built-in: missing-builtin-param` | `pending-decision` | Ours can replace one section by its heading and refuse a write whose expect_hash no longer matches the page, both with Galaxy's own section and hash rules (sectionDiffUtils.ts, page_assistant.py); the built-in update_page writes the whole page unconditionally. Whether it should take them is galaxyproject/galaxy's call. |

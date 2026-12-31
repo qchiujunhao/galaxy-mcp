@@ -1,0 +1,15 @@
+{
+  "data": {
+    "id": "d0000001",
+    "hid": 7,
+    "name": "data 7",
+    "history_id": "h0000001",
+    "state": "ok",
+    "deleted": false,
+    "purged": false
+  },
+  "success": true,
+  "message": "Updated dataset 'data 7' (deleted)",
+  "count": null,
+  "pagination": null
+}

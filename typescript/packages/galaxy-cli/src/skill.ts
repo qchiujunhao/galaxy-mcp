@@ -154,7 +154,7 @@ Poll with a growing pause (5 s to 30 s) and a limit you choose:
 
 - §write§ operations change Galaxy. §download_dataset <datasetId> --file-path <path>§ changes the local disk and
   overwrites an existing file, so choose a new path. §destructive§ operations delete or cancel:
-  §update_history <historyId> --deleted§ can delete a history, §cancel_workflow_invocation§ stops a run,
+  §update_history <historyId> --deleted§ can delete a history, §update_dataset <datasetId> --deleted§ a dataset, §cancel_workflow_invocation§ stops a run, §cancel_job§ a job,
   §delete_user_tool§ deactivates a tool. Get the user's go-ahead first, name the exact object, and
   read it back with a §get_*§ operation to confirm the id. Do not loop a write over a listing unasked.
 - §{bin} auth token§, §auth env§, §auth headers§ and §auth status --show-token§ print the token.

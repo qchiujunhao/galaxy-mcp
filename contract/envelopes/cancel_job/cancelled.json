@@ -1,0 +1,10 @@
+{
+  "data": {
+    "job_id": "a0000001",
+    "cancelled": true
+  },
+  "success": true,
+  "message": "Cancelled job 'a0000001'",
+  "count": null,
+  "pagination": null
+}

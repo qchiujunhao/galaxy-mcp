@@ -117,6 +117,16 @@ reported.
 - An empty dataset is a download of 0 bytes. Before, it failed with `HTTP 200`. A Galaxy that left
   the sending to its web proxy (`X-Accel-Redirect` or `X-Sendfile`) also answers with no content, and
   that is an error saying to connect through the proxy.
+### `cancel_job` cancels a job that has not finished
+
+It calls `DELETE /api/jobs/{id}`, and Galaxy deletes the job's outputs. `cancelled` is false when the
+job had already ended.
+
+### `update_dataset` renames, deletes or restores a dataset
+
+It takes `name`, `deleted` or both, and answers with the dataset's id, hid, name, history_id, state,
+deleted and purged. It never purges. Restoring a dataset whose data was purged is refused, since
+Galaxy would clear the flag and leave a dataset without data.
 
 ### `gxy api` reads any Galaxy API path with your login
 

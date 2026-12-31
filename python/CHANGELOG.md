@@ -56,6 +56,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `cancel_job(job_id)` cancels a job that has not finished (`DELETE /api/jobs/{id}`). Galaxy
+  deletes its outputs. `cancelled` is false when the job had already ended.
+- `update_dataset(dataset_id, name=None, deleted=None)` renames, deletes or restores a dataset,
+  and answers with its id, hid, name, history_id, state, deleted and purged. It never purges.
+  Restoring a dataset whose data was purged is refused, since Galaxy would clear the flag and
+  leave a dataset without data.
 - `create_collection` groups datasets already in a history into a new `list`, `paired` or
   `list:paired` collection (`POST /api/histories/{id}/contents`), so reads uploaded one file
   at a time can go to a workflow or a batch tool run as one input. Each element is an object:

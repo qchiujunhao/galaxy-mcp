@@ -14,7 +14,8 @@
     "start_file_upload",
     "finish_file_upload",
     "download_dataset",
-    "get_dataset_details"
+    "get_dataset_details",
+    "update_dataset"
   ],
   "uncovered": [
     {"tool": "start_file_upload", "reason": "The client sends the bytes between start_file_upload and finish_file_upload, and a step can only call a tool. The envelopes and each server's unit tests cover both."},
@@ -944,6 +945,80 @@
           "outcome": "failure",
           "expect": [{"path": "failure.kind", "equals": "arguments"}]
         }
+      ]
+    },
+    {
+      "id": "datasets.update.fields",
+      "note": "update_dataset changes what it says it changes: Galaxy's own copy is checked after each call. A delete does not purge and is undone again.",
+      "fixtures": [
+        {"as": "h", "history": {}},
+        {"as": "d", "dataset": {"history": "${h.id}", "name": "${run.tag}-before", "content": "a\n"}}
+      ],
+      "steps": [
+        {
+          "call": "update_dataset",
+          "args": {"dataset_id": "${d.id}", "name": "${run.tag}-after", "deleted": true},
+          "expect": [
+            {"path": "data", "keys_equal": ["id", "hid", "name", "history_id", "state", "deleted", "purged"]},
+            {"path": "data.id", "equals": "${d.id}"},
+            {"path": "data.name", "equals": "${run.tag}-after"},
+            {"path": "data.history_id", "equals": "${h.id}"},
+            {"path": "data.deleted", "equals": true},
+            {"path": "message", "equals": "Updated dataset '${run.tag}-before' (name, deleted)"}
+          ],
+          "parity": "exact"
+        },
+        {
+          "verify": {"dataset": "${d.id}"},
+          "expect": [
+            {"path": "name", "equals": "${run.tag}-after"},
+            {"path": "deleted", "equals": true},
+            {"path": "purged", "equals": false}
+          ]
+        },
+        {
+          "call": "update_dataset",
+          "args": {"dataset_id": "${d.id}", "deleted": false},
+          "expect": [
+            {"path": "data.deleted", "equals": false},
+            {"path": "message", "equals": "Updated dataset '${run.tag}-after' (deleted)"}
+          ]
+        },
+        {"verify": {"dataset_text": "${d.id}"}, "expect": [{"path": "content", "equals": "a\n"}]}
+      ]
+    },
+    {
+      "id": "datasets.update.refusals",
+      "note": "A blank name and a call with nothing to change are refused before Galaxy sees them, and an undecodable id is Galaxy's refusal; all read the same on both servers.",
+      "fixtures": [
+        {"as": "h", "history": {}},
+        {"as": "d", "dataset": {"history": "${h.id}", "name": "${run.tag}-kept", "content": "a\n"}}
+      ],
+      "steps": [
+        {
+          "call": "update_dataset",
+          "args": {"dataset_id": "${d.id}"},
+          "outcome": "failure",
+          "expect": [
+            {"path": "failure.sentence", "equals": "No fields provided to update. Pass at least one of: name, deleted."}
+          ]
+        },
+        {
+          "call": "update_dataset",
+          "args": {"dataset_id": "${d.id}", "name": " "},
+          "outcome": "failure",
+          "expect": [{"path": "failure.sentence", "equals": "name is empty. Nothing was sent to Galaxy."}]
+        },
+        {
+          "call": "update_dataset",
+          "args": {"dataset_id": "0123456789abcdef", "deleted": true},
+          "outcome": "failure",
+          "expect": [
+            {"path": "failure.sentence", "contains": "Update dataset failed"},
+            {"path": "failure.sentence", "contains": "Context: dataset_id=0123456789abcdef"}
+          ]
+        },
+        {"verify": {"dataset": "${d.id}"}, "expect": [{"path": "name", "equals": "${run.tag}-kept"}]}
       ]
     }
   ]

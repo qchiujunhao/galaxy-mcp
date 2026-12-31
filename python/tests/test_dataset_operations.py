@@ -12,6 +12,7 @@ from .test_helpers import (
     galaxy_state,
     get_collection_details_fn,
     get_dataset_details_fn,
+    update_dataset_fn,
     upload_file_fn,
     upload_file_from_url_fn,
 )
@@ -617,3 +618,30 @@ class TestDatasetOperations:
             mock_galaxy_instance.dataset_collections.show_dataset_collection.assert_called_once_with(
                 collection_id, instance_type="history"
             )
+
+
+class TestUpdateDataset:
+    def test_a_refused_restore_sends_no_change(self, mock_galaxy_instance):
+        """The goldens pin the sentence; that no PUT went out only shows here."""
+        mock_galaxy_instance.datasets.show_dataset.return_value = {
+            "id": "d1",
+            "name": "data 1",
+            "history_id": "b1",
+            "deleted": True,
+            "purged": True,
+        }
+        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+            with pytest.raises(ValueError, match="was purged"):
+                update_dataset_fn("d1", name="new", deleted=False)
+        mock_galaxy_instance.histories.update_dataset.assert_not_called()
+
+    def test_a_purged_dataset_can_still_be_renamed(self, mock_galaxy_instance):
+        record = {"id": "d1", "name": "data 1", "history_id": "b1", "purged": True}
+        mock_galaxy_instance.datasets.show_dataset.return_value = record
+        mock_galaxy_instance.histories.update_dataset.return_value = {**record, "name": "new"}
+        with patch.dict(galaxy_state, {"connected": True, "gi": mock_galaxy_instance}):
+            result = update_dataset_fn("d1", name="new")
+        assert result.data["name"] == "new"
+        mock_galaxy_instance.histories.update_dataset.assert_called_once_with(
+            "b1", "d1", name="new"
+        )

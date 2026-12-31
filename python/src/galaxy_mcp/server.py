@@ -4235,6 +4235,35 @@ def get_job_logs(job_id: str, log_bytes: int = JOB_LOG_BYTES) -> GalaxyResult:
     return GalaxyResult(data=logs, success=True, message=f"Retrieved job logs for job '{job_id}'")
 
 
+@mcp.tool(tags={"jobs", "write", "core"})
+def cancel_job(job_id: str) -> GalaxyResult:
+    """
+    Cancel a job that has not finished. Its outputs are deleted.
+
+    Args:
+        job_id: Galaxy job ID - a hexadecimal hash string, as run_tool(), list_jobs() and
+            get_job_details(dataset_id) report it
+
+    Returns:
+        GalaxyResult with job_id and cancelled in data field. cancelled is False when the job
+        had already ended, and then nothing was changed
+    """
+    if not _is_encoded_id(job_id):
+        raise ValueError(_not_a_galaxy_id("Job", job_id, "list_jobs()"))
+    gi: GalaxyInstance = ensure_connected()["gi"]
+    try:
+        cancelled = gi.jobs.cancel_job(job_id)
+    except Exception as e:
+        raise ValueError(_job_lookup_failed(job_id, e, action="Cancel job")) from e
+    return GalaxyResult(
+        data={"job_id": job_id, "cancelled": cancelled},
+        success=True,
+        message=f"Cancelled job '{job_id}'"
+        if cancelled
+        else f"Job '{job_id}' had already ended; nothing was changed",
+    )
+
+
 # Appended to a 400 from the job index. Quoted by the TypeScript op, so change both.
 _LIST_JOBS_BAD_FILTER = (
     "Galaxy could not read one of the filters: history_id has to be an encoded id, the "
@@ -4483,6 +4512,59 @@ def get_dataset_details(
                 "Make sure the dataset exists and you have permission to view it."
             ) from e
         raise ValueError(format_error("Get dataset details", e, {"dataset_id": dataset_id})) from e
+
+
+_UPDATED_DATASET_KEYS = ("id", "hid", "name", "history_id", "state", "deleted", "purged")
+
+
+@mcp.tool(tags={"datasets", "write", "core"})
+def update_dataset(
+    dataset_id: str, name: str | None = None, deleted: bool | None = None
+) -> GalaxyResult:
+    """
+    Rename, delete or restore a dataset.
+
+    A deleted dataset can be restored until Galaxy purges its data. Deleting every output of
+    a job that has not finished also cancels that job.
+
+    Args:
+        dataset_id: Galaxy dataset ID, not a collection's - a hexadecimal hash string
+        name: New name for the dataset (optional)
+        deleted: If True, delete the dataset; if False, restore a deleted one (optional)
+
+    Returns:
+        GalaxyResult with the dataset's id, hid, name, history_id, state, deleted and purged
+        as they are now in data field
+    """
+    if name is None and deleted is None:
+        raise ValueError("No fields provided to update. Pass at least one of: name, deleted.")
+    if name is not None and not name.strip():
+        raise ValueError("name is empty. Nothing was sent to Galaxy.")
+    if not _is_encoded_id(dataset_id):
+        raise ValueError(_not_a_galaxy_id("Dataset", dataset_id, "get_history_contents()"))
+
+    gi: GalaxyInstance = ensure_connected()["gi"]
+    updates: dict[str, Any] = {"name": name, "deleted": deleted}
+    updates = {k: v for k, v in updates.items() if v is not None}
+    try:
+        # Galaxy updates a dataset through its history, so the read finds which one that is.
+        before = gi.datasets.show_dataset(dataset_id)
+        purged = before.get("purged")
+        if not (purged and deleted is False):
+            updated = gi.histories.update_dataset(before["history_id"], dataset_id, **updates)
+    except Exception as e:
+        raise ValueError(format_error("Update dataset", e, {"dataset_id": dataset_id})) from e
+    # Galaxy would clear the deleted flag and leave a dataset with no data behind it.
+    if purged and deleted is False:
+        raise ValueError(
+            f"Dataset '{before['name']}' was purged: its data is gone and cannot be restored. "
+            "Nothing was changed."
+        )
+    return GalaxyResult(
+        data={key: updated.get(key) for key in _UPDATED_DATASET_KEYS},
+        success=True,
+        message=f"Updated dataset '{before['name']}' ({', '.join(updates)})",
+    )
 
 
 # A collection names its elements once each. The cap is ours, not Galaxy's, which has none:

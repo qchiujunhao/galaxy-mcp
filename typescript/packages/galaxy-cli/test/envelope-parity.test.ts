@@ -331,6 +331,9 @@ const EXIT_CODES: Record<string, number> = {
   "run_user_tool/refused_with_a_reply_about_credentials": 64,
   "search_tools_by_name/negative_offset": 64,
   "start_file_upload/refused_by_galaxy": 64,
+  "update_dataset/nothing_to_update": 64,
+  "update_dataset/blank_name": 64,
+  "update_dataset/restore_after_purge": 64,
   "update_history/every_field_null": 64,
   "update_history/nothing_to_update": 64,
   "update_history/refused_by_galaxy": 64,
@@ -344,6 +347,8 @@ const EXIT_CODES: Record<string, number> = {
   "update_page/page_changed_since_read": 64,
   "run_tool/purpose_over_300_characters": 64,
   // EX_NOINPUT 66 -- not_found: a 404, or an id nothing answers to
+  "cancel_job/job_id_malformed": 66,
+  "cancel_job/not_found": 66,
   "cancel_workflow_invocation/not_found": 66,
   "create_collection/dataset_not_found": 66,
   "delete_user_tool/not_found": 66,
@@ -375,6 +380,8 @@ const EXIT_CODES: Record<string, number> = {
   "import_workflow_from_iwc/no_such_trs_id": 66,
   "list_page_revisions/not_found": 66,
   "revert_page_revision/not_found": 66,
+  "update_dataset/not_an_id": 66,
+  "update_dataset/not_found": 66,
   "update_page/not_found": 66,
   "update_purpose/no_such_history": 66,
   "update_page/read_not_found": 66,
@@ -409,6 +416,7 @@ const EXIT_CODES: Record<string, number> = {
   // EX_PROTOCOL 76 -- version: the server is too old and nothing was sent
   "create_page/galaxy_too_old": 76,
   // EX_NOPERM 77 -- auth: a 401 or a 403
+  "cancel_job/permission_denied": 77,
   "create_collection/history_not_accessible": 77,
   "delete_user_tool/permission_denied_with_an_empty_body": 77,
   "extract_workflow_from_history/history_not_accessible": 77,
@@ -421,6 +429,7 @@ const EXIT_CODES: Record<string, number> = {
   "list_pages/permission_denied": 77,
   "run_tool/permission_denied": 77,
   "run_user_tool/lookup_refused": 77,
+  "update_dataset/refused_by_galaxy": 77,
   "upload_file/history_lookup_unauthorized": 77,
 };
 

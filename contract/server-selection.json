@@ -107,6 +107,7 @@
   "tools": {
     "description": "What each tool does with Galaxy. read and write take server; a write that names none is refused. none never reaches Galaxy, so it takes no server and its result names none. Writing a local file (download_dataset) is not a write. connect, which makes connections, is not listed.",
     "use": {
+      "cancel_job": "write",
       "cancel_workflow_invocation": "write",
       "create_collection": "write",
       "create_history": "write",
@@ -160,6 +161,7 @@
       "show_histories": "read",
       "show_history": "read",
       "start_file_upload": "write",
+      "update_dataset": "write",
       "update_history": "write",
       "update_purpose": "write",
       "update_page": "write",
