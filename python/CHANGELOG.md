@@ -62,6 +62,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and answers with its id, hid, name, history_id, state, deleted and purged. It never purges.
   Restoring a dataset whose data was purged is refused, since Galaxy would clear the flag and
   leave a dataset without data.
+- `get_histories` takes `deleted`: true lists the deleted histories instead, so one can be found by
+  name and restored with `update_history`.
 - `create_collection` groups datasets already in a history into a new `list`, `paired` or
   `list:paired` collection (`POST /api/histories/{id}/contents`), so reads uploaded one file
   at a time can go to a workflow or a batch tool run as one input. Each element is an object:

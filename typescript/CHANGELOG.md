@@ -197,6 +197,11 @@ to be filled in. A repeat shows only the instances the tool starts with, often n
 always one: `parameters` describes the params for adding one. The same change as the Python server's,
 held to the same golden envelopes.
 
+### `get_histories` can list the deleted histories
+
+`get_histories` takes `deleted`: true lists the deleted histories instead of the others, so one can be
+found by name and restored with `update_history`.
+
 ### `create_collection`: datasets in a history, as one collection
 
 A new write operation on both servers over `POST /api/histories/{id}/contents`, the request

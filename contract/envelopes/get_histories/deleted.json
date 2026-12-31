@@ -1,0 +1,14 @@
+{
+  "data": [
+    {
+      "id": "hB",
+      "name": "B",
+      "deleted": true,
+      "purged": false
+    }
+  ],
+  "success": true,
+  "message": "Retrieved 1 histories",
+  "count": 1,
+  "pagination": null
+}

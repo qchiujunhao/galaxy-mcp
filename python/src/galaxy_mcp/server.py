@@ -3375,7 +3375,7 @@ def get_user() -> GalaxyResult:
 
 @mcp.tool(tags={"histories", "read", "core"})
 def get_histories(
-    limit: int | None = None, offset: int = 0, name: str | None = None
+    limit: int | None = None, offset: int = 0, name: str | None = None, deleted: bool = False
 ) -> GalaxyResult:
     """
     Get list of user's histories with optional pagination and filtering.
@@ -3395,6 +3395,8 @@ def get_histories(
         name: Return only histories with exactly this name. The match is exact and
               case-sensitive, not a substring: name="RNA" does not match
               "RNA-seq analysis".
+        deleted: If True, list the deleted histories instead, for example to find one to
+                 restore. One that is also purged cannot be restored.
 
     Returns:
         GalaxyResult with:
@@ -3438,7 +3440,7 @@ def get_histories(
         # two counted two matches where one history matched. Fetching the matches and
         # windowing them here is also one request rather than two, because the count
         # this tool has to report was already an unpaged fetch of the same thing.
-        matching = gi.histories.get_histories(name=name) or []
+        matching = gi.histories.get_histories(name=name, deleted=deleted) or []
 
         # If pagination is used, describe the window
         if limit is not None:
