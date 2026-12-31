@@ -4379,14 +4379,14 @@ def _names_a_collection(gi: GalaxyInstance, dataset_id: str) -> str | None:
         collection = gi.dataset_collections.show_dataset_collection(
             dataset_id, instance_type="history"
         )
+        return (
+            f"The ID '{dataset_id}' is a dataset collection, not a dataset. "
+            f"Collection name: '{collection.get('name', 'Unknown')}'. "
+            "Use get_collection_details(collection_id) to inspect dataset "
+            "collections and their members."
+        )
     except Exception:
         return None
-    return (
-        f"The ID '{dataset_id}' is a dataset collection, not a dataset. "
-        f"Collection name: '{collection.get('name', 'Unknown')}'. "
-        "Use get_collection_details(collection_id) to inspect dataset "
-        "collections and their members."
-    )
 
 
 @mcp.tool(tags={"datasets", "read", "core"})
@@ -4522,11 +4522,12 @@ def update_dataset(
     """
     Rename, delete or restore a dataset.
 
-    A deleted dataset can be restored until Galaxy purges its data. Deleting every output of
-    a job that has not finished also cancels that job, which leaves no data to restore.
+    A deleted dataset can be restored until Galaxy purges its data. Deleting every output
+    dataset of a job that has not finished also cancels that job, which leaves no data to restore.
 
     Args:
-        dataset_id: Galaxy dataset ID, not a collection's - a hexadecimal hash string
+        dataset_id: Galaxy dataset ID - a hexadecimal hash string. Not a collection's, which can
+            also be the ID of an unrelated dataset
         name: New name for the dataset (optional)
         deleted: If True, delete the dataset; if False, restore a deleted one (optional)
 
@@ -4551,18 +4552,16 @@ def update_dataset(
         if a_collection := _names_a_collection(gi, dataset_id):
             raise ValueError(a_collection) from e
         raise ValueError(format_error("Update dataset", e, {"dataset_id": dataset_id})) from e
-    purged = before.get("purged")
-    try:
-        if not (purged and deleted is False):
-            updated = gi.histories.update_dataset(before["history_id"], dataset_id, **updates)
-    except Exception as e:
-        raise ValueError(format_error("Update dataset", e, {"dataset_id": dataset_id})) from e
     # Galaxy would clear the deleted flag and leave a dataset with no data behind it.
-    if purged and deleted is False:
+    if before.get("purged") and deleted is False:
         raise ValueError(
             f"Dataset '{before['name']}' was purged: its data is gone and cannot be restored. "
             "Nothing was changed."
         )
+    try:
+        updated = gi.histories.update_dataset(before["history_id"], dataset_id, **updates)
+    except Exception as e:
+        raise ValueError(format_error("Update dataset", e, {"dataset_id": dataset_id})) from e
     done = [] if name is None else ["renamed"]
     if deleted is not None:
         done.append("deleted" if deleted else "restored")

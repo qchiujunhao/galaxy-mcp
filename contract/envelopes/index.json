@@ -4253,7 +4253,7 @@
     {
       "tool": "update_dataset",
       "case": "is_a_collection",
-      "note": "the read finds no dataset under a collection's id, and nothing is changed",
+      "note": "a collection's id that no dataset shares: the read fails, and nothing is changed",
       "outcome": "failure",
       "input": {
         "dataset_id": "c0000001",

@@ -2001,7 +2001,7 @@
         "properties": {
           "dataset_id": {
             "type": "string",
-            "description": "Galaxy dataset ID, not a collection's - a hexadecimal hash string"
+            "description": "Galaxy dataset ID - a hexadecimal hash string. Not a collection's, which can\nalso be the ID of an unrelated dataset"
           },
           "name": {
             "anyOf": [
