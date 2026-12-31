@@ -33,9 +33,9 @@ export const cancelJobOp: Operation<typeof input, CancelledJob> = {
   name: "cancel_job",
   domain: "jobs",
   summary:
-    "Cancel a job that has not finished. Its outputs are deleted, and Galaxy shows the cancelled " +
-    "job's state as deleted. If cancelled is false, the job had already ended and nothing was " +
-    "changed.",
+    "Cancel a job. Its outputs are deleted, also those of a skipped or stopped job, and Galaxy " +
+    "shows the job's state as deleting, then deleted. If cancelled is false, the job had already " +
+    "ended as ok, error or deleted, and nothing was changed.",
   input,
   readOnly: false,
   destructive: true,

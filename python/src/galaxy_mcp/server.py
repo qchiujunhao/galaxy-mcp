@@ -4240,8 +4240,8 @@ def get_job_logs(job_id: str, log_bytes: int = JOB_LOG_BYTES) -> GalaxyResult:
 @mcp.tool(tags={"jobs", "write", "core"})
 def cancel_job(job_id: str) -> GalaxyResult:
     """
-    Cancel a job that has not finished. Its outputs are deleted, and Galaxy shows the cancelled
-    job's state as deleted.
+    Cancel a job. Its outputs are deleted, also those of a skipped or stopped job, and Galaxy
+    shows the job's state as deleting, then deleted.
 
     Args:
         job_id: Galaxy job ID - a hexadecimal hash string, as run_tool(), list_jobs() and
@@ -4249,7 +4249,7 @@ def cancel_job(job_id: str) -> GalaxyResult:
 
     Returns:
         GalaxyResult with job_id and cancelled in data field. If cancelled is False, the job
-        had already ended and nothing was changed
+        had already ended as ok, error or deleted, and nothing was changed
     """
     if not _is_encoded_id(job_id):
         raise ValueError(_not_a_galaxy_id("Job", job_id, "list_jobs()"))
