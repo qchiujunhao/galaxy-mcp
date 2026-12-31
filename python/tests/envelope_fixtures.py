@@ -3182,8 +3182,8 @@ def dataset_mutation_cases(add: AddCase) -> None:
     add(
         "update_dataset",
         "renamed",
-        "the history comes from the read, the message names the dataset as it was before, and "
-        "of Galaxy's long record only the fields that identify the dataset and its state stay",
+        "the history comes from the read, and of Galaxy's long record only the fields that "
+        "identify the dataset and its state stay",
         {"dataset_id": "d0000001", "name": "counts", "deleted": None},
         lambda: update_dataset_fn("d0000001", name="counts", deleted=None),
         [
@@ -3216,6 +3216,18 @@ def dataset_mutation_cases(add: AddCase) -> None:
         [
             route("/api/datasets/d0000001", {**before, "deleted": True}),
             route(write, before, method="PUT", json_body={"deleted": False}),
+        ],
+    )
+    cancelled = {**before, "state": "discarded"}
+    add(
+        "update_dataset",
+        "restored_without_data",
+        "an output of a cancelled job comes back empty, and the message says so",
+        {"dataset_id": "d0000001", "deleted": False},
+        lambda: update_dataset_fn("d0000001", deleted=False),
+        [
+            route("/api/datasets/d0000001", {**cancelled, "deleted": True}),
+            route(write, cancelled, method="PUT", json_body={"deleted": False}),
         ],
     )
 
@@ -5883,6 +5895,19 @@ def refusal_cases(add: AddFailure) -> None:
             route(
                 "/api/dataset_collections/c0001",
                 {"id": "c0001", "name": "My collection", "collection_type": "list"},
+            ),
+        ],
+    )
+    add(
+        "update_dataset",
+        "is_a_collection",
+        "the read finds no dataset under a collection's id, and nothing is changed",
+        {"dataset_id": "c0000001", "deleted": True},
+        [
+            fail("/api/datasets/c0000001", 404, MISSING),
+            route(
+                "/api/dataset_collections/c0000001",
+                {"id": "c0000001", "name": "My collection", "collection_type": "list"},
             ),
         ],
     )

@@ -4066,6 +4066,22 @@ def list_jobs(
         raise ValueError(base) from e
 
 
+def _names_a_collection(gi: GalaxyInstance, dataset_id: str) -> str | None:
+    """What to say when an id that could not be read as a dataset is a collection's."""
+    try:
+        collection = gi.dataset_collections.show_dataset_collection(
+            dataset_id, instance_type="history"
+        )
+    except Exception:
+        return None
+    return (
+        f"The ID '{dataset_id}' is a dataset collection, not a dataset. "
+        f"Collection name: '{collection.get('name', 'Unknown')}'. "
+        "Use get_collection_details(collection_id) to inspect dataset "
+        "collections and their members."
+    )
+
+
 @mcp.tool(tags={"datasets", "read", "core"})
 def get_dataset_details(
     dataset_id: str, include_preview: bool = True, preview_lines: int = 10
@@ -4167,28 +4183,8 @@ def get_dataset_details(
         )
 
     except Exception as e:
-        # If show_dataset failed, check if this might be a collection ID
-        # by attempting to retrieve it as a collection
-        try:
-            collection_info = gi.dataset_collections.show_dataset_collection(
-                dataset_id, instance_type="history"
-            )
-            # If we successfully retrieved it as a collection, that's the issue
-            raise ValueError(
-                f"The ID '{dataset_id}' is a dataset collection, not a dataset. "
-                f"Collection name: '{collection_info.get('name', 'Unknown')}'. "
-                "Use get_collection_details(collection_id) to inspect dataset "
-                "collections and their members."
-            ) from e
-        except ValueError:
-            # Re-raise the ValueError we just created above
-            raise
-        except Exception:
-            # Not a collection either (show_dataset_collection failed),
-            # so fall through to re-raise the original dataset error
-            pass
-
-        # Original error - not a collection
+        if a_collection := _names_a_collection(gi, dataset_id):
+            raise ValueError(a_collection) from e
         if _is_not_found(e):
             raise ValueError(
                 f"Dataset ID '{dataset_id}' not found. "
@@ -4230,9 +4226,14 @@ def update_dataset(
     updates: dict[str, Any] = {"name": name, "deleted": deleted}
     updates = {k: v for k, v in updates.items() if v is not None}
     try:
-        # Galaxy updates a dataset through its history, so the read finds which one that is.
+        # Older Galaxies update a dataset only through its history, which the read finds.
         before = gi.datasets.show_dataset(dataset_id)
-        purged = before.get("purged")
+    except Exception as e:
+        if a_collection := _names_a_collection(gi, dataset_id):
+            raise ValueError(a_collection) from e
+        raise ValueError(format_error("Update dataset", e, {"dataset_id": dataset_id})) from e
+    purged = before.get("purged")
+    try:
         if not (purged and deleted is False):
             updated = gi.histories.update_dataset(before["history_id"], dataset_id, **updates)
     except Exception as e:
@@ -4246,10 +4247,12 @@ def update_dataset(
     done = [] if name is None else ["renamed"]
     if deleted is not None:
         done.append("deleted" if deleted else "restored")
+    message = f"Updated dataset '{updated.get('name')}' ({', '.join(done)})"
+    # The state a cancelled job's outputs have: restoring one brings back an empty dataset.
+    if deleted is False and updated.get("state") == "discarded":
+        message += ". Galaxy holds no data for it"
     return GalaxyResult(
-        data={key: updated.get(key) for key in _UPDATED_DATASET_KEYS},
-        success=True,
-        message=f"Updated dataset '{updated.get('name')}' ({', '.join(done)})",
+        data={key: updated.get(key) for key in _UPDATED_DATASET_KEYS}, success=True, message=message
     )
 
 
