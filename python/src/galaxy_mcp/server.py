@@ -4237,7 +4237,7 @@ def update_dataset(
     Rename, delete or restore a dataset.
 
     A deleted dataset can be restored until Galaxy purges its data. Deleting every output of
-    a job that has not finished also cancels that job.
+    a job that has not finished also cancels that job, which leaves no data to restore.
 
     Args:
         dataset_id: Galaxy dataset ID, not a collection's - a hexadecimal hash string
@@ -4272,10 +4272,13 @@ def update_dataset(
             f"Dataset '{before['name']}' was purged: its data is gone and cannot be restored. "
             "Nothing was changed."
         )
+    done = [] if name is None else ["renamed"]
+    if deleted is not None:
+        done.append("deleted" if deleted else "restored")
     return GalaxyResult(
         data={key: updated.get(key) for key in _UPDATED_DATASET_KEYS},
         success=True,
-        message=f"Updated dataset '{before['name']}' ({', '.join(updates)})",
+        message=f"Updated dataset '{before['name']}' ({', '.join(done)})",
     )
 
 
