@@ -315,6 +315,7 @@ const EXIT_CODES: Record<string, number> = {
   "update_dataset/nothing_to_update": 64,
   "update_dataset/blank_name": 64,
   "update_dataset/restore_after_purge": 64,
+  "update_dataset/is_a_collection": 64,
   "update_history/every_field_null": 64,
   "update_history/nothing_to_update": 64,
   "update_history/refused_by_galaxy": 64,
