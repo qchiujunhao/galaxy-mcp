@@ -523,6 +523,11 @@
             ],
             "default": null,
             "description": "Return only histories with exactly this name. The match is exact and\n  case-sensitive, not a substring: name=\"RNA\" does not match\n  \"RNA-seq analysis\"."
+          },
+          "deleted": {
+            "default": false,
+            "type": "boolean",
+            "description": "If True, list the deleted histories instead, for example to find one to\n     restore. One that is also purged cannot be restored."
           }
         },
         "type": "object"

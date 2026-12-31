@@ -962,6 +962,25 @@ def cases() -> list[Case]:  # noqa: PLR0915 -- a flat table reads better than he
         lambda: get_histories_fn(limit=10, offset=0),
         [route("/api/histories", [])],
     )
+    # The query decides which of the two lists Galaxy answers with, so this passes only if
+    # the argument reached it.
+    add(
+        "get_histories",
+        "deleted",
+        "the deleted histories, asked for in the query",
+        {"deleted": True, "name": "B"},
+        lambda: get_histories_fn(deleted=True, name="B"),
+        [
+            route(
+                "/api/histories",
+                [
+                    {"id": "hA", "name": "A", "deleted": True, "purged": False},
+                    {"id": "hB", "name": "B", "deleted": True, "purged": False},
+                ],
+                query={"q": "deleted", "qv": "True"},
+            )
+        ],
+    )
     # Two histories, one of them named B: the window has to be cut from the matches,
     # or page one of name="B" answers with A's window -- empty, and claiming there is
     # more -- and the page after it counts a match that was never there.

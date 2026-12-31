@@ -412,7 +412,7 @@ class TestSharedPaginationWording:
     def test_get_histories_page_reads_like_the_others(self, mock_galaxy_instance):
         everything = self._histories(25)
         mock_galaxy_instance.histories.get_histories.side_effect = (
-            lambda limit=None, offset=0, name=None: (
+            lambda limit=None, offset=0, name=None, deleted=False: (
                 everything[offset : offset + limit] if limit is not None else everything
             )
         )
@@ -429,7 +429,7 @@ class TestSharedPaginationWording:
     def test_get_histories_last_page(self, mock_galaxy_instance):
         everything = self._histories(25)
         mock_galaxy_instance.histories.get_histories.side_effect = (
-            lambda limit=None, offset=0, name=None: (
+            lambda limit=None, offset=0, name=None, deleted=False: (
                 everything[offset : offset + limit] if limit is not None else everything
             )
         )
@@ -446,7 +446,7 @@ class TestSharedPaginationWording:
     def test_get_histories_past_the_end(self, mock_galaxy_instance):
         everything = self._histories(5)
         mock_galaxy_instance.histories.get_histories.side_effect = (
-            lambda limit=None, offset=0, name=None: (
+            lambda limit=None, offset=0, name=None, deleted=False: (
                 everything[offset : offset + limit] if limit is not None else everything
             )
         )

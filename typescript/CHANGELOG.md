@@ -84,6 +84,11 @@ and a malformed history id for `list_jobs`. Lookups by job or invocation id stil
 400 as `not_found` and exit 66, such as `get_job_details`, `get_job_logs` and `get_invocations` for
 a single invocation. The exit-code table that `gxy skill` prints has been updated.
 
+### `get_histories` can list the deleted histories
+
+`get_histories` takes `deleted`: true lists the deleted histories instead of the others, so one can be
+found by name and restored with `update_history`.
+
 ### `create_collection`: datasets in a history, as one collection
 
 A new write operation on both servers over `POST /api/histories/{id}/contents`, the request

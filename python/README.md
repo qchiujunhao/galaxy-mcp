@@ -278,7 +278,7 @@ editable markdown, which is what it is for.
 
 ### Histories
 
-- `get_histories`: List histories, optionally filtered by name
+- `get_histories`: List histories, or the deleted ones, optionally filtered by name
 - `list_history_ids`: A compact id-and-name list, for when you just need an id; 100 per page
 - `get_history_details`: One history's metadata and item counts, without its contents
 - `get_history_contents`: The datasets and collections inside a history
