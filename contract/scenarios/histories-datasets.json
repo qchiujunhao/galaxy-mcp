@@ -1000,7 +1000,63 @@
             {"path": "message", "equals": "Updated dataset '${run.tag}-after' (restored)"}
           ]
         },
+        {
+          "verify": {"dataset": "${d.id}"},
+          "expect": [{"path": "deleted", "equals": false}]
+        },
         {"verify": {"dataset_text": "${d.id}"}, "expect": [{"path": "content", "equals": "a\n"}]}
+      ]
+    },
+    {
+      "id": "datasets.update.output_of_waiting_job",
+      "note": "Deleting the only output of a job that has not ended cancels the job, and restoring that output says that it holds no data. Cut1 fails on a column list that is not one, so Galaxy pauses the cat1 job after it, and that job waits for as long as the test needs.",
+      "requires": {"tools": ["Cut1", "cat1"]},
+      "fixtures": [
+        {"as": "h", "history": {}},
+        {"as": "d", "dataset": {"history": "${h.id}", "content": "1\n"}},
+        {"as": "wf", "workflow": {"file": "cut1-fails-cat1.ga"}}
+      ],
+      "steps": [
+        {
+          "call": "invoke_workflow",
+          "args": {
+            "workflow_id": "${wf.id}",
+            "history_id": "${h.id}",
+            "inputs": {"0": {"src": "hda", "id": "${d.id}"}}
+          },
+          "save": {"inv": "data.id"}
+        },
+        {
+          "call": "get_invocations",
+          "args": {"invocation_id": "${inv}", "step_details": true},
+          "until": {"expect": [{"path": "data.job_states.paused", "equals": 1}], "timeout": 180, "interval": 3},
+          "save": {"job": "data.steps.2.jobs.0.id"}
+        },
+        {
+          "call": "get_job_details",
+          "args": {"job_id": "${job}"},
+          "save": {"out": "data.job.outputs.out_file1.id"}
+        },
+        {
+          "call": "update_dataset",
+          "args": {"dataset_id": "${out}", "deleted": true},
+          "expect": [{"path": "data.deleted", "equals": true}]
+        },
+        {
+          "call": "get_job_details",
+          "args": {"job_id": "${job}"},
+          "until": {"expect": [{"path": "data.job.state", "equals": "deleted"}], "timeout": 60, "interval": 2},
+          "expect": [{"path": "data.job.state", "equals": "deleted"}]
+        },
+        {
+          "call": "update_dataset",
+          "args": {"dataset_id": "${out}", "deleted": false},
+          "expect": [
+            {"path": "data.state", "equals": "discarded"},
+            {"path": "data.deleted", "equals": false},
+            {"path": "message", "contains": "(restored). Galaxy holds no data for it"}
+          ]
+        }
       ]
     },
     {
