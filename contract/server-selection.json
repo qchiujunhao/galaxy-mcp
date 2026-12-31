@@ -127,6 +127,7 @@
       "show_datasets": "read",
       "show_histories": "read",
       "show_history": "read",
+      "update_dataset": "write",
       "update_history": "write",
       "update_page": "write",
       "upload_file": "write",

@@ -1,8 +1,8 @@
 {
   "$comment": "Generated golden envelopes from the Python MCP server -- do not edit by hand. Regenerate with `uv run python -m tests.envelope_fixtures`. `input` is spelled in the server's own parameter names, which is what the MCP wire takes. A case whose `outcome` is \"failure\" pins the tool result a failed call answers with instead of an envelope.",
   "source": "python/src/galaxy_mcp/server.py",
-  "caseCount": 318,
-  "failureCaseCount": 114,
+  "caseCount": 327,
+  "failureCaseCount": 120,
   "cases": [
     {
       "tool": "search_tools_by_name",
@@ -1794,6 +1794,44 @@
       "replies": "update_history/several_fields.galaxy.json"
     },
     {
+      "tool": "update_dataset",
+      "case": "renamed",
+      "note": "the history comes from the read, the message names the dataset as it was before, and of Galaxy's long record only the fields that identify the dataset and its state stay",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000001",
+        "name": "counts",
+        "deleted": null
+      },
+      "envelope": "update_dataset/renamed.json",
+      "replies": "update_dataset/renamed.galaxy.json"
+    },
+    {
+      "tool": "update_dataset",
+      "case": "renamed_and_deleted",
+      "note": "both fields at once",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000001",
+        "name": "old counts",
+        "deleted": true
+      },
+      "envelope": "update_dataset/renamed_and_deleted.json",
+      "replies": "update_dataset/renamed_and_deleted.galaxy.json"
+    },
+    {
+      "tool": "update_dataset",
+      "case": "restored",
+      "note": "deleted=false is a change, not an unset field",
+      "outcome": "success",
+      "input": {
+        "dataset_id": "d0000001",
+        "deleted": false
+      },
+      "envelope": "update_dataset/restored.json",
+      "replies": "update_dataset/restored.galaxy.json"
+    },
+    {
       "tool": "create_collection",
       "case": "list_paired",
       "note": "a pair per sample, nested as Galaxy builds it, and the record trimmed to what to pass on",
@@ -2725,6 +2763,30 @@
       },
       "envelope": "cancel_workflow_invocation/not_found.json",
       "replies": "cancel_workflow_invocation/not_found.galaxy.json"
+    },
+    {
+      "tool": "update_dataset",
+      "case": "not_found",
+      "note": "the read before the change fails, in the words of a bioblend GET",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "d0000777",
+        "deleted": true
+      },
+      "envelope": "update_dataset/not_found.json",
+      "replies": "update_dataset/not_found.galaxy.json"
+    },
+    {
+      "tool": "update_dataset",
+      "case": "refused_by_galaxy",
+      "note": "a dataset the user can read but does not own: the change itself is refused",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "d0000403",
+        "name": "renamed"
+      },
+      "envelope": "update_dataset/refused_by_galaxy.json",
+      "replies": "update_dataset/refused_by_galaxy.galaxy.json"
     },
     {
       "tool": "get_page",
@@ -3804,6 +3866,55 @@
       },
       "envelope": "update_history/nothing_to_update.json",
       "replies": "get_invocations/malformed_id.galaxy.json"
+    },
+    {
+      "tool": "update_dataset",
+      "case": "nothing_to_update",
+      "note": "a null is an unset field, so nothing is sent",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "d0000001",
+        "name": null,
+        "deleted": null
+      },
+      "envelope": "update_dataset/nothing_to_update.json",
+      "replies": "get_invocations/malformed_id.galaxy.json"
+    },
+    {
+      "tool": "update_dataset",
+      "case": "blank_name",
+      "note": "Galaxy would take it and leave a dataset without a name",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "d0000001",
+        "name": " "
+      },
+      "envelope": "update_dataset/blank_name.json",
+      "replies": "get_invocations/malformed_id.galaxy.json"
+    },
+    {
+      "tool": "update_dataset",
+      "case": "not_an_id",
+      "note": "a value that would change the path of the request is never sent",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "../histories/h0001",
+        "deleted": true
+      },
+      "envelope": "update_dataset/not_an_id.json",
+      "replies": "get_invocations/malformed_id.galaxy.json"
+    },
+    {
+      "tool": "update_dataset",
+      "case": "restore_after_purge",
+      "note": "Galaxy would clear the flag on a dataset whose data is gone",
+      "outcome": "failure",
+      "input": {
+        "dataset_id": "d0000001",
+        "deleted": false
+      },
+      "envelope": "update_dataset/restore_after_purge.json",
+      "replies": "update_dataset/restore_after_purge.galaxy.json"
     },
     {
       "tool": "get_dataset_details",

@@ -4197,6 +4197,59 @@ def get_dataset_details(
         raise ValueError(format_error("Get dataset details", e, {"dataset_id": dataset_id})) from e
 
 
+_UPDATED_DATASET_KEYS = ("id", "hid", "name", "history_id", "state", "deleted", "purged")
+
+
+@mcp.tool(tags={"datasets", "write", "core"})
+def update_dataset(
+    dataset_id: str, name: str | None = None, deleted: bool | None = None
+) -> GalaxyResult:
+    """
+    Rename, delete or restore a dataset.
+
+    A deleted dataset can be restored until Galaxy purges its data. Deleting every output of
+    a job that has not finished also cancels that job.
+
+    Args:
+        dataset_id: Galaxy dataset ID, not a collection's - a hexadecimal hash string
+        name: New name for the dataset (optional)
+        deleted: If True, delete the dataset; if False, restore a deleted one (optional)
+
+    Returns:
+        GalaxyResult with the dataset's id, hid, name, history_id, state, deleted and purged
+        as they are now in data field
+    """
+    if name is None and deleted is None:
+        raise ValueError("No fields provided to update. Pass at least one of: name, deleted.")
+    if name is not None and not name.strip():
+        raise ValueError("name is empty. Nothing was sent to Galaxy.")
+    if not _is_encoded_id(dataset_id):
+        raise ValueError(_not_a_galaxy_id("Dataset", dataset_id, "get_history_contents()"))
+
+    gi: GalaxyInstance = ensure_connected()["gi"]
+    updates: dict[str, Any] = {"name": name, "deleted": deleted}
+    updates = {k: v for k, v in updates.items() if v is not None}
+    try:
+        # Galaxy updates a dataset through its history, so the read finds which one that is.
+        before = gi.datasets.show_dataset(dataset_id)
+        purged = before.get("purged")
+        if not (purged and deleted is False):
+            updated = gi.histories.update_dataset(before["history_id"], dataset_id, **updates)
+    except Exception as e:
+        raise ValueError(format_error("Update dataset", e, {"dataset_id": dataset_id})) from e
+    # Galaxy would clear the deleted flag and leave a dataset with no data behind it.
+    if purged and deleted is False:
+        raise ValueError(
+            f"Dataset '{before['name']}' was purged: its data is gone and cannot be restored. "
+            "Nothing was changed."
+        )
+    return GalaxyResult(
+        data={key: updated.get(key) for key in _UPDATED_DATASET_KEYS},
+        success=True,
+        message=f"Updated dataset '{before['name']}' ({', '.join(updates)})",
+    )
+
+
 # A collection names its elements once each. The cap is ours, not Galaxy's, which has none:
 # it covers a sequencing run's samples without one call building a huge payload.
 MAX_COLLECTION_ELEMENTS = 500

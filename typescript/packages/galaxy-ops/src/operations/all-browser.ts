@@ -8,6 +8,7 @@ import "./list-history-ids";
 import "./get-history-details";
 import "./create-history";
 import "./get-dataset-details";
+import "./update-dataset";
 import "./get-collection-details";
 import "./create-collection";
 import "./get-history-contents";
