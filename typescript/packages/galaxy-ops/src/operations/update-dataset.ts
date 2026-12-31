@@ -4,6 +4,7 @@ import { GalaxyNotFoundError, GalaxyValidationError, httpError } from "../errors
 import { legacyPut } from "../legacy";
 import { pyStrip } from "../python-str";
 import { isEncodedId, notAGalaxyId } from "./encoded-id";
+import { notADataset } from "./get-dataset-details";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, Operation } from "./types";
 
@@ -38,11 +39,11 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedDataset> {
     throw new GalaxyNotFoundError(notAGalaxyId("Dataset", i.datasetId, "get_history_contents()"));
   }
 
-  // Galaxy updates a dataset through its history, so the read finds which one that is.
+  // Older Galaxies update a dataset only through its history, which the read finds.
   const { data, error, response } = await ctx.client.GET("/api/datasets/{dataset_id}", {
     params: { path: { dataset_id: i.datasetId } },
   });
-  if (error || !data) throw httpError(response, error);
+  if (error || !data) throw await notADataset(ctx, i.datasetId, httpError(response, error));
   const before = data as UpdatedDataset;
   // Galaxy would clear the deleted flag and leave a dataset with no data behind it.
   if (before.purged && i.deleted === false) {
@@ -76,10 +77,12 @@ export const updateDatasetOp: Operation<typeof input, UpdatedDataset> = {
   readOnly: false,
   destructive: true,
   run,
-  project: ({ name }, i) => {
+  project: ({ name, state }, i) => {
     const done = i.name == null ? [] : ["renamed"];
     if (i.deleted != null) done.push(i.deleted ? "deleted" : "restored");
-    return { message: `Updated dataset '${name}' (${done.join(", ")})` };
+    // The state a cancelled job's outputs have: restoring one brings back an empty dataset.
+    const empty = i.deleted === false && state === "discarded" ? ". Galaxy holds no data for it" : "";
+    return { message: `Updated dataset '${name}' (${done.join(", ")})${empty}` };
   },
   // server.py, update_dataset: one handler around a bioblend read and a bioblend write.
   failure: {

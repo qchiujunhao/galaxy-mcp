@@ -1,0 +1,15 @@
+{
+  "data": {
+    "id": "d0000001",
+    "hid": 7,
+    "name": "data 7",
+    "history_id": "h0000001",
+    "state": "discarded",
+    "deleted": false,
+    "purged": false
+  },
+  "success": true,
+  "message": "Updated dataset 'data 7' (restored). Galaxy holds no data for it",
+  "count": null,
+  "pagination": null
+}

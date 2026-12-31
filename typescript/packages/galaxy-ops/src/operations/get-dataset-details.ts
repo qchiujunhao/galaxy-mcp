@@ -203,7 +203,7 @@ async function previewFor(
  * for a dataset that was never the thing they had. The probe is best-effort on both sides: a
  * probe that fails leaves the original failure to speak.
  */
-async function notADataset(
+export async function notADataset(
   ctx: GalaxyContext,
   datasetId: string,
   failure: Error,
