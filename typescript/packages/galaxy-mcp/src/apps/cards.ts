@@ -62,10 +62,12 @@ export const historiesCard: CardSpec = {
   title: "Galaxy histories",
   pageTool: "get_histories",
   openTool: "get_histories",
-  keep: ["name"],
+  keep: ["name", "deleted"],
   read: `(page, kept) => ({
     ...(${paged("page.data")})(page),
-    scope: kept.name !== undefined && kept.name !== null ? "Named \\u201c" + kept.name + "\\u201d" : "Your histories",
+    scope: kept.name !== undefined && kept.name !== null
+      ? (kept.deleted ? "Deleted, named" : "Named") + " \\u201c" + kept.name + "\\u201d"
+      : kept.deleted ? "Deleted histories" : "Your histories",
   })`,
   row: `(history) => ({
     name: history.name || "Unnamed history",
@@ -75,7 +77,7 @@ export const historiesCard: CardSpec = {
       typeof history.count === "number" ? history.count + (history.count === 1 ? " item" : " items") : "",
     ],
   })`,
-  empty: "No histories yet.",
+  empty: "No histories to show.",
 };
 
 export const historyCard: CardSpec = {

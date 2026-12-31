@@ -777,6 +777,19 @@ describe("the histories card", () => {
     void card.click("Show more");
     expect(card.sent.at(-1)!.params.arguments).toEqual({ name: "RNA-seq", limit: 20, offset: 1 });
   });
+
+  it("says that it lists deleted histories and keeps to them across pages", async () => {
+    const card = runCard(cardPage(historiesCard));
+    await card.initialize();
+    await card.open({ deleted: true, limit: 1 }, [histories[0]], { total_items: 3, has_next: true, next_offset: 1 });
+    expect(card.scope()).toBe("Deleted histories · Showing 1 of 3");
+    void card.click("Show more");
+    expect(card.sent.at(-1)!.params.arguments).toEqual({ deleted: true, limit: 20, offset: 1 });
+    const named = runCard(cardPage(historiesCard));
+    await named.initialize();
+    await named.open({ name: "RNA-seq", deleted: true }, [histories[0]], null);
+    expect(named.scope()).toContain("Deleted, named “RNA-seq”");
+  });
 });
 
 describe("an opened dataset", () => {

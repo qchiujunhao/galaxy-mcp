@@ -3126,7 +3126,7 @@ def update_history(
 
     Args:
         history_id: The ID of the history to update. Obtain this from get_histories()
-                    or list_history_ids().
+                    or list_history_ids(); a deleted one from get_histories(deleted=True).
         name: New name for the history (optional).
         annotation: New annotation/description text for the history (optional).
         tags: New list of tags for the history (optional). Replaces any existing tags.
@@ -3378,7 +3378,7 @@ def get_histories(
     limit: int | None = None, offset: int = 0, name: str | None = None, deleted: bool = False
 ) -> GalaxyResult:
     """
-    Get list of user's histories with optional pagination and filtering.
+    List the user's histories, or the deleted ones, with optional pagination and filtering.
 
     Histories are Galaxy's primary organizational unit - each contains datasets,
     collections, and records of analyses. Most operations require a history_id.

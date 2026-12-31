@@ -12,7 +12,7 @@ export type UpdatedHistory = PutJson<"/api/histories/{history_id}">;
 // spells "leave this alone" as an explicit null gets an update there and a refused call
 // here. The wire is what carries them, and JSON says null where Python says None.
 const input = {
-  historyId: z.string().describe("History id to update"),
+  historyId: z.string().describe("History id to update; get_histories with deleted lists the deleted ones"),
   name: z.string().nullish().describe("New name"),
   annotation: z.string().nullish().describe("New annotation"),
   tags: z.array(z.string()).nullish().describe("New tags (replaces existing)"),
