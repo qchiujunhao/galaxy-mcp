@@ -956,6 +956,7 @@
             "history_id": "${h.id}",
             "inputs": {"0": {"src": "hda", "id": "${d.id}"}}
           },
+          "creates": {"invocation": "data.id"},
           "save": {"inv": "data.id"}
         },
         {
