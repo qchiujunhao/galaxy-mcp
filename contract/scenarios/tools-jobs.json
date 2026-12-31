@@ -1,5 +1,5 @@
 {
-  "$comment": "Pack B: connection, server and user info, the tool catalogue (panel, search, details, templates, test cases, citations), running a tool and reading its job, its logs and the job index, and the biocontainer recommender. Every scenario that names Galaxy tools lists them in requires.tools; built-in sample tools only (upload1, cat1, sort1, plus MAF_To_BED1 for citations, Filter1 for a job that writes stdout, Show beginning1 for a declared default and Cut1 for a job that fails).",
+  "$comment": "Pack B: connection, server and user info, the tool catalogue (panel, search, details, templates, test cases, citations), running a tool and reading its job, its logs and the job index, and the biocontainer recommender. Every scenario that names Galaxy tools lists them in requires.tools; built-in sample tools only (upload1, cat1, sort1, plus MAF_To_BED1 for citations, Filter1 for a job that writes stdout and Show beginning1 for a declared default).",
   "pack": "tools-jobs",
   "tools": [
     "connect",
@@ -18,7 +18,6 @@
     "get_job_logs",
     "wait_for_datasets",
     "list_jobs",
-    "cancel_job",
     "recommend_biocontainer"
   ],
   "uncovered": [
@@ -1259,107 +1258,6 @@
             {"path": "failure.sentence", "equals": "packages must contain at least one conda package name"}
           ],
           "divergences": ["live/recommend_biocontainer :: failure.kind :: failure-text-mismatch"]
-        }
-      ]
-    },
-    {
-      "id": "jobs.cancel.waiting",
-      "note": "Cancelling a job that has not ended deletes its outputs and leaves the job deleted, and a second cancel changes nothing. Cut1 fails on a column list that is not one, so Galaxy pauses the cat1 job after it, and that job waits for as long as the test needs.",
-      "requires": {"tools": ["Cut1", "cat1"]},
-      "fixtures": [
-        {"as": "h", "history": {"name": "${run.tag}-tools-jobs"}},
-        {"as": "d", "dataset": {"history": "${h.id}", "content": "1\n"}},
-        {"as": "wf", "workflow": {"file": "cut1-fails-cat1.ga"}}
-      ],
-      "steps": [
-        {
-          "call": "invoke_workflow",
-          "args": {
-            "workflow_id": "${wf.id}",
-            "history_id": "${h.id}",
-            "inputs": {"0": {"src": "hda", "id": "${d.id}"}}
-          },
-          "creates": {"invocation": "data.id"},
-          "save": {"inv": "data.id"}
-        },
-        {
-          "call": "get_invocations",
-          "args": {"invocation_id": "${inv}", "step_details": true},
-          "until": {"expect": [{"path": "data.job_states.paused", "equals": 1}], "timeout": 180, "interval": 3},
-          "expect": [{"path": "data.steps.2.jobs", "length": {"eq": 1}}],
-          "save": {"job": "data.steps.2.jobs.0.id"}
-        },
-        {
-          "call": "get_job_details",
-          "args": {"job_id": "${job}"},
-          "expect": [{"path": "data.job.state", "equals": "paused"}],
-          "save": {"out": "data.job.outputs.out_file1.id"}
-        },
-        {
-          "call": "cancel_job",
-          "args": {"job_id": "${job}"},
-          "expect": [
-            {"path": "data", "equals": {"job_id": "${job}", "cancelled": true}},
-            {"path": "message", "equals": "Cancelled job '${job}'"}
-          ]
-        },
-        {
-          "call": "get_job_details",
-          "args": {"job_id": "${job}"},
-          "until": {"expect": [{"path": "data.job.state", "equals": "deleted"}], "timeout": 60, "interval": 2},
-          "expect": [{"path": "data.job.state", "equals": "deleted"}]
-        },
-        {
-          "verify": {"dataset": "${out}"},
-          "expect": [
-            {"path": "deleted", "equals": true},
-            {"path": "purged", "equals": false}
-          ]
-        },
-        {
-          "call": "cancel_job",
-          "args": {"job_id": "${job}"},
-          "expect": [{"path": "data.cancelled", "equals": false}]
-        }
-      ]
-    },
-    {
-      "id": "jobs.cancel.ended_and_unknown",
-      "note": "A job that has ended is left as it is and the answer says so, and an id Galaxy cannot decode is not found.",
-      "requires": {"tools": ["cat1"]},
-      "fixtures": [
-        {"as": "h", "history": {"name": "${run.tag}-tools-jobs"}},
-        {"as": "d", "dataset": {"history": "${h.id}", "content": "1\n"}}
-      ],
-      "steps": [
-        {
-          "call": "run_tool",
-          "args": {"history_id": "${h.id}", "tool_id": "cat1", "inputs": {"input1": {"src": "hda", "id": "${d.id}"}}},
-          "expect": [{"path": "data.jobs.0.tool_id", "equals": "cat1"}],
-          "save": {"out": "data.outputs.0.id", "job": "data.jobs.0.id"}
-        },
-        {"wait": {"job": "${job}", "state": "ok"}},
-        {
-          "call": "cancel_job",
-          "args": {"job_id": "${job}"},
-          "expect": [
-            {"path": "data.job_id", "equals": "${job}"},
-            {"path": "data.cancelled", "equals": false},
-            {"path": "message", "equals": "Job '${job}' had already ended or was being cancelled; nothing was changed"}
-          ],
-          "parity": "exact"
-        },
-        {
-          "verify": {"dataset": "${out}"},
-          "expect": [{"path": "state", "equals": "ok"}, {"path": "deleted", "equals": false}]
-        },
-        {
-          "call": "cancel_job",
-          "args": {"job_id": "0123456789abcdef"},
-          "outcome": "failure",
-          "expect": [
-            {"path": "failure.sentence", "equals": "Job ID '0123456789abcdef' not found or not accessible. Make sure the job exists and you have permission to view it."}
-          ]
         }
       ]
     }

@@ -384,7 +384,6 @@ exit code comes from (see [Output and exit codes](#output-and-exit-codes)). A Ty
 | `get_job_logs` | A job's stdout and stderr by `<jobId>`, each cut to `--log-bytes` (default 4096) on line boundaries with a line saying how much was omitted; `--log-bytes 0` returns them uncut |
 | `wait_for_datasets` | Wait up to `--timeout-seconds` (default 30, at most 45) for the datasets of `<historyId>` to finish, the `--dataset-ids` named or those now processing, then report their states |
 | `list_jobs` | A page of jobs from Galaxy's job index, filtered by history, state and update time, newest first; no total, so a short page is the last one. An unknown history is an empty page, not a 404 |
-| `cancel_job` *(write)* | Cancel a job; its outputs are deleted |
 | `download_dataset` *(write)* | Download a dataset's content; with `--file-path` it writes the bytes to that local path, overwriting what is there -- the caller's disk, not the server, which is why the write marker is here while Python's tag says read. Without `--file-path` you get the metadata and the byte count and no content, so `--file-path` is the only way to the bytes |
 | `upload_file` *(write)* | Upload a local file via the tus resumable-upload protocol |
 | `start_file_upload` *(write)* | Open an upload on Galaxy for a file the caller sends there itself, such as one an MCP server cannot read |

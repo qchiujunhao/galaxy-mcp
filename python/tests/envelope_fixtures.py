@@ -50,7 +50,6 @@ from galaxy_mcp.version import clear_version_cache
 
 from .mcp_session import LiveMCPSession
 from .test_helpers import (
-    cancel_job_fn,
     cancel_workflow_invocation_fn,
     create_collection_fn,
     create_history_fn,
@@ -4674,22 +4673,6 @@ def invoke_workflow_cases(add: AddCase) -> None:
 
 def invocation_mutation_cases(add: AddCase) -> None:
     add(
-        "cancel_job",
-        "cancelled",
-        "Galaxy answers a DELETE with true",
-        {"job_id": "a0000001"},
-        lambda: cancel_job_fn("a0000001"),
-        [route("/api/jobs/a0000001", True, method="DELETE")],
-    )
-    add(
-        "cancel_job",
-        "already_ended",
-        "Galaxy answers false, which is an answer and not a failure",
-        {"job_id": "a0000002"},
-        lambda: cancel_job_fn("a0000002"),
-        [route("/api/jobs/a0000002", False, method="DELETE")],
-    )
-    add(
         "cancel_workflow_invocation",
         "cancelled",
         "a DELETE, and the invocation Galaxy answers with wrapped beside a flag",
@@ -5446,20 +5429,6 @@ def http_failure_cases(add: AddFailure) -> None:
         "a 404 from a DELETE, which reports the write shape and takes the hint",
         {"invocation_id": "i0000404"},
         [fail("/api/invocations/i0000404", 404, MISSING, method="DELETE")],
-    )
-    add(
-        "cancel_job",
-        "not_found",
-        "the sentence the reads of a job share, for a 400 and a 404",
-        {"job_id": "a0000404"},
-        [fail("/api/jobs/a0000404", 404, MISSING, method="DELETE")],
-    )
-    add(
-        "cancel_job",
-        "permission_denied",
-        "any other status goes through format_error",
-        {"job_id": "a0000403"},
-        [fail("/api/jobs/a0000403", 403, DENIED, method="DELETE")],
     )
     add(
         "update_dataset",
@@ -6401,13 +6370,6 @@ def refusal_cases(add: AddFailure) -> None:
         "nothing_to_update",
         "no field to change, refused before anything is sent",
         {"history_id": "h0001"},
-        [],
-    )
-    add(
-        "cancel_job",
-        "job_id_malformed",
-        "a value that would change the path of the request, and so what is deleted, is never sent",
-        {"job_id": "../histories/h0001"},
         [],
     )
     add(

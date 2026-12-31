@@ -119,7 +119,6 @@ export {
 export { getJobLogsOp, getJobLogs, JOB_LOG_FIELDS, type JobLogs } from "./operations/get-job-logs";
 export { logEnds } from "./operations/log-ends";
 export { listJobsOp, listJobs, type JobSummary } from "./operations/list-jobs";
-export { cancelJobOp, cancelJob, type CancelledJob } from "./operations/cancel-job";
 export { updateDatasetOp, updateDataset, type UpdatedDataset } from "./operations/update-dataset";
 export { updateHistoryOp, updateHistory, type UpdatedHistory } from "./operations/update-history";
 export { updatePurposeOp, updatePurpose, type UpdatedPurpose } from "./operations/update-purpose";
