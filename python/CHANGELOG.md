@@ -56,6 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `cancel_job(job_id)` cancels a job that has not finished (`DELETE /api/jobs/{id}`). Galaxy
+  deletes its outputs. `cancelled` is false when the job had already ended.
 - `update_dataset(dataset_id, name=None, deleted=None)` renames, deletes or restores a dataset,
   and answers with its id, hid, name, history_id, state, deleted and purged. It never purges.
   Restoring a dataset whose data was purged is refused, since Galaxy would clear the flag and

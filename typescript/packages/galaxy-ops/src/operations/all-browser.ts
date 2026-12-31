@@ -24,6 +24,7 @@ import "./search-tools-by-keywords";
 import "./get-job-details";
 import "./get-job-logs";
 import "./list-jobs";
+import "./cancel-job";
 import "./update-history";
 import "./cancel-workflow-invocation";
 import "./get-iwc-workflows";

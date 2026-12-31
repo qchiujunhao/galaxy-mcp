@@ -3959,6 +3959,35 @@ def get_job_logs(job_id: str, log_bytes: int = JOB_LOG_BYTES) -> GalaxyResult:
     return GalaxyResult(data=logs, success=True, message=f"Retrieved job logs for job '{job_id}'")
 
 
+@mcp.tool(tags={"jobs", "write", "core"})
+def cancel_job(job_id: str) -> GalaxyResult:
+    """
+    Cancel a job that has not finished. Its outputs are deleted.
+
+    Args:
+        job_id: Galaxy job ID - a hexadecimal hash string, as run_tool(), list_jobs() and
+            get_job_details(dataset_id) report it
+
+    Returns:
+        GalaxyResult with job_id and cancelled in data field. cancelled is False when the job
+        had already ended, and then nothing was changed
+    """
+    if not _is_encoded_id(job_id):
+        raise ValueError(_not_a_galaxy_id("Job", job_id, "list_jobs()"))
+    gi: GalaxyInstance = ensure_connected()["gi"]
+    try:
+        cancelled = gi.jobs.cancel_job(job_id)
+    except Exception as e:
+        raise ValueError(_job_lookup_failed(job_id, e, action="Cancel job")) from e
+    return GalaxyResult(
+        data={"job_id": job_id, "cancelled": cancelled},
+        success=True,
+        message=f"Cancelled job '{job_id}'"
+        if cancelled
+        else f"Job '{job_id}' had already ended; nothing was changed",
+    )
+
+
 # Appended to a 400 from the job index. Quoted by the TypeScript op, so change both.
 _LIST_JOBS_BAD_FILTER = (
     "Galaxy could not read one of the filters: history_id has to be an encoded id, the "

@@ -326,6 +326,8 @@ const EXIT_CODES: Record<string, number> = {
   "update_page/page_changed_since_read": 64,
   "run_tool/purpose_over_300_characters": 64,
   // EX_NOINPUT 66 -- not_found: a 404, or an id nothing answers to
+  "cancel_job/job_id_malformed": 66,
+  "cancel_job/not_found": 66,
   "cancel_workflow_invocation/not_found": 66,
   "create_collection/dataset_not_found": 66,
   "delete_user_tool/not_found": 66,
@@ -388,6 +390,7 @@ const EXIT_CODES: Record<string, number> = {
   // EX_PROTOCOL 76 -- version: the server is too old and nothing was sent
   "create_page/galaxy_too_old": 76,
   // EX_NOPERM 77 -- auth: a 401 or a 403
+  "cancel_job/permission_denied": 77,
   "create_collection/history_not_accessible": 77,
   "delete_user_tool/permission_denied_with_an_empty_body": 77,
   "extract_workflow_from_history/history_not_accessible": 77,

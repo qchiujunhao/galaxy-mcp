@@ -6,6 +6,11 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### `cancel_job` cancels a job that has not finished
+
+It calls `DELETE /api/jobs/{id}`, and Galaxy deletes the job's outputs. `cancelled` is false when the
+job had already ended.
+
 ### `update_dataset` renames, deletes or restores a dataset
 
 It takes `name`, `deleted` or both, and answers with the dataset's id, hid, name, history_id, state,
