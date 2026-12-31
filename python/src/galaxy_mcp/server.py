@@ -4245,8 +4245,8 @@ def cancel_job(job_id: str) -> GalaxyResult:
             get_job_details(dataset_id) report it
 
     Returns:
-        GalaxyResult with job_id and cancelled in data field. cancelled is False when the job
-        had already ended, and then nothing was changed
+        GalaxyResult with job_id and cancelled in data field. If cancelled is False, the job
+        had already ended and nothing was changed
     """
     if not _is_encoded_id(job_id):
         raise ValueError(_not_a_galaxy_id("Job", job_id, "list_jobs()"))
@@ -4525,7 +4525,7 @@ def update_dataset(
     Rename, delete or restore a dataset.
 
     A deleted dataset can be restored until Galaxy purges its data. Deleting every output of
-    a job that has not finished also cancels that job.
+    a job that has not finished also cancels that job, which leaves no data to restore.
 
     Args:
         dataset_id: Galaxy dataset ID, not a collection's - a hexadecimal hash string
@@ -4560,10 +4560,13 @@ def update_dataset(
             f"Dataset '{before['name']}' was purged: its data is gone and cannot be restored. "
             "Nothing was changed."
         )
+    done = [] if name is None else ["renamed"]
+    if deleted is not None:
+        done.append("deleted" if deleted else "restored")
     return GalaxyResult(
         data={key: updated.get(key) for key in _UPDATED_DATASET_KEYS},
         success=True,
-        message=f"Updated dataset '{before['name']}' ({', '.join(updates)})",
+        message=f"Updated dataset '{before['name']}' ({', '.join(done)})",
     )
 
 

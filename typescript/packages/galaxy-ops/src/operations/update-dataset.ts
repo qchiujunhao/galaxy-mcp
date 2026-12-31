@@ -75,15 +75,17 @@ export const updateDatasetOp: Operation<typeof input, UpdatedDataset> = {
   domain: "datasets",
   summary:
     "Rename, delete or restore a dataset. A deleted dataset can be restored until Galaxy purges " +
-    "its data. Deleting every output of a job that has not finished also cancels that job.",
+    "its data. Deleting every output of a job that has not finished also cancels that job, which " +
+    "leaves no data to restore.",
   input,
   readOnly: false,
   destructive: true,
   run,
   project: (out, i, facts) => {
-    const changed = (["name", "deleted"] as const).filter((k) => i[k] != null);
+    const done = i.name == null ? [] : ["renamed"];
+    if (i.deleted != null) done.push(i.deleted ? "deleted" : "restored");
     return {
-      message: `Updated dataset '${readFact(facts, NAME_BEFORE) ?? out.name}' (${changed.join(", ")})`,
+      message: `Updated dataset '${readFact(facts, NAME_BEFORE) ?? out.name}' (${done.join(", ")})`,
     };
   },
   // server.py, update_dataset: one handler around a bioblend read and a bioblend write.

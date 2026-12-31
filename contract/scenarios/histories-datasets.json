@@ -964,7 +964,7 @@
             {"path": "data.name", "equals": "${run.tag}-after"},
             {"path": "data.history_id", "equals": "${h.id}"},
             {"path": "data.deleted", "equals": true},
-            {"path": "message", "equals": "Updated dataset '${run.tag}-before' (name, deleted)"}
+            {"path": "message", "equals": "Updated dataset '${run.tag}-before' (renamed, deleted)"}
           ],
           "parity": "exact"
         },
@@ -981,7 +981,7 @@
           "args": {"dataset_id": "${d.id}", "deleted": false},
           "expect": [
             {"path": "data.deleted", "equals": false},
-            {"path": "message", "equals": "Updated dataset '${run.tag}-after' (deleted)"}
+            {"path": "message", "equals": "Updated dataset '${run.tag}-after' (restored)"}
           ]
         },
         {"verify": {"dataset_text": "${d.id}"}, "expect": [{"path": "content", "equals": "a\n"}]}
