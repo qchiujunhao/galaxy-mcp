@@ -3969,8 +3969,8 @@ def cancel_job(job_id: str) -> GalaxyResult:
             get_job_details(dataset_id) report it
 
     Returns:
-        GalaxyResult with job_id and cancelled in data field. cancelled is False when the job
-        had already ended, and then nothing was changed
+        GalaxyResult with job_id and cancelled in data field. If cancelled is False, the job
+        had already ended and nothing was changed
     """
     if not _is_encoded_id(job_id):
         raise ValueError(_not_a_galaxy_id("Job", job_id, "list_jobs()"))

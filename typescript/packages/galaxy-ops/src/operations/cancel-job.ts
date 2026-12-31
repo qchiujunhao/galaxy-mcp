@@ -33,8 +33,8 @@ export const cancelJobOp: Operation<typeof input, CancelledJob> = {
   name: "cancel_job",
   domain: "jobs",
   summary:
-    "Cancel a job that has not finished. Its outputs are deleted. cancelled is false when the job " +
-    "had already ended, and then nothing was changed.",
+    "Cancel a job that has not finished. Its outputs are deleted. If cancelled is false, the job " +
+    "had already ended and nothing was changed.",
   input,
   readOnly: false,
   destructive: true,
