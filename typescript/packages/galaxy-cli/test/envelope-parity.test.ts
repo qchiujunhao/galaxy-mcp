@@ -312,6 +312,9 @@ const EXIT_CODES: Record<string, number> = {
   "run_user_tool/refused_over_the_inputs": 64,
   "run_user_tool/refused_with_a_reply_about_credentials": 64,
   "search_tools_by_name/negative_offset": 64,
+  "update_dataset/nothing_to_update": 64,
+  "update_dataset/blank_name": 64,
+  "update_dataset/restore_after_purge": 64,
   "update_history/every_field_null": 64,
   "update_history/nothing_to_update": 64,
   "update_history/refused_by_galaxy": 64,
@@ -352,6 +355,8 @@ const EXIT_CODES: Record<string, number> = {
   "import_workflow_from_iwc/no_such_trs_id": 66,
   "list_page_revisions/not_found": 66,
   "revert_page_revision/not_found": 66,
+  "update_dataset/not_an_id": 66,
+  "update_dataset/not_found": 66,
   "update_page/not_found": 66,
   "update_page/read_not_found": 66,
   "update_page/section_on_html": 64,
@@ -394,6 +399,7 @@ const EXIT_CODES: Record<string, number> = {
   "list_pages/permission_denied": 77,
   "run_tool/permission_denied": 77,
   "run_user_tool/lookup_refused": 77,
+  "update_dataset/refused_by_galaxy": 77,
   "upload_file/history_lookup_unauthorized": 77,
 };
 

@@ -635,6 +635,14 @@
         "reason": "The other half of that window; Galaxy's has none."
       },
       {
+        "tool": "update_dataset",
+        "param": null,
+        "kind": "missing-builtin-tool",
+        "observed": "python=write (tag) params=[dataset_id type=string required=true default=none; deleted type=boolean required=false default=none; name type=string required=false default=none]",
+        "status": "intentional",
+        "reason": "Only here, and on purpose: PUT /api/histories/{id}/contents/{id}, limited to the name and the deleted flag. Galaxy's server can list and read datasets but cannot rename or delete one, so an agent could not tidy up what it had made."
+      },
+      {
         "tool": "update_history",
         "param": null,
         "kind": "missing-builtin-tool",

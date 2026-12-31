@@ -60,6 +60,7 @@ from galaxy_mcp.server import (
     search_iwc_workflows,
     search_tools_by_keywords,
     search_tools_by_name,
+    update_dataset,
     update_history,
     update_page,
     upload_file,
@@ -124,6 +125,7 @@ list_user_tools_fn = get_function(list_user_tools)
 run_user_tool_fn = get_function(run_user_tool)
 search_iwc_workflows_fn = get_function(search_iwc_workflows)
 search_tools_fn = get_function(search_tools_by_name)
+update_dataset_fn = get_function(update_dataset)
 update_history_fn = get_function(update_history)
 update_page_fn = get_function(update_page)
 upload_file_fn = get_function(upload_file)
@@ -182,6 +184,7 @@ __all__ = [
     "run_user_tool_fn",
     "search_iwc_workflows_fn",
     "search_tools_fn",
+    "update_dataset_fn",
     "update_history_fn",
     "update_page_fn",
     "upload_file_fn",

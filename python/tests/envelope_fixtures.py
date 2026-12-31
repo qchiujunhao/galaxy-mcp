@@ -96,6 +96,7 @@ from .test_helpers import (
     search_iwc_workflows_fn,
     search_tools_by_keywords_fn,
     search_tools_fn,
+    update_dataset_fn,
     update_history_fn,
     update_page_fn,
 )
@@ -3111,6 +3112,7 @@ def job_logs_cases(add: AddCase) -> None:
 
 def mutation_cases(add: AddCase) -> None:
     history_mutation_cases(add)
+    dataset_mutation_cases(add)
     collection_mutation_cases(add)
     run_tool_cases(add)
     invoke_workflow_cases(add)
@@ -3161,6 +3163,61 @@ def _pair_element(index: int, sample: str, forward: str, reverse: str) -> dict:
             ],
         },
     }
+
+
+def dataset_mutation_cases(add: AddCase) -> None:
+    before = {
+        "id": "d0000001",
+        "hid": 7,
+        "name": "data 7",
+        "history_id": "h0000001",
+        "state": "ok",
+        "deleted": False,
+        "purged": False,
+        "extension": "tabular",
+        "peek": "<table></table>",
+    }
+    read = route("/api/datasets/d0000001", before)
+    write = "/api/histories/h0000001/contents/d0000001"
+    add(
+        "update_dataset",
+        "renamed",
+        "the history comes from the read, the message names the dataset as it was before, and "
+        "of Galaxy's long record only the fields that identify the dataset and its state stay",
+        {"dataset_id": "d0000001", "name": "counts", "deleted": None},
+        lambda: update_dataset_fn("d0000001", name="counts", deleted=None),
+        [
+            read,
+            route(write, {**before, "name": "counts"}, method="PUT", json_body={"name": "counts"}),
+        ],
+    )
+    add(
+        "update_dataset",
+        "renamed_and_deleted",
+        "both fields at once",
+        {"dataset_id": "d0000001", "name": "old counts", "deleted": True},
+        lambda: update_dataset_fn("d0000001", name="old counts", deleted=True),
+        [
+            read,
+            route(
+                write,
+                {**before, "name": "old counts", "deleted": True},
+                method="PUT",
+                json_body={"name": "old counts", "deleted": True},
+            ),
+        ],
+    )
+    add(
+        "update_dataset",
+        "restored",
+        "deleted=false is a change, not an unset field",
+        {"dataset_id": "d0000001", "deleted": False},
+        lambda: update_dataset_fn("d0000001", deleted=False),
+        [
+            route("/api/datasets/d0000001", {**before, "deleted": True}),
+            route(write, before, method="PUT", json_body={"deleted": False}),
+        ],
+    )
 
 
 def collection_mutation_cases(add: AddCase) -> None:
@@ -4864,6 +4921,26 @@ def http_failure_cases(add: AddFailure) -> None:
         {"invocation_id": "i0000404"},
         [fail("/api/invocations/i0000404", 404, MISSING, method="DELETE")],
     )
+    add(
+        "update_dataset",
+        "not_found",
+        "the read before the change fails, in the words of a bioblend GET",
+        {"dataset_id": "d0000777", "deleted": True},
+        [fail("/api/datasets/d0000777", 404, MISSING)],
+    )
+    add(
+        "update_dataset",
+        "refused_by_galaxy",
+        "a dataset the user can read but does not own: the change itself is refused",
+        {"dataset_id": "d0000403", "name": "renamed"},
+        [
+            route(
+                "/api/datasets/d0000403",
+                {"id": "d0000403", "name": "theirs", "history_id": "h0000403", "purged": False},
+            ),
+            fail("/api/histories/h0000403/contents/d0000403", 403, DENIED, method="PUT"),
+        ],
+    )
     # -- the raise_for_status shape ----------------------------------------
     add(
         "get_page",
@@ -5756,6 +5833,45 @@ def refusal_cases(add: AddFailure) -> None:
         "no field to change, refused before anything is sent",
         {"history_id": "h0001"},
         [],
+    )
+    add(
+        "update_dataset",
+        "nothing_to_update",
+        "a null is an unset field, so nothing is sent",
+        {"dataset_id": "d0000001", "name": None, "deleted": None},
+        [],
+    )
+    add(
+        "update_dataset",
+        "blank_name",
+        "Galaxy would take it and leave a dataset without a name",
+        {"dataset_id": "d0000001", "name": " "},
+        [],
+    )
+    add(
+        "update_dataset",
+        "not_an_id",
+        "a value that would change the path of the request is never sent",
+        {"dataset_id": "../histories/h0001", "deleted": True},
+        [],
+    )
+    add(
+        "update_dataset",
+        "restore_after_purge",
+        "Galaxy would clear the flag on a dataset whose data is gone",
+        {"dataset_id": "d0000001", "deleted": False},
+        [
+            route(
+                "/api/datasets/d0000001",
+                {
+                    "id": "d0000001",
+                    "name": "data 7",
+                    "history_id": "h0000001",
+                    "deleted": True,
+                    "purged": True,
+                },
+            )
+        ],
     )
     add(
         "get_dataset_details",

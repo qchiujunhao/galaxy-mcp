@@ -6,6 +6,12 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### `update_dataset` renames, deletes or restores a dataset
+
+It takes `name`, `deleted` or both, and answers with the dataset's id, hid, name, history_id, state,
+deleted and purged. It never purges. Restoring a dataset whose data was purged is refused, since
+Galaxy would clear the flag and leave a dataset without data.
+
 ### `gxy auth` and `gxy doctor` wrap long lines to the terminal
 
 On a terminal, a line that is too long is wrapped between words, with the rest of it indented, so only

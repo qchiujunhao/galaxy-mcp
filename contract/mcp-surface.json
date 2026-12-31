@@ -1,7 +1,7 @@
 {
   "$comment": "Generated snapshot of the Galaxy MCP tool surface -- do not edit by hand. Regenerate with `uv run python -m tests.surface_manifest`.",
   "source": "python/src/galaxy_mcp/server.py",
-  "toolCount": 53,
+  "toolCount": 54,
   "tools": [
     {
       "name": "cancel_workflow_invocation",
@@ -1898,6 +1898,52 @@
         },
         "required": [
           "query"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "update_dataset",
+      "tags": [
+        "core",
+        "datasets",
+        "write"
+      ],
+      "annotations": {},
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "description": "Galaxy dataset ID, not a collection's - a hexadecimal hash string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "New name for the dataset (optional)"
+          },
+          "deleted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "If True, delete the dataset; if False, restore a deleted one (optional)"
+          }
+        },
+        "required": [
+          "dataset_id"
         ],
         "type": "object"
       }
