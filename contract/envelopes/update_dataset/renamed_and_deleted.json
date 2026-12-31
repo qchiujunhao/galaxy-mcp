@@ -9,7 +9,7 @@
     "purged": false
   },
   "success": true,
-  "message": "Updated dataset 'data 7' (renamed, deleted)",
+  "message": "Updated dataset 'old counts' (renamed, deleted)",
   "count": null,
   "pagination": null
 }
