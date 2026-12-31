@@ -8,7 +8,7 @@ import type { AnyOperation, Operation } from "./types";
 
 export interface CancelledJob {
   job_id: string;
-  /** False when the job had already ended; nothing was changed then. */
+  /** False when the job had already ended or was being cancelled; nothing was changed then. */
   cancelled: boolean;
 }
 
@@ -33,9 +33,8 @@ export const cancelJobOp: Operation<typeof input, CancelledJob> = {
   name: "cancel_job",
   domain: "jobs",
   summary:
-    "Cancel a job. Its outputs are deleted, also those of a skipped or stopped job, and Galaxy " +
-    "shows the job's state as deleting, then deleted. If cancelled is false, the job had already " +
-    "ended as ok, error or deleted, and nothing was changed.",
+    "Cancel a job and delete its outputs. If cancelled is false, the job had already ended or was " +
+    "already being cancelled, and nothing was changed.",
   input,
   readOnly: false,
   destructive: true,
@@ -43,7 +42,7 @@ export const cancelJobOp: Operation<typeof input, CancelledJob> = {
   project: ({ job_id, cancelled }) => ({
     message: cancelled
       ? `Cancelled job '${job_id}'`
-      : `Job '${job_id}' had already ended; nothing was changed`,
+      : `Job '${job_id}' had already ended or was being cancelled; nothing was changed`,
   }),
   // server.py, _job_lookup_failed with action "Cancel job".
   failure: {

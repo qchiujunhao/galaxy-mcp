@@ -4,7 +4,7 @@
     "cancelled": false
   },
   "success": true,
-  "message": "Job 'a0000002' had already ended; nothing was changed",
+  "message": "Job 'a0000002' had already ended or was being cancelled; nothing was changed",
   "count": null,
   "pagination": null
 }

@@ -120,7 +120,7 @@ reported.
 ### `cancel_job` cancels a job
 
 It calls `DELETE /api/jobs/{id}`, and Galaxy deletes the job's outputs. `cancelled` is false when the
-job had already ended as ok, error or deleted.
+job had already ended or was being cancelled.
 
 ### `update_dataset` renames, deletes or restores a dataset
 

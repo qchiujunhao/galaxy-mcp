@@ -1344,7 +1344,7 @@
           "expect": [
             {"path": "data.job_id", "equals": "${job}"},
             {"path": "data.cancelled", "equals": false},
-            {"path": "message", "equals": "Job '${job}' had already ended; nothing was changed"}
+            {"path": "message", "equals": "Job '${job}' had already ended or was being cancelled; nothing was changed"}
           ],
           "parity": "exact"
         },
