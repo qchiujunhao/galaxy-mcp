@@ -1263,8 +1263,68 @@
       ]
     },
     {
+      "id": "jobs.cancel.waiting",
+      "note": "Cancelling a job that has not ended deletes its outputs and leaves the job deleted, and a second cancel says it had ended. Cut1 fails on a column list that is not one, so Galaxy pauses the cat1 job after it, and that job waits for as long as the test needs.",
+      "requires": {"tools": ["Cut1", "cat1"]},
+      "fixtures": [
+        {"as": "h", "history": {"name": "${run.tag}-tools-jobs"}},
+        {"as": "d", "dataset": {"history": "${h.id}", "content": "1\n"}},
+        {"as": "wf", "workflow": {"file": "cut1-fails-cat1.ga"}}
+      ],
+      "steps": [
+        {
+          "call": "invoke_workflow",
+          "args": {
+            "workflow_id": "${wf.id}",
+            "history_id": "${h.id}",
+            "inputs": {"0": {"src": "hda", "id": "${d.id}"}}
+          },
+          "save": {"inv": "data.id"}
+        },
+        {
+          "call": "get_invocations",
+          "args": {"invocation_id": "${inv}", "step_details": true},
+          "until": {"expect": [{"path": "data.job_states.paused", "equals": 1}], "timeout": 180, "interval": 3},
+          "expect": [{"path": "data.steps.2.jobs", "length": {"eq": 1}}],
+          "save": {"job": "data.steps.2.jobs.0.id"}
+        },
+        {
+          "call": "get_job_details",
+          "args": {"job_id": "${job}"},
+          "expect": [{"path": "data.job.state", "equals": "paused"}],
+          "save": {"out": "data.job.outputs.out_file1.id"}
+        },
+        {
+          "call": "cancel_job",
+          "args": {"job_id": "${job}"},
+          "expect": [
+            {"path": "data", "equals": {"job_id": "${job}", "cancelled": true}},
+            {"path": "message", "equals": "Cancelled job '${job}'"}
+          ]
+        },
+        {
+          "call": "get_job_details",
+          "args": {"job_id": "${job}"},
+          "until": {"expect": [{"path": "data.job.state", "equals": "deleted"}], "timeout": 60, "interval": 2},
+          "expect": [{"path": "data.job.state", "equals": "deleted"}]
+        },
+        {
+          "verify": {"dataset": "${out}"},
+          "expect": [
+            {"path": "deleted", "equals": true},
+            {"path": "purged", "equals": false}
+          ]
+        },
+        {
+          "call": "cancel_job",
+          "args": {"job_id": "${job}"},
+          "expect": [{"path": "data.cancelled", "equals": false}]
+        }
+      ]
+    },
+    {
       "id": "jobs.cancel.ended_and_unknown",
-      "note": "A job that has ended is left as it is and the answer says so, and an id no job has is not found. Cancelling a job that still waits depends on timing, so the goldens pin that answer.",
+      "note": "A job that has ended is left as it is and the answer says so, and an id no job has is not found.",
       "requires": {"tools": ["cat1"]},
       "fixtures": [
         {"as": "h", "history": {"name": "${run.tag}-tools-jobs"}},
