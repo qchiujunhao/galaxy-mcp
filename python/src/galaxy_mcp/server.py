@@ -4238,7 +4238,8 @@ def get_job_logs(job_id: str, log_bytes: int = JOB_LOG_BYTES) -> GalaxyResult:
 @mcp.tool(tags={"jobs", "write", "core"})
 def cancel_job(job_id: str) -> GalaxyResult:
     """
-    Cancel a job that has not finished. Its outputs are deleted.
+    Cancel a job that has not finished. Its outputs are deleted, and Galaxy shows the cancelled
+    job's state as deleted.
 
     Args:
         job_id: Galaxy job ID - a hexadecimal hash string, as run_tool(), list_jobs() and
@@ -4566,7 +4567,7 @@ def update_dataset(
     return GalaxyResult(
         data={key: updated.get(key) for key in _UPDATED_DATASET_KEYS},
         success=True,
-        message=f"Updated dataset '{before['name']}' ({', '.join(done)})",
+        message=f"Updated dataset '{updated.get('name')}' ({', '.join(done)})",
     )
 
 

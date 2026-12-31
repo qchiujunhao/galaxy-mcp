@@ -964,7 +964,7 @@
             {"path": "data.name", "equals": "${run.tag}-after"},
             {"path": "data.history_id", "equals": "${h.id}"},
             {"path": "data.deleted", "equals": true},
-            {"path": "message", "equals": "Updated dataset '${run.tag}-before' (renamed, deleted)"}
+            {"path": "message", "equals": "Updated dataset '${run.tag}-after' (renamed, deleted)"}
           ],
           "parity": "exact"
         },

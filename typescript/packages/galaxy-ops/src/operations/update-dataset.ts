@@ -4,7 +4,6 @@ import { GalaxyNotFoundError, GalaxyValidationError, httpError } from "../errors
 import { legacyPut } from "../legacy";
 import { pyStrip } from "../python-str";
 import { isEncodedId, notAGalaxyId } from "./encoded-id";
-import { envelopeFact, readFact, recordFact } from "./envelope-facts";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, Operation } from "./types";
 
@@ -24,9 +23,6 @@ const input = {
   deleted: z.boolean().nullish().describe("true deletes the dataset, false restores a deleted one"),
 };
 type In = { datasetId: string; name?: string | null; deleted?: boolean | null };
-
-/** The name the dataset had before, so that the message says which dataset was changed. */
-const NAME_BEFORE = envelopeFact<string>("update_dataset.name_before");
 
 async function run(i: In, ctx: GalaxyContext): Promise<UpdatedDataset> {
   // server.py, update_dataset: each refused before anything is sent, a null being an unset field.
@@ -55,7 +51,6 @@ async function run(i: In, ctx: GalaxyContext): Promise<UpdatedDataset> {
         "Nothing was changed.",
     );
   }
-  recordFact(ctx, NAME_BEFORE, before.name);
   const updated = await legacyPut<UpdatedDataset>(
     ctx,
     `/api/histories/${before.history_id}/contents/${i.datasetId}`,
@@ -81,12 +76,10 @@ export const updateDatasetOp: Operation<typeof input, UpdatedDataset> = {
   readOnly: false,
   destructive: true,
   run,
-  project: (out, i, facts) => {
+  project: ({ name }, i) => {
     const done = i.name == null ? [] : ["renamed"];
     if (i.deleted != null) done.push(i.deleted ? "deleted" : "restored");
-    return {
-      message: `Updated dataset '${readFact(facts, NAME_BEFORE) ?? out.name}' (${done.join(", ")})`,
-    };
+    return { message: `Updated dataset '${name}' (${done.join(", ")})` };
   },
   // server.py, update_dataset: one handler around a bioblend read and a bioblend write.
   failure: {
