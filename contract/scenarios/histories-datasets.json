@@ -475,6 +475,22 @@
           ]
         },
         {
+          "call": "get_histories",
+          "args": {"name": "${run.tag}-renamed"},
+          "expect": [{"path": "data", "equals": []}]
+        },
+        {
+          "call": "get_histories",
+          "args": {"name": "${run.tag}-renamed", "deleted": true},
+          "expect": [
+            {"path": "count", "equals": 1},
+            {"path": "data.0.id", "equals": "${h.id}"},
+            {"path": "data.0.deleted", "equals": true},
+            {"path": "data.0.purged", "equals": false}
+          ],
+          "parity": "exact"
+        },
+        {
           "call": "update_history",
           "args": {"history_id": "${h.id}", "deleted": false},
           "expect": [{"path": "data.deleted", "equals": false}]

@@ -28,8 +28,15 @@ const input = {
       'Return only histories with exactly this name. The match is exact and case-sensitive, ' +
         'not a substring: name="RNA" does not match "RNA-seq analysis".',
     ),
+  deleted: z
+    .boolean()
+    .default(false)
+    .describe(
+      "List the deleted histories instead, for example to find one to restore. One that is also " +
+        "purged cannot be restored.",
+    ),
 };
-type In = { limit?: number | null; offset?: number; name?: string | null };
+type In = { limit?: number | null; offset?: number; name?: string | null; deleted?: boolean };
 
 async function run(i: In, ctx: GalaxyContext): Promise<Histories> {
   const offset = i.offset ?? 0;
@@ -37,7 +44,13 @@ async function run(i: In, ctx: GalaxyContext): Promise<Histories> {
   // asks Galaxy for the page and then asks again unpaged to count what matched.
   // One fetch, the same answer, and a total that is a count rather than a guess.
   const { data, error, response } = await ctx.client.GET("/api/histories", {
-    params: { query: { limit: null, offset: null } },
+    params: {
+      query: {
+        limit: null,
+        offset: null,
+        ...(i.deleted && { q: ["deleted"], qv: ["True"] }),
+      },
+    },
   });
   if (error || !data) throw httpError(response, error);
   const all = data as History[];

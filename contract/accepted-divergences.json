@@ -196,6 +196,14 @@
       },
       {
         "tool": "get_histories",
+        "param": "deleted",
+        "kind": "missing-builtin-param",
+        "observed": "python=type=boolean required=false default=false",
+        "status": "intentional",
+        "reason": "Galaxy's list_histories shows only histories that are not deleted; ours can list the deleted ones, so one can be found by name and restored."
+      },
+      {
+        "tool": "get_histories",
         "param": "limit",
         "kind": "default-mismatch",
         "observed": "python=none builtin=50",
