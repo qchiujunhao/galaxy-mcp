@@ -4249,7 +4249,7 @@ def update_dataset(
     return GalaxyResult(
         data={key: updated.get(key) for key in _UPDATED_DATASET_KEYS},
         success=True,
-        message=f"Updated dataset '{before['name']}' ({', '.join(done)})",
+        message=f"Updated dataset '{updated.get('name')}' ({', '.join(done)})",
     )
 
 
