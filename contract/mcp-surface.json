@@ -1920,7 +1920,7 @@
         "properties": {
           "history_id": {
             "type": "string",
-            "description": "The ID of the history to update. Obtain this from get_histories()\n        or list_history_ids()."
+            "description": "The ID of the history to update. Obtain this from get_histories()\n        or list_history_ids(); a deleted one from get_histories(deleted=True)."
           },
           "name": {
             "anyOf": [

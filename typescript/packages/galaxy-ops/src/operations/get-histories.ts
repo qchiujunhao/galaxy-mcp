@@ -73,7 +73,9 @@ async function run(i: In, ctx: GalaxyContext): Promise<Histories> {
 export const getHistoriesOp: Operation<typeof input, Histories> = {
   name: "get_histories",
   domain: "histories",
-  summary: "List the current user's histories (id, name, counts). Optional exact-name filter.",
+  summary:
+    "List the current user's histories (id, name, counts), or the deleted ones. Optional exact-name " +
+    "filter.",
   input,
   run,
   project: (out, i) => {
