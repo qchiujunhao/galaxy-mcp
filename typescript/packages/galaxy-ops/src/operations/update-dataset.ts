@@ -19,7 +19,9 @@ export interface UpdatedDataset {
 }
 
 const input = {
-  datasetId: z.string().describe("Dataset id, not a collection's"),
+  datasetId: z
+    .string()
+    .describe("Dataset id. Not a collection's, which can also be the id of an unrelated dataset"),
   name: z.string().nullish().describe("New name"),
   deleted: z.boolean().nullish().describe("true deletes the dataset, false restores a deleted one"),
 };
@@ -71,8 +73,8 @@ export const updateDatasetOp: Operation<typeof input, UpdatedDataset> = {
   domain: "datasets",
   summary:
     "Rename, delete or restore a dataset. A deleted dataset can be restored until Galaxy purges " +
-    "its data. Deleting every output of a job that has not finished also cancels that job, which " +
-    "leaves no data to restore.",
+    "its data. Deleting every output dataset of a job that has not finished also cancels that job, " +
+    "which leaves no data to restore.",
   input,
   readOnly: false,
   destructive: true,

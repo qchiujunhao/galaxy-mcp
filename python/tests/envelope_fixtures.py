@@ -5901,7 +5901,7 @@ def refusal_cases(add: AddFailure) -> None:
     add(
         "update_dataset",
         "is_a_collection",
-        "the read finds no dataset under a collection's id, and nothing is changed",
+        "a collection's id that no dataset shares: the read fails, and nothing is changed",
         {"dataset_id": "c0000001", "deleted": True},
         [
             fail("/api/datasets/c0000001", 404, MISSING),
