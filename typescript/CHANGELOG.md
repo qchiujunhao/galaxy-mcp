@@ -6,6 +6,12 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### IWC workflows are at most an hour old
+
+The IWC manifest was fetched once and kept until the process ended, so a long-running server never saw
+new or updated workflows. It is now fetched again after an hour, once for all callers; if that fails,
+the last one serves. The Python server has the same fix.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body

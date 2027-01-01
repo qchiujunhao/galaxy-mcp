@@ -256,6 +256,45 @@ describe("fetchIwcWorkflows", () => {
     expect(callCount).toBe(1); // memoized
   });
 
+  it("shares one download between callers, and asks again after an hour", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      let entries = [{ workflows: [FIXTURE_WF_1] }];
+      const fetched = vi.fn(async () => Response.json(entries));
+      vi.stubGlobal("fetch", fetched);
+      const [first, second] = await Promise.all([fetchIwcWorkflows(), fetchIwcWorkflows()]);
+      expect(first).toBe(second);
+      expect(fetched).toHaveBeenCalledTimes(1);
+
+      entries = [{ workflows: [FIXTURE_WF_1, FIXTURE_WF_2] }];
+      expect(await fetchIwcWorkflows()).toHaveLength(1);
+      vi.setSystemTime(Date.now() + 60 * 60 * 1000);
+      expect(await fetchIwcWorkflows()).toHaveLength(2);
+      expect(fetched).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the list at hand when a renewal fails, and reports a first failure", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const fetched = vi.fn(async () => new Response("down", { status: 503 }));
+      vi.stubGlobal("fetch", fetched);
+      await expect(fetchIwcWorkflows()).rejects.toThrow("503");
+      await expect(fetchIwcWorkflows()).rejects.toThrow("503");
+      expect(fetched).toHaveBeenCalledTimes(2);
+
+      __setIwcCacheForTest([FIXTURE_WF_1]);
+      vi.setSystemTime(Date.now() + 60 * 60 * 1000);
+      expect(await fetchIwcWorkflows()).toHaveLength(1);
+      expect(await fetchIwcWorkflows()).toHaveLength(1);
+      expect(fetched).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("__setIwcCacheForTest primes the cache without network", async () => {
     __setIwcCacheForTest([FIXTURE_WF_1]);
     const wfs = await fetchIwcWorkflows();

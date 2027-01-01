@@ -143,16 +143,16 @@ def _reset_galaxy_state():
     from galaxy_mcp import http_security
     from galaxy_mcp.server import (
         _DATATYPES_MAPPING_CACHE,
+        _IWC_MANIFEST_CACHE,
         _TOOL_SCHEMA_CACHE,
         _named_connections,
         _session_connections,
         galaxy_state,
-        get_manifest_json,
     )
     from galaxy_mcp.version import TOOL_REQUIREMENTS, clear_version_cache
 
-    # Clear lru_cache to prevent test pollution
-    get_manifest_json.cache_clear()
+    # Forget the IWC manifest to prevent test pollution
+    _IWC_MANIFEST_CACHE.clear()
     # run_http_server marks the process as serving HTTP for good; tests that call it
     # must not leave every later test looking like an HTTP caller.
     http_security._serving_http = False

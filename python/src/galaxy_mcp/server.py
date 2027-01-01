@@ -17,7 +17,7 @@ from collections.abc import AsyncIterator, Callable, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
-from functools import lru_cache, wraps
+from functools import wraps
 from pathlib import Path
 from typing import Any, Literal, TypeVar, cast
 from urllib.parse import quote, urlsplit
@@ -5001,11 +5001,29 @@ def get_invocations(
         raise ValueError(f"Failed to get workflow invocations: {str(e)}") from e
 
 
-@lru_cache(maxsize=1)
+# The IWC manifest and when to fetch it again (time.monotonic), under its URL.
+_IWC_MANIFEST_CACHE: dict[str, tuple[list[dict[str, Any]], float]] = {}
+_IWC_MANIFEST_URL = "https://iwc.galaxyproject.org/workflow_manifest.json"
+_IWC_MANIFEST_MAX_AGE_SECONDS = 60 * 60
+
+
 def get_manifest_json() -> list[dict[str, Any]]:
-    response = requests.get("https://iwc.galaxyproject.org/workflow_manifest.json")
-    response.raise_for_status()
-    manifest = response.json()
+    """The IWC manifest, at most an hour old, or the last one when fetching a newer one fails."""
+    kept = _IWC_MANIFEST_CACHE.get(_IWC_MANIFEST_URL)
+    if kept and time.monotonic() < kept[1]:
+        return kept[0]
+    try:
+        response = requests.get(_IWC_MANIFEST_URL)
+        response.raise_for_status()
+        manifest = response.json()
+    except requests.RequestException:
+        if kept is None:
+            raise
+        manifest = kept[0]
+    _IWC_MANIFEST_CACHE[_IWC_MANIFEST_URL] = (
+        manifest,
+        time.monotonic() + _IWC_MANIFEST_MAX_AGE_SECONDS,
+    )
     return manifest
 
 

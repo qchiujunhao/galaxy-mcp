@@ -49,35 +49,51 @@ export interface EnrichedIwcWorkflow {
 }
 
 // ---------------------------------------------------------------------------
-// Module-level memo (mirrors Python @lru_cache(maxsize=1))
+// The manifest, kept for an hour (as the Python server keeps it)
 // ---------------------------------------------------------------------------
 
-let _cached: IwcWorkflow[] | null = null;
+const MANIFEST_URL = "https://iwc.galaxyproject.org/workflow_manifest.json";
+const MAX_AGE_MS = 60 * 60 * 1000;
+
+let _kept: { workflows: IwcWorkflow[]; until: number } | null = null;
+let _fetching: Promise<IwcWorkflow[]> | null = null;
 
 /** Reset the memo -- for tests only. */
 export function __resetIwcCacheForTest(): void {
-  _cached = null;
+  _kept = null;
+  _fetching = null;
 }
 
 /** Prime the memo with a fixture -- for tests only. */
 export function __setIwcCacheForTest(wfs: IwcWorkflow[]): void {
-  _cached = wfs;
+  _kept = { workflows: wfs, until: Date.now() + MAX_AGE_MS };
 }
 
-// ---------------------------------------------------------------------------
-// Manifest fetch + flatten
-// ---------------------------------------------------------------------------
-
-const MANIFEST_URL = "https://iwc.galaxyproject.org/workflow_manifest.json";
-
 /**
- * Fetch (and memoize for the process lifetime) the full flattened IWC
- * workflow list.  Mirrors Python `_fetch_iwc_workflows`.
+ * The full flattened IWC workflow list, at most an hour old. Mirrors Python `_fetch_iwc_workflows`.
+ *
+ * The manifest is 20 MB, so callers that arrive together share one download. When a renewal fails,
+ * the list at hand serves another hour: an IWC outage must not take away what already works.
  */
 export async function fetchIwcWorkflows(): Promise<IwcWorkflow[]> {
-  if (_cached !== null) return _cached;
+  if (_kept && Date.now() < _kept.until) return _kept.workflows;
+  _fetching ??= downloadManifest()
+    .catch((error: unknown) => {
+      if (!_kept) throw error;
+      return _kept.workflows;
+    })
+    .then((workflows) => {
+      _kept = { workflows, until: Date.now() + MAX_AGE_MS };
+      return workflows;
+    })
+    .finally(() => {
+      _fetching = null;
+    });
+  return _fetching;
+}
 
-  const resp = await globalThis.fetch(MANIFEST_URL);
+async function downloadManifest(): Promise<IwcWorkflow[]> {
+  const resp = await globalThis.fetch(MANIFEST_URL, { signal: AbortSignal.timeout(60_000) });
   if (!resp.ok) {
     // The other server fetches this with requests and checks it with raise_for_status, so
     // every tool that reads the manifest quotes requests' own text for a refusal. The facts
@@ -107,7 +123,6 @@ export async function fetchIwcWorkflows(): Promise<IwcWorkflow[]> {
     }
   }
 
-  _cached = all;
   return all;
 }
 

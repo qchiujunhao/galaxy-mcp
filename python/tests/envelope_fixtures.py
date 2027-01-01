@@ -5932,7 +5932,7 @@ def absolute(path: str) -> str:
 
 
 def _reset_caches() -> None:
-    server.get_manifest_json.cache_clear()
+    server._IWC_MANIFEST_CACHE.clear()
     server._TOOL_SCHEMA_CACHE.clear()
     server._DATATYPES_MAPPING_CACHE.clear()
     clear_version_cache()
