@@ -6,6 +6,14 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### Tool searches share the server's public tool list
+
+`search_tools_by_name` and `search_tools_by_keywords` downloaded the whole tool list, 10 MB on
+usegalaxy.org and 20 MB on usegalaxy.eu, for every search. The list a server shows to anyone is now
+kept for an hour and shared by all searches in the process. A search whose hits are not all on it,
+such as a tool restricted to some users or installed since, uses the caller's own list as before, two
+at a time per server. Results are the same.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body

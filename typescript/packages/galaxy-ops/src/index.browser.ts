@@ -96,7 +96,8 @@ export {
   type ExtractedWorkflowRecord,
 } from "./operations/extract-workflow-from-history";
 export { getToolDetailsOp, getToolDetails, type ToolDetail } from "./operations/get-tool-details";
-export { searchToolsByNameOp, searchToolsByName, type ToolListItem } from "./operations/search-tools-by-name";
+export { searchToolsByNameOp, searchToolsByName } from "./operations/search-tools-by-name";
+export type { ToolListItem } from "./tool-list";
 export {
   getToolPanelOp,
   getToolPanel,

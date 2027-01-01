@@ -2,17 +2,10 @@ import { z } from "zod";
 import type { GalaxyContext } from "../context";
 import { legacyGet } from "../legacy";
 import { isPyWordChar, pyContains, pyLower, pySplitWhitespace, pyStrip } from "../python-str";
+import { withToolList, type ToolListItem } from "../tool-list";
 import { paginate, shrinkPaged, validatePagination, wirePagination, type Paged } from "./pagination";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, InputOf, Operation } from "./types";
-
-/** Hand-typed: Galaxy's tool list endpoint is not in the OpenAPI bindings. */
-export interface ToolListItem {
-  id: string;
-  name?: string;
-  description?: string;
-  [k: string]: unknown;
-}
 
 const DEFAULT_LIMIT = 25;
 // Python's ceiling for this tool; a window one surface refuses the other refuses.
@@ -35,13 +28,10 @@ async function run(i: In, ctx: GalaxyContext): Promise<Paged<ToolListItem>> {
   const limit = i.limit ?? DEFAULT_LIMIT;
   const offset = i.offset ?? 0;
   validatePagination(limit, offset, { maxLimit: MAX_LIMIT });
-  const listed = await legacyGet<ToolListItem[]>(ctx, "/api/tools", {
-    params: { query: { in_panel: false } },
-  });
-  // A 200 carrying something other than a list is Galaxy breaking its contract.
-  const tools = Array.isArray(listed) ? listed : [];
-  const matches = rankTools(i.query, tools, await galaxyToolSearch(ctx, i.query));
-  return paginate(matches, { limit, offset, noun: "tools" });
+  const found = await galaxyToolSearch(ctx, i.query);
+  return withToolList(ctx, found, (tools) =>
+    paginate(rankTools(i.query, tools, found), { limit, offset, noun: "tools" }),
+  );
 }
 
 /** A tool ID without its version: a Tool Shed GUID loses its last segment. */

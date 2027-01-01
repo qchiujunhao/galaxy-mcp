@@ -31,7 +31,7 @@ describe("search_tools_by_name", () => {
     const { items: out } = await searchToolsByName({ query: "fastqc" }, ctxWith(client));
     expect(out).toHaveLength(1);
     expect(out[0].id).toBe("fastqc_tool");
-    expect(asked).toEqual([{ in_panel: false }, { q: "fastqc" }]);
+    expect(asked).toEqual([{ q: "fastqc" }, { in_panel: false }]);
   });
 
   it("returns Galaxy's answer in its order, one row per tool, the newest version", async () => {
