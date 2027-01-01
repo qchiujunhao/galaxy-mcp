@@ -139,8 +139,13 @@ describe("the tool searches", () => {
       (await searchToolsByName({ query: "cat_manager" }, as(key))).items.map(({ id }) => id);
     expect(await found("a")).toEqual(["cat1"]);
     expect(await found("admin")).toEqual(["cat_manager", "cat1"]);
-    // Text that is no ID, or climbs out of the path, is not asked for.
-    await searchToolsByName({ query: "../histories" }, as("a"));
+    // Text that is no ID is not asked for: it could climb out of the path, or reload a tool.
+    const shed = "toolshed.g2.bx.psu.edu/repos/iuc/cat/cat";
+    for (const query of ["..", "../histories", "cat1/reload", `${shed}/reload`, `${shed}/1.0/reload`]) {
+      await searchToolsByName({ query }, as("a"));
+    }
     expect(asked.filter((line) => !line.includes("?"))).toEqual(["a /api/tools/cat_manager", "admin /api/tools/cat_manager"]);
+    await searchToolsByName({ query: `${shed}/1.0+galaxy0` }, as("a"));
+    expect(asked.at(-1)).toBe(`a /api/tools/${shed}/1.0+galaxy0`);
   });
 });

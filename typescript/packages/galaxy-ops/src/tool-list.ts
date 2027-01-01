@@ -99,12 +99,18 @@ async function holdsAll(list: PublicList, found: string[], ctx: GalaxyContext): 
 }
 
 /**
+ * A tool ID, plain or from a Tool Shed with or without its version. Nothing else may go into the
+ * path: GET /api/tools/{id}/reload, for one, reloads the tool.
+ */
+const TOOL_ID = /^\w[\w+.-]*(\/repos(\/\w[\w+.-]*){3}(\/\d[\w+.-]*)?)?$/;
+
+/**
  * Whether a query is the ID of a tool that only the caller's own list holds. Galaxy's search does
  * not find every tool by its ID: it leaves out data managers, which only administrators see.
  */
 async function namesAnother(list: PublicList, query: string, ctx: GalaxyContext): Promise<boolean> {
   const id = query.trim();
-  if (!/^[\w+-]+([./][\w+-]+)*$/.test(id) || list.names.has(id.toLowerCase())) return false;
+  if (!TOOL_ID.test(id) || list.names.has(id.toLowerCase())) return false;
   try {
     return !(await holdsAll(list, [id], ctx));
   } catch {
