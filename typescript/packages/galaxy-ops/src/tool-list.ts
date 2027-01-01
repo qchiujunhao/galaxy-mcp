@@ -10,16 +10,31 @@ export interface ToolListItem {
   [k: string]: unknown;
 }
 
+/** A tool ID without its version: a Tool Shed GUID loses its last segment. */
+export function toolFamily(toolId: string): string {
+  return toolId.includes("/repos/") ? toolId.slice(0, toolId.lastIndexOf("/")) : toolId;
+}
+
+/** The tool's own ID: the segment of a Tool Shed GUID before the version. */
+export function shortToolId(toolId: string): string {
+  const parts = toolId.split("/");
+  return toolId.includes("/repos/") && parts.length > 2 ? (parts[parts.length - 2] ?? toolId) : toolId;
+}
+
 /** What a server lists to anyone, signed in or not. */
 interface PublicList {
   tools: ToolListItem[];
   ids: Set<string>;
+  /** Every ID, lowercase, in the forms a search matches it: whole, without its version, short. */
+  names: Set<string>;
   /** Tools the search index names and no list holds, because the server hides them. */
   hidden: Set<string>;
   fetchedAt: number;
 }
 
 const MAX_AGE_MS = 60 * 60 * 1000;
+/** Others wait for a list being fetched, so a server that never finishes one must not hold them. */
+const FETCH_LIMIT_MS = 2 * 60 * 1000;
 const publicLists = new Map<string, Promise<PublicList>>();
 
 /** Forget the lists -- for tests only. */
@@ -34,9 +49,15 @@ export function __resetToolListsForTest(): void {
  */
 const ownLists = new Turns(2);
 
-async function fetchList(ctx: GalaxyContext, init: object = {}): Promise<ToolListItem[]> {
+async function fetchList(
+  ctx: GalaxyContext,
+  signal: AbortSignal | undefined,
+  init: object = {},
+): Promise<ToolListItem[]> {
+  const limit = AbortSignal.timeout(FETCH_LIMIT_MS);
   const listed = await legacyGet<ToolListItem[]>(ctx, "/api/tools", {
     params: { query: { in_panel: false } },
+    signal: signal ? AbortSignal.any([signal, limit]) : limit,
     ...init,
   });
   // A 200 carrying something other than a list is Galaxy breaking its contract.
@@ -50,9 +71,12 @@ async function publicList(ctx: GalaxyContext, server: string): Promise<PublicLis
   // Another caller may have renewed it while this one waited.
   const current = publicLists.get(server);
   if (current && current !== known) return current;
-  const fetching = fetchList(ctx, { headers: { "x-api-key": null } }).then((tools) => ({
+  const fetching = fetchList(ctx, undefined, { headers: { "x-api-key": null } }).then((tools) => ({
     tools,
     ids: new Set(tools.map((tool) => tool.id)),
+    names: new Set(
+      tools.flatMap(({ id }) => [id, toolFamily(id), shortToolId(id)].map((name) => name.toLowerCase())),
+    ),
     hidden: new Set<string>(),
     fetchedAt: Date.now(),
   }));
@@ -75,7 +99,22 @@ async function holdsAll(list: PublicList, found: string[], ctx: GalaxyContext): 
 }
 
 /**
- * Give `use` the tools to look through for what Galaxy's search found (null: nothing usable).
+ * Whether a query is the ID of a tool that only the caller's own list holds. Galaxy's search does
+ * not find every tool by its ID: it leaves out data managers, which only administrators see.
+ */
+async function namesAnother(list: PublicList, query: string, ctx: GalaxyContext): Promise<boolean> {
+  const id = query.trim();
+  if (!/^[\w+-]+([./][\w+-]+)*$/.test(id) || list.names.has(id.toLowerCase())) return false;
+  try {
+    return !(await holdsAll(list, [id], ctx));
+  } catch {
+    return false; // No such tool, or not for this caller.
+  }
+}
+
+/**
+ * Give `use` the tools to look through for `queries`, given what Galaxy's search found (null:
+ * nothing usable).
  *
  * That is the public list when it holds all of them. Otherwise it is the caller's own list: the
  * server restricts a tool to some users, or has installed one since. `use` is synchronous so that
@@ -84,15 +123,18 @@ async function holdsAll(list: PublicList, found: string[], ctx: GalaxyContext): 
 export async function withToolList<R>(
   ctx: GalaxyContext,
   found: string[] | null,
+  queries: string[],
   use: (tools: ToolListItem[]) => R,
 ): Promise<R> {
   if (found && ctx.baseUrl) {
     try {
       const list = await publicList(ctx, ctx.baseUrl);
-      if (await holdsAll(list, found, ctx)) return use(list.tools);
+      let enough = await holdsAll(list, found, ctx);
+      for (const query of queries) enough &&= !(await namesAnother(list, query, ctx));
+      if (enough) return use(list.tools);
     } catch {
       // A server that lists nothing to strangers; the caller's own list says what is wrong, if anything.
     }
   }
-  return ownLists.take(ctx.baseUrl ?? "", ctx.signal, async () => use(await fetchList(ctx)));
+  return ownLists.take(ctx.baseUrl ?? "", ctx.signal, async () => use(await fetchList(ctx, ctx.signal)));
 }

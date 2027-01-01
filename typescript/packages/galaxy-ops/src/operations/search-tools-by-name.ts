@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { GalaxyContext } from "../context";
 import { legacyGet } from "../legacy";
 import { isPyWordChar, pyContains, pyLower, pySplitWhitespace, pyStrip } from "../python-str";
-import { withToolList, type ToolListItem } from "../tool-list";
+import { shortToolId, toolFamily, withToolList, type ToolListItem } from "../tool-list";
 import { paginate, shrinkPaged, validatePagination, wirePagination, type Paged } from "./pagination";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, InputOf, Operation } from "./types";
@@ -29,20 +29,9 @@ async function run(i: In, ctx: GalaxyContext): Promise<Paged<ToolListItem>> {
   const offset = i.offset ?? 0;
   validatePagination(limit, offset, { maxLimit: MAX_LIMIT });
   const found = await galaxyToolSearch(ctx, i.query);
-  return withToolList(ctx, found, (tools) =>
+  return withToolList(ctx, found, [i.query], (tools) =>
     paginate(rankTools(i.query, tools, found), { limit, offset, noun: "tools" }),
   );
-}
-
-/** A tool ID without its version: a Tool Shed GUID loses its last segment. */
-export function toolFamily(toolId: string): string {
-  return toolId.includes("/repos/") ? toolId.slice(0, toolId.lastIndexOf("/")) : toolId;
-}
-
-/** The tool's own ID: the segment of a Tool Shed GUID before the version. */
-function shortToolId(toolId: string): string {
-  const parts = toolId.split("/");
-  return toolId.includes("/repos/") && parts.length > 2 ? (parts[parts.length - 2] ?? toolId) : toolId;
 }
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
