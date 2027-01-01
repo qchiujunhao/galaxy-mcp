@@ -5013,7 +5013,7 @@ def get_manifest_json() -> list[dict[str, Any]]:
     if kept and time.monotonic() < kept[1]:
         return kept[0]
     try:
-        response = requests.get(_IWC_MANIFEST_URL)
+        response = requests.get(_IWC_MANIFEST_URL, timeout=30)
         response.raise_for_status()
         manifest = response.json()
     except requests.RequestException:

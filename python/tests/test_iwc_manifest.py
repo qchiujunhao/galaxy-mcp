@@ -32,6 +32,8 @@ def test_manifest_is_fetched_again_after_an_hour():
         assert get.call_count == 1
         now.return_value = 3600
         assert _ids() == ["a", "b"]
+        # Without a limit, a stalled IWC would block the tools instead of leaving the last manifest.
+        assert get.call_args.kwargs["timeout"] == 30
 
 
 def test_last_manifest_serves_while_iwc_is_down():
