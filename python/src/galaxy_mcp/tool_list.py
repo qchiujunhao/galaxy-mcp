@@ -38,40 +38,110 @@ def short_tool_id(tool_id: str) -> str:
     return parts[-2] if "/repos/" in tool_id and len(parts) > 2 else tool_id
 
 
+# A server that cannot be listed should not be asked again by every waiting search; the first
+# failure stands for this long, so the rest fall through to their own list at once.
+FAIL_MEMO_SECONDS = 10
+# Each list is 20 MB of JSON on usegalaxy.eu and several times that parsed. Only so many servers
+# are kept; the rest are fetched again when next needed.
+MAX_SERVERS = 8
+
+
 @dataclass
 class _PublicList:
-    """What a server lists to anyone, signed in or not."""
+    """One server's list, as it was at one moment. Built whole, then shared; never edited in place.
+
+    ``hidden`` is the exception: tools the search index names and no list holds, learned one at a
+    time and guarded by ``hidden_lock``.
+    """
+
+    tools: Tools
+    ids: set[str]
+    # Every ID, lowercase, in the forms a search matches it: whole, without its version, short.
+    names: set[str]
+    fetched_at: float
+    hidden: set[str] = field(default_factory=set)
+    hidden_lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def note_hidden(self, tool_id: str) -> None:
+        with self.hidden_lock:
+            self.hidden.add(tool_id)
+
+    def hides(self, tool_id: str) -> bool:
+        with self.hidden_lock:
+            return tool_id in self.hidden
+
+
+@dataclass
+class _Slot:
+    """A server's place in the cache: one fetch at a time, the last result or the last failure."""
 
     lock: threading.Lock = field(default_factory=threading.Lock)
-    tools: Tools = field(default_factory=list)
-    ids: set[str] = field(default_factory=set)
-    # Every ID, lowercase, in the forms a search matches it: whole, without its version, short.
-    names: set[str] = field(default_factory=set)
-    # Tools the search index names and no list holds, because the server hides them.
-    hidden: set[str] = field(default_factory=set)
-    fetched_at: float | None = None
+    known: _PublicList | None = None
+    failed_at: float | None = None
+    error: Exception | None = None
 
 
-_public_lists: dict[str, _PublicList] = {}
-_public_lists_lock = threading.Lock()
-# A caller's own list is as large as the public one, 20 MB of JSON on usegalaxy.eu and several
-# times that once parsed, so few are in memory at once. Counted per server: one that answers
-# slowly holds up only its own callers.
+_slots: dict[str, _Slot] = {}
+_slots_lock = threading.Lock()
+# A caller's own list is as large as the public one, so few are in memory at once. Counted per
+# server: one that answers slowly holds up only its own callers.
 _own_lists: dict[str, threading.Semaphore] = {}
 
 
 def clear_tool_lists() -> None:
     """Forget the lists. For tests."""
-    with _public_lists_lock:
-        _public_lists.clear()
+    with _slots_lock:
+        _slots.clear()
+
+
+def _build(payload: Any, now: float) -> _PublicList:
+    """Turn Galaxy's answer into a list, keeping only rows that carry a string ID.
+
+    Galaxy answers with a flat array of tools. Anything else (an error page parsed as JSON, a
+    panel object) is not a list we can search, so it is refused rather than half-read.
+    """
+    if not isinstance(payload, list):
+        raise ValueError("Galaxy's tool list was not a list")
+    tools = [tool for tool in payload if isinstance(tool, dict) and isinstance(tool.get("id"), str)]
+    ids = {tool["id"] for tool in tools}
+    names = {
+        name.lower()
+        for tool_id in ids
+        for name in (tool_id, tool_family(tool_id), short_tool_id(tool_id))
+    }
+    return _PublicList(tools=tools, ids=ids, names=names, fetched_at=now)
+
+
+def _slot_for(base_url: str) -> _Slot:
+    """This server's slot, making room first so only a few servers' lists stay in memory."""
+    with _slots_lock:
+        slot = _slots.get(base_url)
+        if slot is None:
+            if len(_slots) >= MAX_SERVERS:
+
+                def age(url: str) -> float:
+                    known = _slots[url].known
+                    return known.fetched_at if known is not None else 0.0
+
+                del _slots[min(_slots, key=age)]
+            slot = _slots[base_url] = _Slot()
+        return slot
 
 
 def _public_list(gi: GalaxyInstance) -> _PublicList:
-    """The server's public list, asked for without the caller's key."""
-    with _public_lists_lock:
-        known = _public_lists.setdefault(gi.base_url, _PublicList())
-    with known.lock:
-        if known.fetched_at is None or time.monotonic() - known.fetched_at >= MAX_AGE_SECONDS:
+    """The server's public list, asked for without the caller's key.
+
+    One caller fetches; the rest wait on the lock and find it ready. A fresh failure is shared for
+    a few seconds, so a server that has just stopped answering is not asked again by every search.
+    """
+    slot = _slot_for(gi.base_url)
+    with slot.lock:
+        now = time.monotonic()
+        if slot.known is not None and now - slot.known.fetched_at < MAX_AGE_SECONDS:
+            return slot.known
+        if slot.failed_at is not None and now - slot.failed_at < FAIL_MEMO_SECONDS:
+            raise slot.error  # type: ignore[misc]
+        try:
             response = requests.get(
                 f"{gi.url}/tools",
                 params={"in_panel": "False"},
@@ -80,28 +150,26 @@ def _public_list(gi: GalaxyInstance) -> _PublicList:
                 allow_redirects=False,
             )
             response.raise_for_status()
-            known.tools = response.json()
-            known.ids = {tool["id"] for tool in known.tools}
-            known.names = {
-                name.lower()
-                for tool_id in known.ids
-                for name in (tool_id, tool_family(tool_id), short_tool_id(tool_id))
-            }
-            known.hidden = set()
-            known.fetched_at = time.monotonic()
-    return known
+            known = _build(response.json(), time.monotonic())
+        except Exception as error:
+            slot.failed_at = time.monotonic()
+            slot.error = error
+            raise
+        slot.known = known
+        slot.failed_at = slot.error = None
+        return known
 
 
 def _holds_all(known: _PublicList, found: list[str], gi: GalaxyInstance) -> bool:
     """Whether the public list holds every tool found, apart from those the server hides."""
     for tool_id in found:
-        if tool_id in known.ids or tool_id in known.hidden:
+        if tool_id in known.ids or known.hides(tool_id):
             continue
         response = gi.make_get_request(f"{gi.url}/tools/{quote(tool_id)}")
         response.raise_for_status()
         if not response.json().get("hidden"):
             return False
-        known.hidden.add(tool_id)
+        known.note_hidden(tool_id)
     return True
 
 
@@ -141,11 +209,11 @@ def with_tool_list(
                 _names_another(known, query, gi) for query in queries
             ):
                 return use(known.tools)
-        except requests.RequestException:
-            # A server that lists nothing to strangers; the caller's own list says what is
-            # wrong, if anything.
+        except (requests.RequestException, ValueError):
+            # A server that lists nothing to strangers, or answers with something that is not a
+            # list; the caller's own list says what is wrong, if anything.
             pass
-    with _public_lists_lock:
+    with _slots_lock:
         turn = _own_lists.setdefault(gi.base_url, threading.Semaphore(2))
     with turn:
         return use(gi.tools.get_tools())

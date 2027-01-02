@@ -25,9 +25,19 @@ def pytest_collection_modifyitems(config, items):
 
 
 @pytest.fixture
-def mock_galaxy_instance():
+def mock_galaxy_instance(monkeypatch):
     """Mock GalaxyInstance for tests"""
     mock_gi = Mock(spec=GalaxyInstance)
+
+    # The public tool list is fetched once and shared; against this mock there is no server, so
+    # stand in for it with the mock's own tools rather than reach the network.
+    from galaxy_mcp import tool_list
+
+    def _fake_public_list(gi):
+        tools = list(mock_gi.tools.get_tools.return_value)
+        return tool_list._build(tools, tool_list.time.monotonic())
+
+    monkeypatch.setattr(tool_list, "_public_list", _fake_public_list)
     # A real GalaxyInstance sets url in __init__ rather than on the class, so
     # Mock(spec=GalaxyInstance) does not have one. The routes that build their own
     # URL -- the dataset text preview among them -- read it.
@@ -250,3 +260,13 @@ class MockMCPContext:
     def __init__(self, session_data=None):
         self.session_data = session_data or {}
         self.request_id = "test-request-123"
+
+
+@pytest.fixture(autouse=True)
+def _isolate_tool_lists():
+    """The public tool list is cached across calls; no test may inherit another's cache."""
+    from galaxy_mcp import tool_list
+
+    tool_list.clear_tool_lists()
+    yield
+    tool_list.clear_tool_lists()

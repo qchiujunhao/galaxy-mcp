@@ -126,3 +126,34 @@ def test_the_callers_own_list_is_used_when_the_search_found_nothing(galaxy, monk
     galaxy.found = []
     assert search(monkeypatch, "member", "licen") == ["licensed"]
     assert galaxy.asked == ["member list"]
+
+
+def test_a_server_that_stops_answering_is_not_asked_by_every_caller(galaxy, monkeypatch):
+    # The first fetch fails; the rest within a few seconds share that failure and fall through to
+    # their own list rather than each waiting on the server again.
+    search(monkeypatch, "member")  # prime nothing: public list works once, then make it fail
+    galaxy.open = False
+    tool_list.clear_tool_lists()
+    galaxy.found = ["licensed"]
+    galaxy.asked.clear()
+
+    def ask(_):
+        return search(monkeypatch, "member")
+
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(ask, range(8)))
+    # One failed public list is shared; the rest do not re-ask it.
+    assert galaxy.asked.count("nobody list") == 1
+
+
+def test_a_non_list_answer_falls_through_to_the_own_list(galaxy, monkeypatch):
+    galaxy.public = {"err_msg": "maintenance"}  # not an array
+    galaxy.found = ["licensed"]
+    assert search(monkeypatch, "member") == ["licensed"]
+
+
+def test_only_so_many_servers_are_kept(galaxy, monkeypatch):
+    # Priming more servers than the cap drops the oldest; the cache never grows without bound.
+    for n in range(tool_list.MAX_SERVERS + 3):
+        tool_list._slot_for(f"server-{n}")
+    assert len(tool_list._slots) <= tool_list.MAX_SERVERS
