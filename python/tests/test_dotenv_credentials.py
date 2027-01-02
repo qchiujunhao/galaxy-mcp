@@ -436,6 +436,21 @@ def test_an_exported_fastmcp_env_file_still_wins(tmp_path):
     assert port == 18767
 
 
+_TRACEBACK_CHILD = """
+import json
+from galaxy_mcp import server
+import fastmcp
+print("RICH " + json.dumps(fastmcp.settings.enable_rich_tracebacks))
+"""
+
+
+@pytest.mark.parametrize(("exported", "rich"), [(None, False), ("true", True)])
+def test_fastmcp_logs_plain_tracebacks_unless_told_otherwise(tmp_path, exported, rich):
+    choice = {"FASTMCP_ENABLE_RICH_TRACEBACKS": exported} if exported else {}
+    found, _ = _run_child(_TRACEBACK_CHILD, tmp_path, {**KEY_E, **choice}, "RICH")
+    assert found is rich
+
+
 # Stub the two leaves FastMCP.run dispatches to, so run() still picks the transport itself and
 # the test sees what would have served. fastmcp is imported first, as an in-process host would,
 # so FastMCP has already read ./.env by the time galaxy_mcp loads.
