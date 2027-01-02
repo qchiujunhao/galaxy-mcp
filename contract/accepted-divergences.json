@@ -814,12 +814,12 @@
         "where": "message",
         "kind": "value-mismatch",
         "server": "typescript",
-        "observed": "python: \"Downloaded dataset '<id>'\"; typescript: \"Dataset <id> (ok)\" or, with file_path, \"Dataset <id> (ok) -> <path>\"",
+        "observed": "with file_path: python \"Downloaded dataset '<id>'\"; typescript \"Dataset <id> (ok) -> <path>\"",
         "adapter": {
           "sub": [
             {
               "path": "message",
-              "pattern": "^Dataset ([0-9a-f]+) \\([a-z_]+\\)(?: -> .*)?$",
+              "pattern": "^Dataset ([0-9a-f]+) \\([a-z_]+\\) -> .*$",
               "replace": "Downloaded dataset '\\1'"
             }
           ]

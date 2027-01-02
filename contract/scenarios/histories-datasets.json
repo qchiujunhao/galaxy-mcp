@@ -799,12 +799,11 @@
             {"path": "data.dataset_info.name", "equals": "hd-mem.txt"},
             {"path": "data.dataset_info.state", "equals": "ok"},
             {"path": "data.dataset_info.file_size", "equals": 17},
-            {"path": "message", "equals": "Downloaded dataset '${d.id}'"}
+            {"path": "message", "equals": "Dataset ${d.id} (ok)"}
           ],
           "divergences": [
             "live/download_dataset :: data.note :: shape-mismatch",
-            "live/download_dataset :: data.file_path :: shape-mismatch",
-            "live/download_dataset :: message :: value-mismatch"
+            "live/download_dataset :: data.file_path :: shape-mismatch"
           ]
         },
         {
@@ -813,8 +812,7 @@
           "expect": [{"path": "data.file_size", "equals": 17}],
           "divergences": [
             "live/download_dataset :: data.note :: shape-mismatch",
-            "live/download_dataset :: data.file_path :: shape-mismatch",
-            "live/download_dataset :: message :: value-mismatch"
+            "live/download_dataset :: data.file_path :: shape-mismatch"
           ]
         }
       ]

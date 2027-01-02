@@ -4653,7 +4653,11 @@ def download_dataset(
                 },
             },
             success=True,
-            message=f"Downloaded dataset '{dataset_id}'",
+            message=(
+                f"Downloaded dataset '{dataset_id}'"
+                if file_path
+                else f"Dataset {dataset_id} ({dataset_info.get('state')})"
+            ),
         )
 
     except Exception as e:

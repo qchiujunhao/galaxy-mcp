@@ -69,6 +69,7 @@ def test_without_file_path_leaves_the_content_unread(galaxy):
     assert result.success
     assert result.data["content_available"]
     assert result.data["file_size"] == 1234
+    assert result.message == f"Dataset {DATASET} (ok)"
     display = [c for c in galaxy.calls if c.request.url.startswith(DISPLAY)]
     assert len(display) == 1
     assert display[0].request.headers["x-api-key"] == "secret-key"
