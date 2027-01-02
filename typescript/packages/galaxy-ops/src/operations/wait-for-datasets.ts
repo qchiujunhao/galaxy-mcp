@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
 import { GalaxyValidationError, httpError } from "../errors";
+import { pyFormatError } from "../python-failure";
 import { delay } from "../wait";
 import { isEncodedId } from "./encoded-id";
 import { register, runOperation } from "./registry";
@@ -13,6 +14,12 @@ import type { AnyOperation, Operation } from "./types";
 const PROCESSING = ["new", "upload", "queued", "running", "setting_metadata"];
 const MAX_DATASETS = 50;
 const POLL_MS = 3000;
+
+// server.py, _WAIT_BAD_ID: appended to a 400, byte for byte.
+const BAD_ID =
+  "Galaxy could not read one of the ids: history_id and dataset_ids take the id that " +
+  "get_histories and get_history_contents report on this Galaxy, not an item's number in " +
+  "the history (hid)";
 
 export interface WaitedDataset {
   id: string;
@@ -67,7 +74,12 @@ function message({ datasets, missing, more }: DatasetsWait): string {
       "Call wait_for_datasets again to wait for those."
     );
   }
-  if (!asked) return "No dataset in this history is processing.";
+  if (!asked) {
+    return (
+      "No dataset in this history is processing now. A run that just started may not have " +
+      "created its datasets yet; for a workflow, read its outcome with get_invocations."
+    );
+  }
   if (ready + missing.length < asked) absent += " The rest will not change by themselves.";
   return `${ready} of ${asked} datasets are ready.${absent}`;
 }
@@ -142,15 +154,21 @@ export const waitForDatasetsOp: Operation<typeof input, DatasetsWait> = {
   input,
   run,
   project: ({ more, ...data }) => ({ data, message: message({ ...data, more }) }),
-  // server.py, _wait_read: a requests GET, and get_history_contents' sentence for a 404.
+  // server.py, _wait_read: a requests GET, get_history_contents' sentence for a 404,
+  // and the tool's own after a 400.
   failure: {
     shape: "raise-for-status",
     action: "Wait for datasets",
     context: (i) => ({ history_id: i.historyId }),
-    sentence: (_text, status, i) =>
-      status === 404
-        ? `History ID '${i.historyId}' not found. Make sure to pass a valid history ID string.`
-        : undefined,
+    sentence: (text, status, i) => {
+      if (status === 404) {
+        return `History ID '${i.historyId}' not found. Make sure to pass a valid history ID string.`;
+      }
+      if (status === 400) {
+        return `${pyFormatError("Wait for datasets", text, status, { history_id: i.historyId })}. ${BAD_ID}`;
+      }
+      return undefined;
+    },
   },
 };
 
