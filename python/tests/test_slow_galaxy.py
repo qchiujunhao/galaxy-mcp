@@ -34,6 +34,12 @@ class _Handler(BaseHTTPRequestHandler):
     server: _Galaxy
 
     def do_GET(self) -> None:
+        if self.path.startswith("/api/upload"):
+            self.send_response(201)
+            self.send_header("Location", f"{self.server.url}/api/upload/resumable_upload/abc")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if not self.path.startswith("/api/users/current"):
             self.server.waiting.set()
             self.server.ended.wait(5)
@@ -46,6 +52,20 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         self.do_GET()
+
+    def do_HEAD(self) -> None:
+        self.send_response(200)
+        self.send_header("Upload-Offset", "0")
+        self.end_headers()
+
+    def do_PATCH(self) -> None:
+        """Take the body more slowly than REQUEST_TIMEOUT's first half allows."""
+        size = int(self.headers["Content-Length"])
+        self.server.ended.wait(1)
+        self.rfile.read(size)
+        self.send_response(204)
+        self.send_header("Upload-Offset", str(size))
+        self.end_headers()
 
     def log_message(self, *_args: object) -> None:
         pass
@@ -89,11 +109,18 @@ def test_a_request_gives_up_on_an_answer_that_never_comes(
         gi.histories.get_histories()
 
 
-def test_an_upload_gives_up_on_an_answer_that_never_comes(
+def test_the_version_lookup_gives_up_sooner(
+    galaxy: _Galaxy, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(client, "VERSION_TIMEOUT", 0.2)
+    with pytest.raises(requests.Timeout):
+        GalaxyInstance(url=galaxy.url, key="key").config.get_version()
+
+
+def test_a_slow_uplink_still_uploads(
     galaxy: _Galaxy, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(tus_upload, "REQUEST_TIMEOUT", (10, 0.2))
+    monkeypatch.setattr(tus_upload, "REQUEST_TIMEOUT", (0.3, 10))
     reads = tmp_path / "reads.fastq"
-    reads.write_text("@r\n")
-    with pytest.raises(Exception, match="timed out"):
-        tus_upload.upload_via_tus(galaxy.url, "key", str(reads))
+    reads.write_bytes(b"A" * tus_upload.UPLOAD_CHUNK_SIZE)
+    assert tus_upload.upload_via_tus(galaxy.url, "key", str(reads)) == "abc"

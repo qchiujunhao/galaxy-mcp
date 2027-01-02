@@ -81,6 +81,10 @@ def upload_path_in(location: str, prefix: str) -> str | None:
     return f"{path}{sep}{query}"
 
 
+# requests holds the sending of a body to the connect timeout, and a chunk is 10 MB.
+CHUNK_TIMEOUT = 300.0
+
+
 class _NoRedirectTusRequest(TusRequest):
     """tusclient's PATCH, minus the redirect following."""
 
@@ -96,7 +100,7 @@ class _NoRedirectTusRequest(TusRequest):
                 stream=True,
                 cert=self.client_cert,
                 allow_redirects=False,
-                timeout=REQUEST_TIMEOUT,
+                timeout=CHUNK_TIMEOUT,
             )
             self.status_code = resp.status_code
             self.response_content = resp.content

@@ -28,6 +28,9 @@ def normalize_galaxy_url(url: str) -> str:
 # The TypeScript server's fetch gives up after the same times.
 REQUEST_TIMEOUT = (10.0, 300.0)
 
+# Every call to a Galaxy waits for its version while it is unknown, one at a time.
+VERSION_TIMEOUT = 10.0
+
 
 class GalaxyInstance(BioBlendGalaxyInstance):
     """bioblend's client with a time limit, and GETs that never follow a redirect elsewhere."""
@@ -39,4 +42,6 @@ class GalaxyInstance(BioBlendGalaxyInstance):
 
     def make_get_request(self, url: str, **kwargs: Any) -> requests.Response:
         kwargs["allow_redirects"] = False
+        if url == f"{self.url}/version":
+            kwargs.setdefault("timeout", VERSION_TIMEOUT)
         return super().make_get_request(url, **kwargs)

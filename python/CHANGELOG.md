@@ -177,7 +177,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A Galaxy that answers slowly, or never, no longer stops every other call. Requests to all
   Galaxies took turns under one lock and waited for ever, so one that was never answered left
   the server stuck until it was killed. Calls now run side by side, and a request fails after
-  10 seconds without a connection or 5 minutes without a byte of the answer.
+  10 seconds without a connection or 5 minutes without a byte of the answer. Each 10 MB piece of
+  an upload has 5 minutes to be sent.
 - `search_tools_by_name`, when it matches the tool listing (Galaxy's search index
   failed), also returns, after its substring matches, the tools whose name, ID
   and description hold every word of the query between them. A phrase that is no
