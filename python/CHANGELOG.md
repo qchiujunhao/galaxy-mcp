@@ -129,6 +129,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `search_tools_by_name` and `search_tools_by_keywords` no longer download the whole tool list, 10 MB
+  on usegalaxy.org and 20 MB on usegalaxy.eu, for every search. The list a server shows to anyone is
+  kept for an hour and shared by all searches in the process. A search uses the caller's own list
+  as before when Galaxy finds nothing, or when a hit or the ID searched for is not on the public
+  list. Administrators no longer get a tool's `config_file`.
 - `search_tools_by_name` returns what Galaxy's own search index (`GET /api/tools?q=`,
   which also reads help text and EDAM terms) finds for the query, in Galaxy's order, so a
   phrase describing the task finds tools too. Each tool is one row, its newest installed

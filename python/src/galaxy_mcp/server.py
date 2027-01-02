@@ -82,6 +82,7 @@ from galaxy_mcp.tool_inputs import (
     schema_has_inputs,
     summarize_tool_inputs,
 )
+from galaxy_mcp.tool_list import short_tool_id, tool_family, with_tool_list
 from galaxy_mcp.tus_upload import upload_via_tus
 from galaxy_mcp.version import (
     GalaxyVersion,
@@ -2093,21 +2094,6 @@ def _word_matches(
     return matches
 
 
-def _tool_family(tool_id: str) -> str:
-    """A tool ID without its version: a Tool Shed GUID loses its last segment.
-
-    Galaxy's listing has a row per installed version, and its search answers with versioned
-    GUIDs; both are grouped by this.
-    """
-    return tool_id.rsplit("/", 1)[0] if "/repos/" in tool_id else tool_id
-
-
-def _short_tool_id(tool_id: str) -> str:
-    """The tool's own ID: the segment of a Tool Shed GUID before the version."""
-    parts = tool_id.split("/")
-    return parts[-2] if "/repos/" in tool_id and len(parts) > 2 else tool_id
-
-
 def _rank_tools(
     query: str,
     all_tools: list[dict[str, Any]],
@@ -2132,7 +2118,7 @@ def _rank_tools(
         tool_id = str(tool.get("id") or "")
         if not tool_id:
             continue
-        family = _tool_family(tool_id)
+        family = tool_family(tool_id)
         versions = tool.get("versions") or []
         if family not in newest or (versions and tool.get("version") == versions[-1]):
             newest[family] = tool
@@ -2143,14 +2129,14 @@ def _rank_tools(
         for tool in all_tools:
             tool_id = str(tool.get("id") or "")
             if tool_id and tool_id.lower() == query_lower:
-                family = _tool_family(tool_id)
+                family = tool_family(tool_id)
                 ranked.setdefault(family, tool if family != tool_id else newest[family])
         for family, tool in newest.items():
-            if query_lower in (_short_tool_id(str(tool["id"])).lower(), family.lower()):
+            if query_lower in (short_tool_id(str(tool["id"])).lower(), family.lower()):
                 ranked.setdefault(family, tool)
 
     if galaxy_ids is not None:
-        found = [_tool_family(galaxy_id) for galaxy_id in galaxy_ids]
+        found = [tool_family(galaxy_id) for galaxy_id in galaxy_ids]
     else:
         listed = [
             tool
@@ -2160,7 +2146,7 @@ def _rank_tools(
             or query_lower in (tool.get("description") or "").lower()
         ]
         listed += _word_matches(query_lower, all_tools, listed)
-        found = [_tool_family(str(tool.get("id") or "")) for tool in listed]
+        found = [tool_family(str(tool.get("id") or "")) for tool in listed]
     for family in found:
         if family in newest:
             ranked.setdefault(family, newest[family])
@@ -2251,11 +2237,9 @@ def search_tools_by_name(query: str, limit: int = 25, offset: int = 0) -> Galaxy
     gi: GalaxyInstance = state["gi"]
 
     try:
-        all_tools = gi.tools.get_tools()
-        matching_tools = _rank_tools(
-            query,
-            all_tools,
-            _galaxy_tool_search(gi, query),
+        ids = _galaxy_tool_search(gi, query)
+        matching_tools = with_tool_list(
+            gi, ids, [query], lambda all_tools: _rank_tools(query, all_tools, ids)
         )
 
         # Galaxy's tool index has no pagination either, so the window is applied here.
@@ -2310,14 +2294,21 @@ def search_tools_by_keywords(keywords: list[str], limit: int = 50, offset: int =
     gi: GalaxyInstance = state["gi"]
 
     try:
-        all_tools = gi.tools.get_tools()
-        found: dict[str, dict[str, Any]] = {}
-        for keyword in keywords:
-            if not keyword.strip():
-                continue
-            for tool in _rank_tools(keyword, all_tools, _galaxy_tool_search(gi, keyword)):
-                found.setdefault(_tool_family(str(tool["id"])), tool)
-        keywords_lower = [k.lower() for k in keywords if k.strip()]
+        asked = [keyword for keyword in keywords if keyword.strip()]
+        answers = [_galaxy_tool_search(gi, keyword) for keyword in asked]
+        hits: list[str] | None = []
+        for ids in answers:
+            hits = None if hits is None or ids is None else hits + ids
+
+        def rank(all_tools: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+            by_family: dict[str, dict[str, Any]] = {}
+            for keyword, ids in zip(asked, answers, strict=True):
+                for tool in _rank_tools(keyword, all_tools, ids):
+                    by_family.setdefault(tool_family(str(tool["id"])), tool)
+            return by_family
+
+        found = with_tool_list(gi, hits, asked, rank)
+        keywords_lower = [k.lower() for k in asked]
 
         def held(tool: dict[str, Any]) -> int:
             name = (tool.get("name") or "").lower()
