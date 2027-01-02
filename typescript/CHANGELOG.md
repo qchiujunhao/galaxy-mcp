@@ -233,6 +233,11 @@ history did; a purpose that is not saved never fails the run or the creation. `r
 datasets in it, such as to add what was found, and writes one where there is none. A note
 without the prefix is left as it is, and so is one Galaxy does not show, as for a dataset whose data
 the user may not read.
+### `get_history_details` no longer downloads the history's contents
+
+On both servers and in `gxy`, Galaxy counts the contents in a request for one item. Before, every
+item was downloaded to be counted. The count still includes deleted and hidden items. It needs
+Galaxy 22.05 or newer. When Galaxy refuses only the count, the failure quotes the contents URL.
 
 ### Uploads go to a history that takes them, and requests ignore a query on the Galaxy URL
 
