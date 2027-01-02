@@ -31,7 +31,56 @@ describe("search_tools_by_name", () => {
     const { items: out } = await searchToolsByName({ query: "fastqc" }, ctxWith(client));
     expect(out).toHaveLength(1);
     expect(out[0].id).toBe("fastqc_tool");
-    expect(asked).toEqual([{ in_panel: false }, { q: "fastqc" }]);
+    expect(asked).toEqual([{ q: "fastqc" }, { in_panel: false }]);
+  });
+
+  it("holds at most two lists of one server at once, and serves everyone who waits", async () => {
+    let listing = 0;
+    let most = 0;
+    const galaxy = (fails: number) => {
+      let lists = 0;
+      return mockClient({
+        GET: async (_path, init) => {
+          if (init.params.query.q !== undefined) return { data: ["cat1"], response: { status: 200 } };
+          const turn = ++lists;
+          most = Math.max(most, ++listing);
+          await new Promise((resolve) => setTimeout(resolve, 1));
+          listing--;
+          return turn <= fails
+            ? { error: {}, response: { status: 502 } }
+            : { data: TOOLS, response: { status: 200 } };
+        },
+      });
+    };
+    const ctx = { ...ctxWith(galaxy(3)), baseUrl: "https://one.example" };
+    const answers = await Promise.allSettled(
+      Array.from({ length: 10 }, () => searchToolsByName({ query: "join" }, ctx)),
+    );
+    expect(most).toBe(2);
+    expect(answers.map((answer) => answer.status).sort()).toEqual([
+      ...Array(7).fill("fulfilled"),
+      ...Array(3).fill("rejected"),
+    ]);
+  });
+
+  it("does not wait for another server's lists", async () => {
+    const stuck = mockClient({
+      GET: (_path, init) =>
+        init.params.query.q === undefined
+          ? new Promise(() => {})
+          : { data: ["cat1"], response: { status: 200 } },
+    });
+    for (let i = 0; i < 3; i++) {
+      void searchToolsByName({ query: "join" }, { ...ctxWith(stuck), baseUrl: "https://stuck.example" });
+    }
+    const client = mockClient({
+      GET: (_path, init) => ({
+        data: init.params.query.q === undefined ? TOOLS : ["cat1"],
+        response: { status: 200 },
+      }),
+    });
+    const ctx = { ...ctxWith(client), baseUrl: "https://well.example" };
+    expect((await searchToolsByName({ query: "join" }, ctx)).items.map((t) => t.id)).toEqual(["cat1"]);
   });
 
   it("returns Galaxy's answer in its order, one row per tool, the newest version", async () => {

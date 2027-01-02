@@ -1,10 +1,9 @@
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
-import { legacyGet } from "../legacy";
 import { pyContains, pyLower, pyStrip } from "../python-str";
 import { paginate, shrinkPaged, validatePagination, wirePagination, type Paged } from "./pagination";
 import { register, runOperation } from "./registry";
-import { galaxyToolSearch, rankTools, toolFamily, type ToolListItem } from "./search-tools-by-name";
+import { galaxyToolSearch, rankTools, toolFamily, withToolList, type ToolListItem } from "./search-tools-by-name";
 import type { AnyOperation, InputOf, Operation } from "./types";
 
 export interface ToolKeywordMatch {
@@ -41,19 +40,22 @@ async function run(i: In, ctx: GalaxyContext): Promise<Paged<ToolKeywordMatch>> 
   const limit = i.limit ?? DEFAULT_LIMIT;
   const offset = i.offset ?? 0;
   validatePagination(limit, offset, { maxLimit: MAX_LIMIT });
-  const listed = await legacyGet<ToolListItem[]>(ctx, "/api/tools", {
-    params: { query: { in_panel: false } },
-  });
-  const tools = Array.isArray(listed) ? listed : [];
   const keywords = i.keywords.filter((keyword) => pyStrip(keyword));
 
-  const found = new Map<string, ToolListItem>();
+  const answers: { keyword: string; ids: string[] | null }[] = [];
   for (const keyword of keywords) {
-    for (const tool of rankTools(keyword, tools, await galaxyToolSearch(ctx, keyword))) {
-      const family = toolFamily(tool.id);
-      if (!found.has(family)) found.set(family, tool);
-    }
+    answers.push({ keyword, ids: await galaxyToolSearch(ctx, keyword) });
   }
+  const found = await withToolList(ctx, (tools) => {
+    const byFamily = new Map<string, ToolListItem>();
+    for (const { keyword, ids } of answers) {
+      for (const tool of rankTools(keyword, tools, ids)) {
+        const family = toolFamily(tool.id);
+        if (!byFamily.has(family)) byFamily.set(family, tool);
+      }
+    }
+    return byFamily;
+  });
   // The other server's `lower()` and `in`, which compare code points.
   const needles = keywords.map((keyword) => pyLower(keyword));
   const held = (tool: ToolListItem): number => {

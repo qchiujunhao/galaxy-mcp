@@ -6,6 +6,12 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### Many tool searches at once no longer exhaust the memory
+
+`search_tools_by_name` and `search_tools_by_keywords` fetch a server's whole tool list, 10 MB on
+usegalaxy.org and 20 MB on usegalaxy.eu. At most two of these lists per server are now in memory at
+once; further searches wait for their turn. Answers are the same.
+
 ### `gxy api` reads any Galaxy API path with your login
 
 `gxy api <path>` (also `galaxy-cli api`) makes one GET request to the Galaxy API and prints the body

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { GalaxyContext } from "../context";
 import { legacyGet } from "../legacy";
 import { isPyWordChar, pyContains, pyLower, pySplitWhitespace, pyStrip } from "../python-str";
+import { Turns } from "../turns";
 import { paginate, shrinkPaged, validatePagination, wirePagination, type Paged } from "./pagination";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, InputOf, Operation } from "./types";
@@ -35,13 +36,28 @@ async function run(i: In, ctx: GalaxyContext): Promise<Paged<ToolListItem>> {
   const limit = i.limit ?? DEFAULT_LIMIT;
   const offset = i.offset ?? 0;
   validatePagination(limit, offset, { maxLimit: MAX_LIMIT });
-  const listed = await legacyGet<ToolListItem[]>(ctx, "/api/tools", {
-    params: { query: { in_panel: false } },
-  });
-  // A 200 carrying something other than a list is Galaxy breaking its contract.
-  const tools = Array.isArray(listed) ? listed : [];
-  const matches = rankTools(i.query, tools, await galaxyToolSearch(ctx, i.query));
+  const found = await galaxyToolSearch(ctx, i.query);
+  const matches = await withToolList(ctx, (tools) => rankTools(i.query, tools, found));
   return paginate(matches, { limit, offset, noun: "tools" });
+}
+
+/** A large Galaxy's list is 20 MB of JSON and several times that once parsed. */
+const toolLists = new Turns(2);
+
+/**
+ * What `use` makes of the server's tool list. Searches of one server take turns, so that many at
+ * once do not fill the memory; `use` is synchronous, so a list is gone before the next is fetched.
+ */
+export function withToolList<R>(ctx: GalaxyContext, use: (tools: ToolListItem[]) => R): Promise<R> {
+  return toolLists.take(ctx.baseUrl ?? "", async () => {
+    const listed = await legacyGet<ToolListItem[]>(ctx, "/api/tools", {
+      params: { query: { in_panel: false } },
+      // A caller that gave up while waiting sends nothing.
+      signal: ctx.signal,
+    });
+    // A 200 carrying something other than a list is Galaxy breaking its contract.
+    return use(Array.isArray(listed) ? listed : []);
+  });
 }
 
 /** A tool ID without its version: a Tool Shed GUID loses its last segment. */
