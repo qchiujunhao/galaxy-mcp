@@ -478,6 +478,8 @@ def _summarize_param(p: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {"name": p.get("name"), "type": ptype}
     if p.get("optional") is not None:
         out["optional"] = p.get("optional")
+    if _flag(p, "multiple"):
+        out["multiple"] = True
     if ptype == "repeat":
         out["repeat_key_hint"] = f"{p.get('name')}_0|<param>"
         out["children"] = [_summarize_param(c) for c in p.get("inputs", [])]
@@ -576,7 +578,8 @@ def _default_or_placeholder(p: dict[str, Any]) -> Any:
     if _flag(p, "optional"):
         return None
     if ptype == "data":
-        return {"src": "hda", "id": "<dataset_id>"}
+        dataset = {"src": "hda", "id": "<dataset_id>"}
+        return [dataset] if _flag(p, "multiple") else dataset
     if ptype == "data_collection":
         return {"src": "hdca", "id": "<collection_id>"}
     if ptype == "hidden":

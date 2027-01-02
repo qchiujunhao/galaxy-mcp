@@ -2633,7 +2633,8 @@ def get_tool_input_template(tool_id: str) -> GalaxyResult:
     tool's own default; null leaves an optional parameter unset, a dataset included. A
     repeat shows only the instances the tool starts with, often none: to add one, take
     its params from ``parameters`` and number it next, from 0. A param you leave out of
-    it keeps its default. The flattened-key convention is ``section|param``,
+    it keeps its default. A param with ``multiple`` takes a list, such as all samples of a
+    group. The flattened-key convention is ``section|param``,
     ``cond|selector``, ``repeat_0|param``, each after the path of all that is around it:
     ``section|repeat_0|cond|selector``.
     """

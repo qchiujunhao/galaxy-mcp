@@ -42,12 +42,14 @@
       {
         "name": "columns",
         "type": "data_column",
-        "optional": false
+        "optional": false,
+        "multiple": true
       },
       {
         "name": "report",
         "type": "select",
         "optional": true,
+        "multiple": true,
         "choices": [
           "lines",
           "words",
@@ -58,6 +60,7 @@
         "name": "format",
         "type": "select",
         "optional": false,
+        "multiple": true,
         "choices": [
           "pdf",
           "png"
@@ -107,6 +110,7 @@
         "name": "hashes",
         "type": "select",
         "optional": false,
+        "multiple": true,
         "choices": [
           "md5",
           "sha1"

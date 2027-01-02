@@ -63,7 +63,10 @@ function defaultOrPlaceholder(p: Record<string, unknown>): unknown {
   const value = declaredDefault(p);
   if (value != null) return value;
   if (flag(p, "optional")) return null;
-  if (ptype === "data") return { src: "hda", id: "<dataset_id>" };
+  if (ptype === "data") {
+    const dataset = { src: "hda", id: "<dataset_id>" };
+    return flag(p, "multiple") ? [dataset] : dataset;
+  }
   if (ptype === "data_collection") return { src: "hdca", id: "<collection_id>" };
   // Not the caller's to choose; /api/jobs refuses null here.
   if (ptype === "hidden") return "";
@@ -139,6 +142,7 @@ function summarizeParam(p: Record<string, unknown>): Record<string, unknown> {
   const ptype = (p["type"] as string | undefined) ?? (p["model_class"] as string | undefined);
   const out: Record<string, unknown> = { name: p["name"], type: ptype };
   if (p["optional"] != null) out["optional"] = p["optional"];
+  if (flag(p, "multiple")) out["multiple"] = true;
 
   if (ptype === "repeat") {
     out["repeat_key_hint"] = `${p["name"]}_0|<param>`;
