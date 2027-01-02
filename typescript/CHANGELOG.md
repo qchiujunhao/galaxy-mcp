@@ -6,6 +6,14 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### Tool searches are faster
+
+`search_tools_by_name` and `search_tools_by_keywords` no longer fetch a server's whole tool list each
+time. The list a server shows to anyone is fetched without your key, kept for an hour and shared by
+all searches in the process. Your own list is still used when Galaxy finds a tool that is not on it,
+such as a restricted or newly installed one, and when Galaxy finds nothing. Administrators no longer
+see a tool's `config_file` in these results.
+
 ### Many tool searches at once no longer exhaust the memory
 
 `search_tools_by_name` and `search_tools_by_keywords` fetch a server's whole tool list, 10 MB on

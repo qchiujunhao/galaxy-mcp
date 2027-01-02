@@ -55,8 +55,32 @@ describe("withToolList", () => {
     expect(await withToolList(as("a"), ["new"], [], ids)).toEqual(["cat1", "new"]);
     expect(asked.at(-1)).toBe("a /api/tools");
     vi.setSystemTime(Date.now() + 60 * 60 * 1000);
-    await Promise.all([withToolList(as("a"), ["new"], [], ids), withToolList(as("b"), ["new"], [], ids)]);
+    // The old list serves until the new one is here.
+    const during = await Promise.all(["a", "b"].map((key) => withToolList(as(key), ["cat1"], [], ids)));
+    expect(during).toEqual([["cat1"], ["cat1"]]);
+    await vi.waitFor(async () =>
+      expect(await withToolList(as("a"), ["cat1"], [], ids)).toEqual(["cat1", "new"]),
+    );
     expect(asked.slice(3)).toEqual(["nobody /api/tools"]);
+  });
+
+  it("does not take a restricted tool for a public one with the same short name", async () => {
+    const { state, as } = galaxy();
+    const shed = "toolshed.g2.bx.psu.edu/repos/devteam/fastqc/fastqc/0.74+galaxy0";
+    state.public = [row(shed)];
+    state.member = [row(shed), row("fastqc")];
+    expect(await withToolList(as("member"), ["fastqc"], [], ids)).toEqual([shed, "fastqc"]);
+  });
+
+  it("asks a server that lists nothing to strangers once a minute", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { state, asked, as } = galaxy();
+    state.open = false;
+    for (let call = 0; call < 3; call++) await withToolList(as("member"), ["cat1"], [], ids);
+    expect(asked.filter((line) => line.startsWith("nobody"))).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 60 * 1000);
+    await withToolList(as("member"), ["cat1"], [], ids);
+    expect(asked.filter((line) => line.startsWith("nobody"))).toHaveLength(2);
   });
 
   it("uses the caller's own list where strangers get none, and when the search found nothing", async () => {
@@ -64,9 +88,7 @@ describe("withToolList", () => {
     expect(await withToolList(as("member"), null, [], ids)).toEqual(["cat1", "licensed"]);
     state.open = false;
     expect(await withToolList(as("member"), ["cat1"], [], ids)).toEqual(["cat1", "licensed"]);
-    state.open = true;
-    await withToolList(as("a"), ["cat1"], [], ids);
-    expect(asked).toEqual(["member /api/tools", "nobody /api/tools", "member /api/tools", "nobody /api/tools"]);
+    expect(asked).toEqual(["member /api/tools", "nobody /api/tools", "member /api/tools"]);
   });
 
   it("keeps the lists of two servers apart", async () => {
@@ -75,6 +97,7 @@ describe("withToolList", () => {
     two.state.public = [row("other")];
     expect(await withToolList(one.as("a"), ["cat1"], [], ids)).toEqual(["cat1"]);
     expect(await withToolList(two.as("a"), ["other"], [], ids)).toEqual(["other"]);
+    expect([...one.asked, ...two.asked]).toEqual(["nobody /api/tools", "nobody /api/tools"]);
   });
 });
 

@@ -2190,6 +2190,97 @@ def _galaxy_tool_search(gi: GalaxyInstance, query: str) -> list[str] | None:
     return found or None
 
 
+@dataclass
+class _PublicTools:
+    """What a Galaxy lists to anyone, signed in or not."""
+
+    tools: list[dict[str, Any]]
+    # The IDs on it, and those of tools a search finds although the server hides them.
+    ids: set[str]
+    # The forms in which a query names one of its tools: the ID, without its version, short.
+    names: set[str]
+
+
+_PUBLIC_TOOLS_MAX_AGE = 60 * 60
+_TOOL_LIST_TIMEOUT = 60
+# Per Galaxy API URL, with the time until which it stands. None: the last fetch failed.
+_public_tools: dict[str, tuple[_PublicTools | None, float]] = {}
+_public_tools_lock = threading.Lock()
+
+
+def _get_public_tools(gi: GalaxyInstance) -> _PublicTools | None:
+    """The server's public tool list, fetched without the caller's key and shared by all callers.
+
+    One caller renews it after an hour; the old one serves the others meanwhile, and stays when
+    the renewal fails.
+    """
+    kept, until = _public_tools.get(gi.url, (None, 0.0))
+    if time.monotonic() < until:
+        return kept
+    if not _public_tools_lock.acquire(blocking=kept is None):
+        return kept
+    try:
+        now = time.monotonic()
+        kept, until = _public_tools.get(gi.url, (None, 0.0))
+        if now < until:
+            return kept
+        for url, (_, other_until) in list(_public_tools.items()):
+            if url != gi.url and now > other_until + _PUBLIC_TOOLS_MAX_AGE:
+                del _public_tools[url]
+        until = now + _PUBLIC_TOOLS_MAX_AGE
+        try:
+            response = requests.get(
+                f"{gi.url}/tools",
+                params={"in_panel": "False"},
+                headers={"User-Agent": USER_AGENT},
+                timeout=_TOOL_LIST_TIMEOUT,
+                verify=gi.verify,
+            )
+            response.raise_for_status()
+            tools = response.json()
+            ids = [str(tool["id"]) for tool in tools]
+            names = {n.lower() for i in ids for n in (i, _tool_family(i), _short_tool_id(i))}
+            kept = _PublicTools(tools, set(ids), names)
+        except Exception as e:  # A server that lists nothing to strangers, or is down.
+            logger.debug("No public tool list from %s: %s", gi.url, e)
+            until = now + _TOOL_LIST_TIMEOUT
+        _public_tools[gi.url] = (kept, until)
+        return kept
+    finally:
+        _public_tools_lock.release()
+
+
+def _tools_to_search(
+    gi: GalaxyInstance, galaxy_ids: list[str] | None, queries: list[str]
+) -> list[dict[str, Any]]:
+    """The tools to look through for ``queries``, given what Galaxy's search found.
+
+    That is the public list when it holds all of them. Otherwise it is the caller's own list:
+    the server restricts a tool to some users, or has installed one since. Galaxy's search
+    leaves out data managers, which an administrator finds by their ID.
+    """
+    if galaxy_ids is not None and (public := _get_public_tools(gi)):
+        words = [query.strip().lower() for query in queries]
+        unknown_id = any(re.search(r"^\S*[_/]\S*$", w) and w not in public.names for w in words)
+        if not unknown_id and _holds_all(gi, public, galaxy_ids):
+            return public.tools
+    return gi.tools.get_tools()
+
+
+def _holds_all(gi: GalaxyInstance, public: _PublicTools, galaxy_ids: list[str]) -> bool:
+    """Whether the public list holds every tool found, apart from those the server hides."""
+    for tool_id in galaxy_ids:
+        if tool_id in public.ids:
+            continue
+        try:
+            if not gi.tools.show_tool(tool_id).get("hidden"):
+                return False
+        except Exception:
+            return False
+        public.ids.add(tool_id)
+    return True
+
+
 @mcp.tool(tags={"tools", "read", "extended"})
 def search_tools_by_name(query: str, limit: int = 25, offset: int = 0) -> GalaxyResult:
     """
@@ -2253,7 +2344,7 @@ def search_tools_by_name(query: str, limit: int = 25, offset: int = 0) -> Galaxy
     try:
         # Searched first: waiting for a turn to ask Galaxy must not hold the whole listing.
         galaxy_ids = _galaxy_tool_search(gi, query)
-        matching_tools = _rank_tools(query, gi.tools.get_tools(), galaxy_ids)
+        matching_tools = _rank_tools(query, _tools_to_search(gi, galaxy_ids, [query]), galaxy_ids)
 
         # Galaxy's tool index has no pagination either, so the window is applied here.
         return _budgeted_page(
@@ -2309,7 +2400,9 @@ def search_tools_by_keywords(keywords: list[str], limit: int = 50, offset: int =
     try:
         # Searched first, as in search_tools_by_name.
         galaxy_ids = [(k, _galaxy_tool_search(gi, k)) for k in keywords if k.strip()]
-        all_tools = gi.tools.get_tools()
+        found_by_all = all(ids is not None for _, ids in galaxy_ids)
+        hits = [i for _, ids in galaxy_ids for i in ids or []] if found_by_all else None
+        all_tools = _tools_to_search(gi, hits, keywords)
         found: dict[str, dict[str, Any]] = {}
         for keyword, ids in galaxy_ids:
             for tool in _rank_tools(keyword, all_tools, ids):

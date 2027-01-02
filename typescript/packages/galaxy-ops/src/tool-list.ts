@@ -24,16 +24,16 @@ export function shortToolId(toolId: string): string {
 /** What a server lists to anyone, signed in or not. */
 interface PublicList {
   tools: ToolListItem[];
-  /** The tools looked up here, in every form a search names one; lowercase. */
-  known: Set<string>;
+  /** The IDs on it, and those of tools a search finds although the server hides them. */
+  ids: Set<string>;
+  /** The forms in which a query names one of its tools: the ID, without its version, short. */
+  names: Set<string>;
 }
-
-const namesOf = (id: string) => [id, toolFamily(id), shortToolId(id)].map((name) => name.toLowerCase());
 
 const MAX_AGE_MS = 60 * 60 * 1000;
 /** Others wait behind a fetch, so a server that never finishes one must not keep its turn. */
 const LIST_TIMEOUT_MS = 60_000;
-const publicLists = new Map<string, { since: number; list: Promise<PublicList> }>();
+const publicLists = new Map<string, { list: Promise<PublicList>; until: number }>();
 /** A large Galaxy's list is 20 MB of JSON and several times that once parsed. */
 const ownLists = new Turns(2);
 
@@ -52,26 +52,41 @@ async function fetchList(ctx: GalaxyContext, init: object = {}): Promise<ToolLis
   return Array.isArray(listed) ? listed : [];
 }
 
-/** The server's public list, asked for without the caller's key and shared by all callers. */
+async function fetchPublicList(ctx: GalaxyContext): Promise<PublicList> {
+  const tools = await fetchList(ctx, { headers: { "x-api-key": null }, credentials: "omit" });
+  const names = tools.flatMap(({ id }) => [id, toolFamily(id), shortToolId(id)]);
+  return { tools, ids: new Set(tools.map(({ id }) => id)), names: new Set(names.map((name) => name.toLowerCase())) };
+}
+
+/**
+ * The server's public list, asked for without the caller's key and shared by all callers. While it
+ * is renewed the old one serves, so only the first callers ever wait for it.
+ */
 function publicList(ctx: GalaxyContext, server: string): Promise<PublicList> {
+  const now = Date.now();
   const kept = publicLists.get(server);
-  if (kept && Date.now() - kept.since < MAX_AGE_MS) return kept.list;
-  const list = fetchList(ctx, { headers: { "x-api-key": null } }).then((tools) => ({
-    tools,
-    known: new Set(tools.flatMap((tool) => namesOf(tool.id))),
-  }));
-  publicLists.set(server, { since: Date.now(), list });
-  list.catch(() => publicLists.delete(server));
+  if (kept && now < kept.until) return kept.list;
+  for (const [other, { until }] of publicLists) {
+    if (other !== server && now > until + MAX_AGE_MS) publicLists.delete(other);
+  }
+  const fetching = fetchPublicList(ctx);
+  // Stands until the fetch ends, and when that fails: a minute later someone tries again.
+  const list = kept?.list ?? fetching;
+  publicLists.set(server, { list, until: now + LIST_TIMEOUT_MS });
+  fetching.then(
+    () => publicLists.set(server, { list: fetching, until: now + MAX_AGE_MS }),
+    () => {},
+  );
   return list;
 }
 
 /** Whether the public list holds every tool found, apart from those the server hides. */
-async function holdsAll({ known }: PublicList, found: string[], ctx: GalaxyContext): Promise<boolean> {
+async function holdsAll({ ids }: PublicList, found: string[], ctx: GalaxyContext): Promise<boolean> {
   for (const id of found) {
-    if (known.has(id.toLowerCase())) continue;
+    if (ids.has(id)) continue;
     const tool = await legacyGet<ToolListItem>(ctx, `/api/tools/${encodeURI(id)}`);
     if (!tool.hidden) return false;
-    known.add(id.toLowerCase());
+    ids.add(id);
   }
   return true;
 }
@@ -97,8 +112,10 @@ export async function withToolList<R>(
   if (found && ctx.baseUrl) {
     try {
       const list = await publicList(ctx, ctx.baseUrl);
-      const ids = queries.map((query) => query.trim().toLowerCase()).filter((query) => MAY_BE_AN_ID.test(query));
-      if (ids.every((id) => list.known.has(id)) && (await holdsAll(list, found, ctx))) return use(list.tools);
+      const unknownId = queries
+        .map((query) => query.trim().toLowerCase())
+        .some((query) => MAY_BE_AN_ID.test(query) && !list.names.has(query));
+      if (!unknownId && (await holdsAll(list, found, ctx))) return use(list.tools);
     } catch {
       // A server that lists nothing to strangers; the caller's own list says what is wrong, if anything.
     }
