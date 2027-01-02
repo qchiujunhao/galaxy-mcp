@@ -140,6 +140,14 @@ def test_template_flattens_data_and_repeat():
     assert t["queries_0|input2"] == {"src": "hda", "id": "<dataset_id>"}
 
 
+def test_template_shows_a_list_where_a_param_takes_several_datasets():
+    schema = {"inputs": [{"name": "counts", "type": "data", "multiple": True, "optional": False}]}
+    assert build_input_template(schema) == {"counts": [{"src": "hda", "id": "<dataset_id>"}]}
+    assert summarize_tool_inputs(schema) == [
+        {"name": "counts", "type": "data", "optional": False, "multiple": True}
+    ]
+
+
 def test_template_conditional_without_a_default_asks_for_the_choice():
     t = build_input_template(BUILD_LIST_SCHEMA)
     assert t["datasets_0|input"] == {"src": "hda", "id": "<dataset_id>"}

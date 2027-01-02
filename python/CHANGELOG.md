@@ -183,7 +183,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as a number: write it as text there.) An optional parameter without a default, a dataset
   included, is `null` (unset); a required one is a placeholder to be filled in. A repeat
   shows only the instances the tool starts with, often none, instead of always one:
-  `parameters` describes the params for adding one.
+  `parameters` describes the params for adding one. It also marks a param that takes several
+  values with `multiple`, and the placeholder of one that takes several datasets is a list.
 - `search_tools_by_name`, when it matches the tool listing (Galaxy's search index
   failed), also returns, after its substring matches, the tools whose name, ID
   and description hold every word of the query between them. A phrase that is no

@@ -97,6 +97,12 @@ describe("buildInputTemplate", () => {
     expect("quality_filter" in tpl).toBe(false);
   });
 
+  it("shows a list where a param takes several datasets", () => {
+    const counts = [{ name: "counts", type: "data", multiple: true, optional: false }];
+    expect(buildInputTemplate(counts)).toEqual({ counts: [{ src: "hda", id: "<dataset_id>" }] });
+    expect(summarizeToolInputs(counts)).toEqual([{ name: "counts", type: "data", optional: false, multiple: true }]);
+  });
+
   it.each([
     ["a false default", { type: "boolean", value: false }, false],
     ["an empty default", { type: "text", value: "" }, ""],
