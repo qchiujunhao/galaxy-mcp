@@ -49,11 +49,10 @@ describe("download_dataset", () => {
     const out = await downloadDataset({ datasetId: "d1" }, ctxWith(client));
     expect(out.content_available).toBe(true);
     expect(out.suggested_filename).toBe("my-data.txt");
-    expect(out.file_size).toBe(3);
+    expect(out.file_size).toBe(100);
     expect(out.dataset_info.state).toBe("ok");
     expect(out.dataset_id).toBe("d1");
-    // content_available is about the fetch, not about this object: the three bytes were
-    // measured and dropped, and no key here carries them.
+    // content_available is about Galaxy, not about this object: no key here carries the bytes.
     expect(Object.keys(out).sort()).toEqual([
       "content_available",
       "dataset_id",
@@ -92,7 +91,7 @@ describe("download_dataset", () => {
     });
     const out = await downloadDataset({ datasetId: "d3", requireOkState: false }, ctxWith(client));
     expect(out.content_available).toBe(true);
-    expect(out.file_size).toBe(2);
+    expect(out.file_size).toBe(50);
   });
 
   describe("requireOkState=false on a dataset that is not finished", () => {
@@ -185,10 +184,10 @@ describe("download_dataset", () => {
   });
 
   it("promises no bytes it does not hand back", () => {
-    // The no-filePath result is metadata and a byte count, so the summary has to say that
+    // The no-filePath result is metadata only, so the summary has to say that
     // filePath is the way to the content and must not offer it any other way.
     expect(downloadDatasetOp.summary).toContain("the only way to get them");
-    expect(downloadDatasetOp.summary).toContain("fetched and discarded");
+    expect(downloadDatasetOp.summary).toContain("nothing is downloaded");
     expect(downloadDatasetOp.summary).not.toMatch(/in memory|in-memory/);
     expect(downloadDatasetOp.input.filePath.description).toContain("no content");
     expect(downloadDatasetOp.input.filePath.description).not.toMatch(/in memory|in-memory/);
@@ -216,7 +215,7 @@ describe("download_dataset over HTTP", () => {
         return display(res);
       }
       res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify({ id: "d1", name: "reads", file_ext: "bam", state: "ok" }));
+      res.end(JSON.stringify({ id: "d1", name: "reads", file_ext: "bam", state: "ok", file_size: 1234 }));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -231,7 +230,19 @@ describe("download_dataset over HTTP", () => {
   const download = (filePath?: string, signal?: AbortSignal) =>
     downloadDataset({ datasetId: "d1", filePath }, createGalaxyContext({ baseUrl: base, apiKey: "k", signal }));
 
-  it.each(["no filePath", "a filePath"])("does not hold the dataset in memory, with %s", async (mode) => {
+  it("leaves the content unread without filePath", async () => {
+    const closed = new Promise<void>((resolve) => {
+      display = (res) => {
+        res.on("close", resolve);
+        res.write(CHUNK); // and never ends
+      };
+    });
+    const out = await download();
+    expect(out).toMatchObject({ content_available: true, file_size: 1234 });
+    await closed;
+  });
+
+  it("does not hold the dataset in memory", async () => {
     const chunks = 4096; // 256 MB
     let peak = 0;
     display = async (res) => {
@@ -242,10 +253,10 @@ describe("download_dataset over HTTP", () => {
       res.end();
     };
     const before = process.memoryUsage().arrayBuffers;
-    const filePath = mode === "a filePath" ? join(dir, "out.bam") : undefined;
+    const filePath = join(dir, "out.bam");
     const out = await download(filePath);
     expect(out.file_size).toBe(chunks * CHUNK.length);
-    if (filePath) expect(statSync(filePath).size).toBe(chunks * CHUNK.length);
+    expect(statSync(filePath).size).toBe(chunks * CHUNK.length);
     // Uncollected chunks come to some 40 MB; the whole dataset would be at least 256.
     expect(peak - before).toBeLessThan(128 * 1024 * 1024);
   }, 60_000);
@@ -284,10 +295,9 @@ describe("download_dataset over HTTP", () => {
     expect(failure.message).toContain("Failed to download dataset 'd1': the transfer stopped before it was complete");
     expect(readFileSync(target, "utf8")).toBe("old");
     expect(readdirSync(dir)).toEqual(["out.bam"]);
-    await expect(download()).rejects.toBeInstanceOf(GalaxyConnectionError);
   });
 
-  it.each(["no filePath", "a filePath"])("stops when the signal aborts, with %s", async (mode) => {
+  it("stops when the signal aborts", async () => {
     const target = join(dir, "out.bam");
     writeFileSync(target, "old");
     const abort = new AbortController();
@@ -297,7 +307,7 @@ describe("download_dataset over HTTP", () => {
         res.write(CHUNK);
       };
     });
-    const failure = download(mode === "a filePath" ? target : undefined, abort.signal).catch((err) => err);
+    const failure = download(target, abort.signal).catch((err) => err);
     await vi.waitFor(() => expect(displayed).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 100));
     // A long download outlives its Request object, and the signal given to fetch dies with that.
@@ -313,7 +323,6 @@ describe("download_dataset over HTTP", () => {
 
   it("saves an empty dataset as an empty file", async () => {
     display = (res) => res.writeHead(200, { "content-length": 0 }).end();
-    expect((await download()).file_size).toBe(0);
     const target = join(dir, "out.bam");
     expect((await download(target)).file_size).toBe(0);
     expect(statSync(target).size).toBe(0);

@@ -9,9 +9,10 @@ entry covers all three; where something only affects one surface, it says which.
 ### `download_dataset` streams the dataset
 
 The content goes to disk as it arrives, so a dataset of any size takes the same small amount of
-memory. Before, all of it was held in memory, even without `filePath`, where only its size is
-reported.
+memory. Before, all of it was held in memory.
 
+- Without `filePath` nothing is downloaded. Before, all of it was fetched only to report its size;
+  `file_size` is now the size Galaxy records.
 - With `filePath` the download goes to a temporary file beside the target and is moved into place
   once complete. One that fails or is cancelled leaves the old file as it was. The file keeps its
   permissions, and a symlink is written through.

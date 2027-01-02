@@ -778,7 +778,7 @@
     },
     {
       "id": "datasets.download.memory",
-      "note": "Without file_path the content is fetched and measured, not returned. The first call checks what both servers agree on; the second checks the measured size.",
+      "note": "Without file_path nothing is downloaded, and the size is Galaxy's own. The first call checks what both servers agree on; the second checks the size.",
       "fixtures": [
         {"as": "h", "history": {}},
         {

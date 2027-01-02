@@ -346,7 +346,7 @@ class TestDatasetOperations:
             assert result.data["file_path"] is None  # No file saved
             assert result.data["suggested_filename"] == "test_data.txt"
             assert result.data["content_available"] is True
-            assert result.data["file_size"] == len(mock_content)
+            assert result.data["file_size"] == 1024
             assert result.data["dataset_info"]["name"] == "test_data"
             assert "not in this result" in result.data["note"]
 

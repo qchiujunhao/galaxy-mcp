@@ -1,5 +1,6 @@
 """download_dataset fetches /display directly and never treats a redirect as content."""
 
+import io
 import os
 import stat
 from unittest.mock import Mock, patch
@@ -39,6 +40,7 @@ def galaxy(monkeypatch):
                 "state": "ok",
                 "extension": "bed",
                 "file_ext": "bed",
+                "file_size": 1234,
                 "download_url": f"/api/histories/h1/contents/{DATASET}/download",
             },
         )
@@ -53,12 +55,20 @@ def _serves_display(mock, **kwargs):
     mock.get(DISPLAY, match=[matchers.query_param_matcher({"to_ext": "bed"})], **kwargs)
 
 
-def test_without_file_path_reads_display(galaxy):
-    _serves_display(galaxy, body=CONTENT)
+class _Unreadable(io.RawIOBase):
+    def readable(self):
+        return True
+
+    def readinto(self, _buffer):
+        raise AssertionError("the content was read")
+
+
+def test_without_file_path_leaves_the_content_unread(galaxy):
+    _serves_display(galaxy, body=io.BufferedReader(_Unreadable()))
     result = download_dataset_fn(DATASET)
     assert result.success
     assert result.data["content_available"]
-    assert result.data["file_size"] == len(CONTENT)
+    assert result.data["file_size"] == 1234
     display = [c for c in galaxy.calls if c.request.url.startswith(DISPLAY)]
     assert len(display) == 1
     assert display[0].request.headers["x-api-key"] == "secret-key"

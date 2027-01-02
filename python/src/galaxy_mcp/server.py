@@ -4533,8 +4533,10 @@ def _stream_to_file(response: requests.Response, target: str) -> int:
 
 def _fetch_dataset_display(
     gi: GalaxyInstance, dataset_id: str, ext: str, file_path: str | None
-) -> int:
-    """GET the dataset's /display endpoint and return its size, saving it to file_path if given.
+) -> int | None:
+    """GET the dataset's /display endpoint and save it to file_path, returning the size written.
+
+    Without file_path only Galaxy's answer is checked: the body is left unread, and None returned.
 
     Not bioblend's download_dataset: that goes through download_url, which on Galaxy 26.2+ is
     the /download route and answers with a 302 -- to the display endpoint, or to a presigned
@@ -4542,8 +4544,6 @@ def _fetch_dataset_display(
     redirects, so anything but a 200 here is a failure rather than content.
     """
     target = _download_target(file_path) if file_path else None
-    # Streamed in both modes: the in-memory mode only reports the size, so there is no
-    # reason to hold the whole body (and the client lock) while it is read.
     response = gi.make_get_request(
         f"{gi.url}/datasets/{quote(dataset_id, safe='')}/display",
         params={"to_ext": ext},
@@ -4561,9 +4561,7 @@ def _fetch_dataset_display(
                 response=response,
             )
         if target is None:
-            return sum(
-                len(chunk) for chunk in response.iter_content(chunk_size=_DOWNLOAD_CHUNK_SIZE)
-            )
+            return None
         return _stream_to_file(response, target)
     finally:
         response.close()
@@ -4579,8 +4577,8 @@ def download_dataset(
     """
     Download a dataset from Galaxy to the local filesystem
 
-    Without file_path the content is fetched and discarded, and the result describes the dataset
-    only. To read the start of a text dataset, use get_dataset_details.
+    Without file_path nothing is downloaded: the result describes the dataset and says whether its
+    content is available. To read the start of a text dataset, use get_dataset_details.
 
     Args:
         dataset_id: Galaxy dataset ID - a hexadecimal hash string identifying the dataset
@@ -4596,8 +4594,8 @@ def download_dataset(
         GalaxyResult with download information in data field:
         - file_path: Path where file was saved (None without file_path)
         - suggested_filename: Recommended filename based on dataset name
-        - content_available: Whether content was successfully downloaded
-        - file_size: Size of downloaded content in bytes
+        - content_available: Whether Galaxy serves the content
+        - file_size: Size in bytes, of the file written or, without file_path, as Galaxy records it
         - dataset_info: Dataset metadata (name, extension, state, genome build)
     """
     if file_path:
@@ -4639,7 +4637,7 @@ def download_dataset(
                 "file_path": download_path,
                 "suggested_filename": filename if not file_path else None,
                 "content_available": True,
-                "file_size": file_size,  # Keep consistent with existing API
+                "file_size": file_size if file_path else dataset_info.get("file_size"),
                 "note": (
                     "The content is not in this result; use get_dataset_details to read "
                     "the start of a text dataset."

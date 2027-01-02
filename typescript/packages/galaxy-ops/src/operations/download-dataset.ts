@@ -16,7 +16,7 @@ export interface DownloadDatasetResult {
   file_path?: string;
   suggested_filename: string;
   content_available: boolean;
-  file_size: number;
+  file_size?: number;
   dataset_info: {
     name?: string;
     extension?: string;
@@ -161,18 +161,6 @@ async function saveBody(
   }
 }
 
-async function measureBody(body: Readable, signal?: AbortSignal): Promise<number> {
-  let size = 0;
-  await pipeline(
-    body,
-    async (chunks: AsyncIterable<Uint8Array>) => {
-      for await (const chunk of chunks) size += chunk.length;
-    },
-    { signal },
-  );
-  return size;
-}
-
 /** A full disk is not Galaxy's failure, so only a dropped or cancelled transfer is `connection`. */
 function downloadFailure(datasetId: string, err: NodeJS.ErrnoException): GalaxyError {
   const failed = `Failed to download dataset '${datasetId}':`;
@@ -253,17 +241,21 @@ async function run(i: In, ctx: GalaxyContext): Promise<DownloadDatasetResult> {
     throw refusal;
   }
 
-  // openapi-fetch gives no body for a reply of length 0, which is an empty dataset.
-  const body = data ? Readable.fromWeb(data) : Readable.from([]);
-  let file_size: number;
-  try {
-    // The signal goes to the body too: once the reply's headers are in, the request may be
-    // garbage collected, and its signal with it.
-    file_size = target ? await saveBody(body, target, ctx.signal) : await measureBody(body, ctx.signal);
-  } catch (err) {
-    throw downloadFailure(i.datasetId, err as NodeJS.ErrnoException);
-  } finally {
-    body.destroy(); // Closes the connection when the file could not even be opened.
+  let file_size = m.file_size;
+  if (target) {
+    // openapi-fetch gives no body for a reply of length 0, which is an empty dataset.
+    const body = data ? Readable.fromWeb(data) : Readable.from([]);
+    try {
+      // The signal goes to the body too: once the reply's headers are in, the request may be
+      // garbage collected, and its signal with it.
+      file_size = await saveBody(body, target, ctx.signal);
+    } catch (err) {
+      throw downloadFailure(i.datasetId, err as NodeJS.ErrnoException);
+    } finally {
+      body.destroy(); // Closes the connection when the file could not even be opened.
+    }
+  } else {
+    await data?.cancel().catch(() => {});
   }
 
   // Build suggested filename
@@ -289,10 +281,9 @@ async function run(i: In, ctx: GalaxyContext): Promise<DownloadDatasetResult> {
     };
   }
 
-  // No filePath, so the body is measured and dropped -- `content_available` says the fetch
-  // worked, not that the bytes are in here. Python answers the same way (its in-memory branch
-  // returns the length and not the content), so filePath is the only route to the bytes on
-  // either surface.
+  // No filePath, so the reply was closed unread -- `content_available` says Galaxy serves the
+  // content, not that the bytes are in here. Python answers the same way, so filePath is the
+  // only route to the bytes on either surface.
   return {
     dataset_id: i.datasetId,
     suggested_filename,
@@ -321,7 +312,7 @@ export const downloadDatasetOp: Operation<typeof input, DownloadDatasetResult> =
   summary:
     "Download a dataset's content by id. With filePath the bytes are written to that local " +
     "path, overwriting what is there, and that is the only way to get them. Without filePath " +
-    "the content is fetched and discarded: the result is metadata only -- file_size, " +
+    "nothing is downloaded: the result is metadata only -- file_size as Galaxy records it, " +
     "content_available, and the dataset's name, extension, state and genome build -- with no " +
     "content in it. Nothing on the Galaxy server is changed either way.",
   input,
