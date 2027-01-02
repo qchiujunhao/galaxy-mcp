@@ -139,6 +139,17 @@ class TestSearchToolsByName:
             f"{connected.url}/tools", params={"q": "first lines of a file"}
         )
 
+    def test_the_listing_is_fetched_after_the_search(self, connected):
+        connected.tools.get_tools.return_value = [tool("cat1")]
+        galaxy_answers(connected, ["cat1"])
+
+        search_tools_fn("join")
+
+        asked = [
+            n for n, _, _ in connected.mock_calls if n in ("make_get_request", "tools.get_tools")
+        ]
+        assert asked == ["make_get_request", "tools.get_tools"]
+
     def test_an_empty_query_finds_nothing_and_is_not_sent(self, connected):
         connected.tools.get_tools.return_value = [tool("cat1", "Concatenate")]
         galaxy_answers(connected, ["cat1"])

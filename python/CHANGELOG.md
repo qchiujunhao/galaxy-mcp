@@ -174,6 +174,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Several tool searches at once no longer each keep the whole tool list in memory while they
+  wait for a turn to ask Galaxy: the list is fetched after the search.
 - `search_tools_by_name`, when it matches the tool listing (Galaxy's search index
   failed), also returns, after its substring matches, the tools whose name, ID
   and description hold every word of the query between them. A phrase that is no

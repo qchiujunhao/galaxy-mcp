@@ -2251,12 +2251,9 @@ def search_tools_by_name(query: str, limit: int = 25, offset: int = 0) -> Galaxy
     gi: GalaxyInstance = state["gi"]
 
     try:
-        all_tools = gi.tools.get_tools()
-        matching_tools = _rank_tools(
-            query,
-            all_tools,
-            _galaxy_tool_search(gi, query),
-        )
+        # Searched first: waiting for a turn to ask Galaxy must not hold the whole listing.
+        galaxy_ids = _galaxy_tool_search(gi, query)
+        matching_tools = _rank_tools(query, gi.tools.get_tools(), galaxy_ids)
 
         # Galaxy's tool index has no pagination either, so the window is applied here.
         return _budgeted_page(
@@ -2310,12 +2307,12 @@ def search_tools_by_keywords(keywords: list[str], limit: int = 50, offset: int =
     gi: GalaxyInstance = state["gi"]
 
     try:
+        # Searched first, as in search_tools_by_name.
+        galaxy_ids = [(k, _galaxy_tool_search(gi, k)) for k in keywords if k.strip()]
         all_tools = gi.tools.get_tools()
         found: dict[str, dict[str, Any]] = {}
-        for keyword in keywords:
-            if not keyword.strip():
-                continue
-            for tool in _rank_tools(keyword, all_tools, _galaxy_tool_search(gi, keyword)):
+        for keyword, ids in galaxy_ids:
+            for tool in _rank_tools(keyword, all_tools, ids):
                 found.setdefault(_tool_family(str(tool["id"])), tool)
         keywords_lower = [k.lower() for k in keywords if k.strip()]
 

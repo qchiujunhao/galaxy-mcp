@@ -56,6 +56,17 @@ class TestSearchToolsByKeywords:
         ]
         gi.tools.show_tool.assert_not_called()
 
+    def test_the_listing_is_fetched_after_every_search(self, gi):
+        galaxy_finds(gi, {"csv": ["csv_tool"], "fasta": ["fasta_tool"]})
+
+        search_tools_by_keywords_fn(["csv", "fasta"])
+
+        # A caller waiting to search holds no listing: a large Galaxy's is 20 MB of JSON.
+        asked = [
+            name for name, _, _ in gi.mock_calls if name in ("make_get_request", "tools.get_tools")
+        ]
+        assert asked == ["make_get_request", "make_get_request", "tools.get_tools"]
+
     def test_each_tool_once_those_holding_more_keywords_first(self, gi):
         galaxy_finds(gi, {"csv": ["csv_tool", "csv2tab"], "tabular": ["tabular_tool", "csv2tab"]})
 
