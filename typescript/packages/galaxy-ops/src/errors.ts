@@ -190,7 +190,7 @@ function whatFailed(error: unknown): string {
   if (!(error.cause instanceof Error)) return error.message;
   // A host with several addresses fails with an AggregateError, whose message is empty.
   const { message, code } = error.cause as Error & { code?: string };
-  const reason = message || code;
+  const reason = message.trim() || code; // OpenSSL ends its own with a newline
   return reason ? `${error.message}: ${reason}` : error.message;
 }
 

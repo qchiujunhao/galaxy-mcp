@@ -42,6 +42,14 @@ describe("createGalaxyClient", () => {
     await expect(asked).rejects.toThrow(`fetch failed: connect ECONNREFUSED 127.0.0.1:${port}`);
   });
 
+  it("keeps OpenSSL's newline out of the sentence", async () => {
+    const fetchImpl = async () => {
+      throw new TypeError("fetch failed", { cause: new Error("wrong version number:tls.c:78:\n") });
+    };
+    const asked = createGalaxyClient("https://galaxy.example", "KEY123", fetchImpl).GET("/api/version");
+    await expect(asked).rejects.toThrow(/^fetch failed: wrong version number:tls\.c:78:$/);
+  });
+
   it("says why a host with several addresses could not be reached", async () => {
     // What Node throws for it: an AggregateError with a code and an empty message.
     const cause = Object.assign(new AggregateError([]), { code: "ECONNREFUSED" });
