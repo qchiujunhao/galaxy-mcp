@@ -2261,7 +2261,7 @@ def _make_room_for_public_tools(entry: _PublicToolsEntry) -> bool:
     kept = [
         (url, other)
         for url, other in list(_public_tools.items())
-        if other is not entry and (other.tools is not None or other.lock.locked())
+        if other is not entry and (other.lock.locked() or other.tools is not None)
     ]
     if len(kept) < _PUBLIC_TOOLS_MAX_SERVERS:
         return True
@@ -2269,7 +2269,7 @@ def _make_room_for_public_tools(entry: _PublicToolsEntry) -> bool:
     expired = [url for url, other in kept if now >= other.until and not other.lock.locked()]
     for url in expired:
         _public_tools.pop(url, None)
-    return bool(expired)
+    return len(kept) - len(expired) < _PUBLIC_TOOLS_MAX_SERVERS
 
 
 def _fetch_public_tools(gi: GalaxyInstance) -> _PublicTools:
