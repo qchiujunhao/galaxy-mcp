@@ -97,7 +97,7 @@ async function fetchPublicList(ctx: GalaxyContext): Promise<PublicList> {
 /**
  * The server's public list, asked for without the caller's key and shared by all callers. One
  * caller renews it after an hour; the old one serves the others meanwhile, and stays when the
- * renewal fails. That caller waits, because its requests may end with it. Undefined: no list.
+ * renewal fails. That caller waits, because its requests may end with it.
  */
 async function publicList(ctx: GalaxyContext, server: string): Promise<PublicList | undefined> {
   const entry = publicLists.get(server) ?? { until: 0 };
@@ -113,7 +113,7 @@ async function publicList(ctx: GalaxyContext, server: string): Promise<PublicLis
     entry.until = Date.now() + MAX_AGE_MS;
   } catch {
     // A server that lists nothing to strangers, or is down. A caller that left says neither.
-    entry.until = ctx.signal?.aborted ? 0 : Date.now() + LIST_TIMEOUT_MS;
+    if (!ctx.signal?.aborted) entry.until = Date.now() + LIST_TIMEOUT_MS;
   }
   entry.fetching = undefined;
   return entry.list;

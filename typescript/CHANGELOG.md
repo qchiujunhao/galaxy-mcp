@@ -6,19 +6,15 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
-### Tool searches are faster
+### Tool searches are faster, and many at once no longer exhaust the memory
 
-`search_tools_by_name` and `search_tools_by_keywords` no longer fetch a server's whole tool list each
-time. The list a server shows to anyone is fetched without your key, kept for an hour and shared by
-all searches in the process. Your own list is still used when Galaxy finds a tool that is not on it,
-such as a restricted or newly installed one, and when Galaxy finds nothing. Administrators usually no longer see a tool's `config_file` in these results.
-
-### Many tool searches at once no longer exhaust the memory
-
-`search_tools_by_name` and `search_tools_by_keywords` fetch a server's whole tool list, 10 MB on
-usegalaxy.org and 20 MB on usegalaxy.eu. At most two of these lists per server are now in memory at
-once; further searches wait for their turn, and a list that takes more than a minute is given up. Answers
-are the same.
+`search_tools_by_name` and `search_tools_by_keywords` fetched a server's whole tool list each time,
+10 MB on usegalaxy.org and 20 MB on usegalaxy.eu. The list a server shows to anyone is now fetched
+without your key, kept for an hour and shared by all searches in the process. Your own list is still
+used when Galaxy finds a tool that is not on it, such as a restricted or newly installed one, and when
+Galaxy finds nothing. At most two of these per server are in memory at once; further searches wait for
+their turn, and a list that takes more than a minute is given up. Administrators usually no longer see
+a tool's `config_file` in the results.
 
 ### `gxy api` reads any Galaxy API path with your login
 

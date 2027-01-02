@@ -2146,9 +2146,8 @@ def _rank_tools(
 ) -> list[dict[str, Any]]:
     """The tools a search returns, one row per tool, in the order of Galaxy's own search.
 
-    ``galaxy_ids`` is what
-    Galaxy's search index answered for the query, best first, as versioned IDs, or None when
-    the search failed or found nothing.
+    ``galaxy_ids`` is what Galaxy's search index answered for the query, best first, as
+    versioned IDs, or None when the search failed or found nothing.
 
     First come the tools whose ID is the query, case ignored: a full versioned ID returns that
     version, a short or unversioned ID the newest. Then Galaxy's answer, each tool once, as the
