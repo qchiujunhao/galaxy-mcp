@@ -175,8 +175,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A failed tool call no longer holds up the other requests for about a quarter of a second. FastMCP
-  drew the traceback in the log as a panel; it is now written plainly.
-  `FASTMCP_ENABLE_RICH_TRACEBACKS=true` brings the panel back.
+  drew the traceback in the log as a panel; its log is now plain text. An exported
+  `FASTMCP_ENABLE_RICH_LOGGING=true` brings the panels back. Started with `fastmcp run`, FastMCP
+  has set up its log before this server loads.
 - `search_tools_by_name`, when it matches the tool listing (Galaxy's search index
   failed), also returns, after its substring matches, the tools whose name, ID
   and description hold every word of the query between them. A phrase that is no

@@ -436,18 +436,18 @@ def test_an_exported_fastmcp_env_file_still_wins(tmp_path):
     assert port == 18767
 
 
-_TRACEBACK_CHILD = """
+_LOG_CHILD = """
 import json
 from galaxy_mcp import server
 import fastmcp
-print("RICH " + json.dumps(fastmcp.settings.enable_rich_tracebacks))
+print("RICH " + json.dumps(fastmcp.settings.enable_rich_logging))
 """
 
 
 @pytest.mark.parametrize(("exported", "rich"), [(None, False), ("true", True)])
-def test_fastmcp_logs_plain_tracebacks_unless_told_otherwise(tmp_path, exported, rich):
-    choice = {"FASTMCP_ENABLE_RICH_TRACEBACKS": exported} if exported else {}
-    found, _ = _run_child(_TRACEBACK_CHILD, tmp_path, {**KEY_E, **choice}, "RICH")
+def test_fastmcp_logs_plain_text_unless_told_otherwise(tmp_path, exported, rich):
+    choice = {"FASTMCP_ENABLE_RICH_LOGGING": exported} if exported else {}
+    found, _ = _run_child(_LOG_CHILD, tmp_path, {**KEY_E, **choice}, "RICH")
     assert found is rich
 
 
