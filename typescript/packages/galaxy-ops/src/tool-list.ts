@@ -49,8 +49,14 @@ interface PublicEntry {
   fetching?: Promise<PublicList> | undefined;
 }
 const publicLists = new Map<string, PublicEntry>();
-/** So that many callers at once do not fill the memory: a large Galaxy's list is 20 MB of JSON. */
-const downloads = new Turns(2);
+/**
+ * So that many callers at once do not fill the memory: a large Galaxy's list is 20 MB of JSON.
+ * Two for one server, so that one that does not answer leaves the others a turn.
+ */
+const serverTurns = new Turns(2);
+const allTurns = new Turns(3);
+const download = <R>(server: string, task: () => Promise<R>): Promise<R> =>
+  serverTurns.take(server, () => allTurns.take("", task));
 
 /** Forget the lists -- for tests only. */
 export function __resetToolListsForTest(): void {
@@ -96,24 +102,27 @@ async function fetchPublicList(ctx: GalaxyContext): Promise<PublicList> {
   return { ...indexTools(tools), ids: new Set(tools.map(({ id }) => id)) };
 }
 
+/** Whether one more list may be kept, without those that have expired if need be. */
+function makeRoom(): boolean {
+  const kept = [...publicLists].filter(([, { list, fetching }]) => list || fetching);
+  if (kept.length < MAX_SERVERS) return true;
+  const expired = kept.filter(([, { until, fetching }]) => !fetching && Date.now() >= until);
+  for (const [server] of expired) publicLists.delete(server);
+  return expired.length > 0;
+}
+
 /**
  * The server's public list, asked for without the caller's key and shared by all callers. One
  * caller renews it after an hour; the old one serves the others meanwhile, and stays when the
  * renewal fails. That caller waits, because its requests may end with it.
  */
 async function publicList(ctx: GalaxyContext, server: string): Promise<PublicList | undefined> {
-  let entry = publicLists.get(server);
-  if (!entry) {
-    for (const [other, { until, fetching }] of publicLists) {
-      if (!fetching && Date.now() >= until) publicLists.delete(other);
-    }
-    if (publicLists.size >= MAX_SERVERS) return undefined;
-    entry = { until: 0 };
-    publicLists.set(server, entry);
-  }
+  const entry = publicLists.get(server) ?? { until: 0 };
+  publicLists.set(server, entry);
   if (Date.now() < entry.until) return entry.list;
   if (entry.fetching) return entry.list ?? entry.fetching;
-  entry.fetching = downloads.take(() => fetchPublicList(ctx));
+  if (!entry.list && !makeRoom()) return undefined;
+  entry.fetching = download(server, () => fetchPublicList(ctx));
   try {
     entry.list = await entry.fetching;
     entry.until = Date.now() + MAX_AGE_MS;
@@ -167,5 +176,5 @@ export async function withToolList<R>(
       // The caller's own list says what is wrong, if anything.
     }
   }
-  return downloads.take(async () => use(indexTools(await fetchList(ctx))));
+  return download(ctx.baseUrl ?? "", async () => use(indexTools(await fetchList(ctx))));
 }

@@ -111,6 +111,17 @@ describe("withToolList", () => {
     expect(servers[6]!.asked.at(-1)).toBe("nobody /api/tools");
   });
 
+  it("gives no place to a server that lists nothing to strangers", async () => {
+    const closed = Array.from({ length: 6 }, (_, n) => galaxy(`https://g${n}.example`));
+    for (const { state, as } of closed) {
+      state.open = false;
+      await withToolList(as("a"), ["cat1"], [], ids);
+    }
+    const { asked, as } = galaxy();
+    await withToolList(as("a"), ["cat1"], [], ids);
+    expect(asked).toEqual(["nobody /api/tools"]);
+  });
+
   it("keeps the lists of two servers apart", async () => {
     const one = galaxy("https://one.example");
     const two = galaxy("https://two.example");

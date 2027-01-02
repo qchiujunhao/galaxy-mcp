@@ -2235,14 +2235,7 @@ def _get_public_tools(gi: GalaxyInstance) -> _PublicTools | None:
     One caller renews it after an hour; the old one serves the others meanwhile, and stays when
     the renewal fails.
     """
-    entry = _public_tools.get(gi.url)
-    if entry is None:
-        for url, other in list(_public_tools.items()):
-            if time.monotonic() >= other.until and not other.lock.locked():
-                _public_tools.pop(url, None)
-        if len(_public_tools) >= _PUBLIC_TOOLS_MAX_SERVERS:
-            return None
-        entry = _public_tools.setdefault(gi.url, _PublicToolsEntry())
+    entry = _public_tools.setdefault(gi.url, _PublicToolsEntry())
     if time.monotonic() < entry.until:
         return entry.tools
     if not entry.lock.acquire(blocking=entry.tools is None):
@@ -2250,6 +2243,8 @@ def _get_public_tools(gi: GalaxyInstance) -> _PublicTools | None:
     try:
         if time.monotonic() < entry.until:
             return entry.tools
+        if entry.tools is None and not _make_room_for_public_tools(entry):
+            return None
         try:
             entry.tools = _fetch_public_tools(gi)
             entry.until = time.monotonic() + _PUBLIC_TOOLS_MAX_AGE
@@ -2259,6 +2254,22 @@ def _get_public_tools(gi: GalaxyInstance) -> _PublicTools | None:
         return entry.tools
     finally:
         entry.lock.release()
+
+
+def _make_room_for_public_tools(entry: _PublicToolsEntry) -> bool:
+    """Whether one more list may be kept, without those that have expired if need be."""
+    kept = [
+        (url, other)
+        for url, other in list(_public_tools.items())
+        if other is not entry and (other.tools is not None or other.lock.locked())
+    ]
+    if len(kept) < _PUBLIC_TOOLS_MAX_SERVERS:
+        return True
+    now = time.monotonic()
+    expired = [url for url, other in kept if now >= other.until and not other.lock.locked()]
+    for url in expired:
+        _public_tools.pop(url, None)
+    return bool(expired)
 
 
 def _fetch_public_tools(gi: GalaxyInstance) -> _PublicTools:

@@ -35,7 +35,7 @@ describe("search_tools_by_name", () => {
     expect(asked).toEqual([{ q: "fastqc" }, { in_panel: false }]);
   });
 
-  it("downloads at most two lists at once, and serves everyone who waits", async () => {
+  it("downloads at most three lists at once, and serves everyone who waits", async () => {
     let listing = 0;
     let most = 0;
     const galaxy = (fails: number) => {
@@ -62,7 +62,7 @@ describe("search_tools_by_name", () => {
           : searchToolsByKeywords({ keywords: ["join"] }, on(i)),
       ),
     );
-    expect(most).toBe(2);
+    expect(most).toBe(3);
     expect(answers.map((answer) => answer.status).sort()).toEqual([
       ...Array(7).fill("fulfilled"),
       ...Array(3).fill("rejected"),
@@ -343,4 +343,23 @@ describe("search_tools_by_name paging", () => {
     expect(out.pagination).toMatchObject({ total: 0, hasNext: false });
   });
 
+  it("does not wait for another server's lists", async () => {
+    const stuck = mockClient({
+      GET: (_path, init) =>
+        init.params.query.q === undefined
+          ? new Promise(() => {})
+          : { data: [], response: { status: 200 } },
+    });
+    for (let i = 0; i < 20; i++) {
+      void searchToolsByName({ query: "join" }, { ...ctxWith(stuck), baseUrl: "https://stuck.example" });
+    }
+    const client = mockClient({
+      GET: (_path, init) => ({
+        data: init.params.query.q === undefined ? TOOLS : [],
+        response: { status: 200 },
+      }),
+    });
+    const ctx = { ...ctxWith(client), baseUrl: "https://well.example" };
+    expect((await searchToolsByName({ query: "join" }, ctx)).items.map((t) => t.id)).toEqual(["cat1"]);
+  });
 });

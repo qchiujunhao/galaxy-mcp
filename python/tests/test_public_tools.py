@@ -107,14 +107,25 @@ def test_a_server_that_lists_nothing_to_strangers_is_asked_once_a_minute(galaxy)
 def test_six_lists_at_most_until_one_expires(galaxy):
     _, asked = galaxy
     _public_tools.clear()
+    listed = server._PublicTools(server._index_tools([]), set())
+    others = [_PublicToolsEntry(listed, until=float("inf")) for _ in range(6)]
+    _public_tools.update({f"https://g{n}.example/api": entry for n, entry in enumerate(others)})
+    others[2].until = others[3].until = 0.0
+    with others[2].lock, others[3].lock:  # Being renewed.
+        search("member", ["cat1"])
+    assert asked == ["member"]
+    search("member", ["cat1"])
+    assert asked == ["member", None]
+    assert list(_public_tools.values())[:4] == [others[0], others[1], others[4], others[5]]
+
+
+def test_a_server_without_a_public_list_takes_no_place(galaxy):
+    _, asked = galaxy
+    _public_tools.clear()
     for n in range(6):
         _public_tools[f"https://g{n}.example/api"] = _PublicToolsEntry(until=float("inf"))
     search("member", ["cat1"])
-    assert asked == ["member"]
-    _public_tools["https://g3.example/api"].until = 0.0
-    search("member", ["cat1"])
-    assert asked == ["member", None]
-    assert len(_public_tools) == 6
+    assert asked == [None]
 
 
 def test_callers_that_arrive_together_share_one_fetch(galaxy):
