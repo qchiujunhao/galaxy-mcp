@@ -18,6 +18,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Hashable, Sequence
 from typing import Any
 
+import anyio
 import mcp.types as mt
 from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware.middleware import CallNext, Middleware, MiddlewareContext
@@ -252,7 +253,7 @@ class ToolVisibilityMiddleware(Middleware):
         call_next: CallNext[mt.ListToolsRequest, Sequence[Tool]],
     ) -> Sequence[Tool]:
         tools = await call_next(context)
-        hidden_tags = self._hidden_tags_for_session()
+        hidden_tags = await self._hidden_tags({tag for tool in tools for tag in tool.tags or ()})
         return [tool for tool in tools if self._is_visible(tool, hidden_tags)]
 
     async def on_call_tool(
@@ -262,7 +263,7 @@ class ToolVisibilityMiddleware(Middleware):
     ) -> ToolResult:
         tool = await self._resolve_tool(context)
         if tool is not None:
-            hidden_tags = self._hidden_tags_for_session()
+            hidden_tags = await self._hidden_tags(set(tool.tags or ()))
             if not self._is_visible(tool, hidden_tags):
                 raise ToolError(f"Tool '{context.message.name}' is not available in this session")
         return await call_next(context)
@@ -294,15 +295,24 @@ class ToolVisibilityMiddleware(Middleware):
             return True
         return bool(self._include_tags & tags)
 
-    def _hidden_tags_for_session(self) -> set[str]:
+    async def _hidden_tags(self, carried: set[str]) -> set[str]:
+        """Which of the tags these tools carry the session cannot use.
+
+        Finding out may ask Galaxy, so it is skipped when no tool carries such a tag, and is done
+        on a worker thread: on the event loop a slow answer would hold up every other client.
+        """
+        gated = carried & {"admin", "user_tools"}
+        return await anyio.to_thread.run_sync(self._unusable_tags, gated) if gated else set()
+
+    def _unusable_tags(self, gated: set[str]) -> set[str]:
         hidden: set[str] = set()
         state: dict[str, Any] = {}
         with contextlib.suppress(Exception):
             state = self._get_session_state()
 
-        if not self._session_is_admin(state):
+        if "admin" in gated and not self._session_is_admin(state):
             hidden.add("admin")
-        if not self._session_supports_user_tools(state):
+        if "user_tools" in gated and not self._session_supports_user_tools(state):
             hidden.add("user_tools")
         return hidden
 

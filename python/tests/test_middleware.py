@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -197,3 +198,27 @@ class TestCaching:
         _run_list_tools(mw, tools)
         _run_list_tools(mw, tools)
         assert session["gi"].config.get_config.call_count == 1
+
+
+class TestProbing:
+    def test_galaxy_is_not_asked_when_no_tool_carries_a_gated_tag(self):
+        session = _session()
+        mw = ToolVisibilityMiddleware(get_session_state=lambda: session)
+        tool = _tool("get_user", {"read"})
+        assert _run_list_tools(mw, [tool]) == [tool]
+        assert _run_call_tool(mw, tool) == "ok"
+        assert session["gi"].mock_calls == []
+
+    def test_galaxy_is_asked_off_the_event_loop(self):
+        session = _session(is_admin=True)
+        asked_on = []
+
+        def current_user():
+            asked_on.append(threading.current_thread())
+            return {"is_admin": True}
+
+        session["gi"].users.get_current_user.side_effect = current_user
+        mw = ToolVisibilityMiddleware(get_session_state=lambda: session)
+        _run_call_tool(mw, _tool("admin_only", {"admin"}))
+        (thread,) = asked_on
+        assert thread is not threading.current_thread()

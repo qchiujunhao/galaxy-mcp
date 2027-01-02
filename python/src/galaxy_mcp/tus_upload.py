@@ -20,6 +20,8 @@ from tusclient.exceptions import TusCommunicationError, TusUploadFailed
 from tusclient.request import TusRequest, catch_requests_error
 from tusclient.uploader import Uploader
 
+from galaxy_mcp.client import REQUEST_TIMEOUT
+
 UPLOAD_ROUTE = "/api/upload/resumable_upload"
 # bioblend's own chunk size for the same upload.
 UPLOAD_CHUNK_SIZE = 10**7
@@ -94,6 +96,7 @@ class _NoRedirectTusRequest(TusRequest):
                 stream=True,
                 cert=self.client_cert,
                 allow_redirects=False,
+                timeout=REQUEST_TIMEOUT,
             )
             self.status_code = resp.status_code
             self.response_content = resp.content
@@ -165,6 +168,7 @@ class GalaxyTusUploader(Uploader):
             verify=self.verify_tls_cert,
             cert=self.client_cert,
             allow_redirects=False,
+            timeout=REQUEST_TIMEOUT,
         )
         location = resp.headers.get("location")
         if is_redirect_status(resp.status_code):
@@ -190,6 +194,7 @@ class GalaxyTusUploader(Uploader):
             verify=self.verify_tls_cert,
             cert=self.client_cert,
             allow_redirects=False,
+            timeout=REQUEST_TIMEOUT,
         )
         if is_redirect_status(resp.status_code):
             raise TusRefusedError(

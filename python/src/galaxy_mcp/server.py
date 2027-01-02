@@ -110,7 +110,6 @@ USER_AGENT = f"galaxy-mcp/{_galaxy_mcp_version} bioblend/{bioblend.__version__}"
 
 T = TypeVar("T")
 
-_gi_lock = threading.Lock()
 _session_state_lock = threading.Lock()
 _MAX_SESSION_CONNECTIONS = int(os.environ.get("GALAXY_MCP_MAX_SESSION_CONNECTIONS", 128))
 
@@ -150,29 +149,6 @@ def _prune_session_connections() -> None:
             key=lambda session_id: _session_connections[session_id].last_accessed_at,
         )
         _session_connections.pop(least_recently_used_session_id, None)
-
-
-def _make_thread_safe(gi: GalaxyInstance) -> GalaxyInstance:
-    """Wrap a GalaxyInstance's HTTP methods with a lock for thread safety.
-
-    bioblend's GalaxyClient uses shared mutable state (json_headers dict)
-    and bare requests.get/post calls that aren't safe under concurrent access.
-    """
-    for method_name in (
-        "make_get_request",
-        "make_post_request",
-        "make_put_request",
-        "make_delete_request",
-        "make_patch_request",
-    ):
-        original = getattr(gi, method_name)
-
-        def locked_method(*args, _orig=original, **kwargs):
-            with _gi_lock:
-                return _orig(*args, **kwargs)
-
-        setattr(gi, method_name, locked_method)
-    return gi
 
 
 def _is_sessionless(ctx: Any) -> bool:
@@ -833,8 +809,7 @@ def _get_tool_schema(
     ``tool_version`` asks Galaxy for that version rather than the installed default.
     bioblend's show_tool sends io_details and link_details and nothing else, so the
     request is built here: GET /api/tools/{id} reads tool_version out of the query
-    string (v26.1.1 api/tools.py show), and make_get_request is the public method the
-    thread-safety wrapper covers.
+    string (v26.1.1 api/tools.py show), and make_get_request is public.
     """
     key = _tool_schema_key(gi, tool_id, tool_version)
     if refresh or key not in _TOOL_SCHEMA_CACHE:
@@ -1425,10 +1400,8 @@ mcp.http_app = types.MethodType(_http_app_with_security, mcp)  # type: ignore[me
 # Initialize Galaxy client if environment variables are set
 if galaxy_state["url"] and galaxy_state["api_key"]:
     try:
-        galaxy_state["gi"] = _make_thread_safe(
-            GalaxyInstance(
-                url=galaxy_state["url"], key=galaxy_state["api_key"], user_agent=USER_AGENT
-            )
+        galaxy_state["gi"] = GalaxyInstance(
+            url=galaxy_state["url"], key=galaxy_state["api_key"], user_agent=USER_AGENT
         )
         galaxy_state["connected"] = True
         logger.info(
@@ -1500,9 +1473,7 @@ def _primary_connection_state() -> dict[str, Any]:
         credentials, api_key = get_active_session(get_access_token)
         if credentials and api_key:
             try:
-                gi = _make_thread_safe(
-                    GalaxyInstance(url=credentials.galaxy_url, key=api_key, user_agent=USER_AGENT)
-                )
+                gi = GalaxyInstance(url=credentials.galaxy_url, key=api_key, user_agent=USER_AGENT)
             except Exception as exc:  # pragma: no cover - defensive logging
                 logger.error("Failed to create Galaxy client for OAuth session: %s", exc)
             else:
@@ -1954,9 +1925,7 @@ def connect(
         galaxy_url = use_url if use_url.endswith("/") else f"{use_url}/"
 
         # Create a new Galaxy instance to test connection
-        gi = _make_thread_safe(
-            GalaxyInstance(url=galaxy_url, key=use_api_key, user_agent=USER_AGENT)
-        )
+        gi = GalaxyInstance(url=galaxy_url, key=use_api_key, user_agent=USER_AGENT)
 
         # Test the connection by fetching user info
         user_info = gi.users.get_current_user()
@@ -2804,8 +2773,8 @@ def run_tool(
         else:
             # bioblend's run_tool has no tool_version, so for that one case the payload
             # it would have built is built here and posted the same way -- its own _post
-            # is a one-line call to make_post_request, which is public and is the method
-            # the thread-safety wrapper covers. Galaxy reads tool_version out of the
+            # is a one-line call to make_post_request, which is public. Galaxy reads
+            # tool_version out of the
             # payload in services/tools.py _create, so this is the supported route and
             # not a query-string trick. test_the_payload_is_bioblends_plus_the_version
             # captures what bioblend sends and holds these two together.
@@ -3568,10 +3537,8 @@ def get_history_contents(
             "q": [field for field, _ in filters],
             "qv": [value for _, value in filters],
         }
-        # make_get_request sends bioblend's own headers and takes no others, so the
-        # request goes out with a copy of them, read under the lock that guards them.
-        with _gi_lock:
-            headers = {**gi.json_headers, "Accept": _CONTENTS_WITH_STATS}
+        # make_get_request sends bioblend's own headers and takes no others.
+        headers = {**gi.json_headers, "Accept": _CONTENTS_WITH_STATS}
         # The request carries the API key, so a redirect is refused rather than followed:
         # the key must never travel to wherever a Location header points.
         response = requests.get(
@@ -4113,9 +4080,8 @@ def get_dataset_details(
                 # Galaxy's own preview route, which reads about a megabyte of text
                 # (hda_manager.text_data_truncated, MAX_PEEK_SIZE) rather than the
                 # dataset. Ten lines used to cost a download of the whole file.
-                # bioblend has no wrapper for it, and make_get_request is the public
-                # method the thread-safety wrapper covers, so the request goes out
-                # that way rather than through the client's private _get.
+                # bioblend has no wrapper for it, and make_get_request is public, so the
+                # request goes out that way rather than through the client's private _get.
                 response = gi.make_get_request(
                     f"{gi.url}/datasets/{dataset_id}/get_content_as_text"
                 )
@@ -4543,7 +4509,7 @@ def _fetch_dataset_display(
     """
     target = _download_target(file_path) if file_path else None
     # Streamed in both modes: the in-memory mode only reports the size, so there is no
-    # reason to hold the whole body (and the client lock) while it is read.
+    # reason to hold the whole body while it is read.
     response = gi.make_get_request(
         f"{gi.url}/datasets/{quote(dataset_id, safe='')}/display",
         params={"to_ext": ext},

@@ -1,8 +1,8 @@
 """Tests for Galaxy Pages (notebook/report) operations.
 
 The page tools call Galaxy's /api/pages* REST endpoints through bioblend's
-thread-safe make_get_request / make_post_request / make_put_request helpers
-(which carry the configured User-Agent and the _gi_lock), so the tests mock
+make_get_request / make_post_request / make_put_request helpers
+(which carry the configured User-Agent), so the tests mock
 those methods on the injected GalaxyInstance. make_get_request returns a
 requests.Response; make_post_request / make_put_request return decoded JSON.
 """

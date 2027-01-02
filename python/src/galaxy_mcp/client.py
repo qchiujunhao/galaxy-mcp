@@ -23,8 +23,19 @@ def normalize_galaxy_url(url: str) -> str:
     return url.rstrip("/") + "/"
 
 
+# Seconds to connect, and seconds without a byte of the answer. bioblend and tusclient wait for
+# ever otherwise, and a request that never ends keeps its worker thread and the process with it.
+# The TypeScript server's fetch gives up after the same times.
+REQUEST_TIMEOUT = (10.0, 300.0)
+
+
 class GalaxyInstance(BioBlendGalaxyInstance):
-    """Prevent Galaxy GET requests from following redirects to other destinations."""
+    """bioblend's client with a time limit, and GETs that never follow a redirect elsewhere."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        # bioblend types this as a float and hands it to requests, which also takes the pair.
+        self.timeout = REQUEST_TIMEOUT  # type: ignore[assignment]
 
     def make_get_request(self, url: str, **kwargs: Any) -> requests.Response:
         kwargs["allow_redirects"] = False
