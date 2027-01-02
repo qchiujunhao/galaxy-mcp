@@ -118,10 +118,11 @@ def _slot_for(base_url: str) -> _Slot:
         slot = _slots.get(base_url)
         if slot is None:
             if len(_slots) >= MAX_SERVERS:
-
+                # Drop the server listed longest ago. A slot still being fetched (no list yet)
+                # is never the victim, so a fetch in progress is left alone.
                 def age(url: str) -> float:
                     known = _slots[url].known
-                    return known.fetched_at if known is not None else 0.0
+                    return known.fetched_at if known is not None else float("inf")
 
                 del _slots[min(_slots, key=age)]
             slot = _slots[base_url] = _Slot()
@@ -203,16 +204,19 @@ def with_tool_list(
     users, or has installed one since.
     """
     if found is not None:
+        public: _PublicList | None = None
         try:
             known = _public_list(gi)
             if _holds_all(known, found, gi) and not any(
                 _names_another(known, query, gi) for query in queries
             ):
-                return use(known.tools)
+                public = known
         except (requests.RequestException, ValueError):
             # A server that lists nothing to strangers, or answers with something that is not a
             # list; the caller's own list says what is wrong, if anything.
-            pass
+            public = None
+        if public is not None:
+            return use(public.tools)
     with _slots_lock:
         turn = _own_lists.setdefault(gi.base_url, threading.Semaphore(2))
     with turn:
