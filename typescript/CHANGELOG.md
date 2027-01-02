@@ -126,6 +126,11 @@ list is still used when Galaxy finds a tool that is not on it, such as a restric
 one, and when Galaxy finds nothing. At most three lists are downloaded at once, two of them from one
 server; further searches wait for their turn, and a list that takes more than a minute is given up.
 Administrators usually no longer see a tool's `config_file` in the results.
+### IWC workflows are at most an hour old
+
+The IWC manifest was fetched once and kept until the process ended, so a long-running server never saw
+new or updated workflows. It is now fetched again after an hour, once for all callers; if that fails,
+the last one serves. The Python server has the same fix.
 
 ### `gxy api` reads any Galaxy API path with your login
 

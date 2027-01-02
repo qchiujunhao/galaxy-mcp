@@ -25,7 +25,7 @@ async function run(i: In, ctx: GalaxyContext): Promise<Paged<EnrichedIwcWorkflow
   const limit = i.limit ?? DEFAULT_LIMIT;
   const offset = i.offset ?? 0;
   validatePagination(limit, offset, { maxLimit: MAX_LIMIT });
-  const workflows = await fetchIwcWorkflows(ctx.signal);
+  const workflows = await fetchIwcWorkflows();
   // Summaries, not manifest entries: a raw entry carries its whole workflow
   // definition and runs to hundreds of KB on its own, so even one of them can
   // overrun a client. get_iwc_workflow_details is where the full record lives.

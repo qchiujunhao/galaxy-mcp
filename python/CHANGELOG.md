@@ -213,6 +213,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `parameters` describes the params for adding one.
 - Several tool searches at once no longer each keep the whole tool list in memory while they
   wait for a turn to ask Galaxy: the list is fetched after the search.
+- The IWC tools answer from a manifest at most an hour old. It was fetched once and kept until the
+  server restarted, so new and updated workflows stayed unseen. If a newer one cannot be fetched,
+  the last one serves.
 - `search_tools_by_name`, when it matches the tool listing (Galaxy's search index
   failed), also returns, after its substring matches, the tools whose name, ID
   and description hold every word of the query between them. A phrase that is no
