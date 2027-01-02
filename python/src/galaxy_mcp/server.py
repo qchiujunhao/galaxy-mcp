@@ -2212,6 +2212,7 @@ class _PublicTools:
 
 
 _PUBLIC_TOOLS_MAX_AGE = 60 * 60
+_PUBLIC_TOOLS_MAX_SERVERS = 5  # Each list takes tens of MB, so only the most recent are kept.
 _TOOL_LIST_TIMEOUT = 60
 
 
@@ -2241,10 +2242,13 @@ def _get_public_tools(gi: GalaxyInstance) -> _PublicTools | None:
     try:
         if time.monotonic() < entry.until:
             return entry.tools
-        for url, other in list(_public_tools.items()):
-            unused = time.monotonic() > other.until + _PUBLIC_TOOLS_MAX_AGE
-            if unused and not other.lock.locked():
-                _public_tools.pop(url, None)
+        idle = sorted(
+            (other.until, url)
+            for url, other in list(_public_tools.items())
+            if other is not entry and not other.lock.locked()
+        )
+        for _, url in idle[: max(0, len(_public_tools) - _PUBLIC_TOOLS_MAX_SERVERS)]:
+            _public_tools.pop(url, None)
         try:
             entry.tools = _fetch_public_tools(gi)
             entry.until = time.monotonic() + _PUBLIC_TOOLS_MAX_AGE
@@ -2278,7 +2282,8 @@ def _tools_to_search(
 
     That is the public list when it holds all of them. Otherwise it is the caller's own list:
     the server restricts a tool to some users, or has installed one since. Galaxy's search
-    leaves out data managers, which an administrator finds by their ID.
+    leaves out data managers, which an administrator finds by their ID. One without ``_`` or
+    ``/`` is missed: plain words would all have to be looked up.
     """
     if galaxy_ids is not None and (public := _get_public_tools(gi)):
         words = [query.strip().lower() for query in queries]

@@ -38,6 +38,8 @@ interface PublicList extends ToolList {
 }
 
 const MAX_AGE_MS = 60 * 60 * 1000;
+/** Each list takes tens of MB, so only the most recent are kept. */
+const MAX_SERVERS = 5;
 /** Others wait behind a fetch, so a server that never finishes one must not keep its turn. */
 const LIST_TIMEOUT_MS = 60_000;
 interface PublicEntry {
@@ -104,9 +106,9 @@ async function publicList(ctx: GalaxyContext, server: string): Promise<PublicLis
   publicLists.set(server, entry);
   if (Date.now() < entry.until) return entry.list;
   if (entry.fetching) return entry.list ?? entry.fetching;
-  for (const [other, { until, fetching }] of publicLists) {
-    if (other !== server && !fetching && Date.now() > until + MAX_AGE_MS) publicLists.delete(other);
-  }
+  const idle = [...publicLists].filter(([, other]) => other !== entry && !other.fetching);
+  idle.sort(([, a], [, b]) => a.until - b.until);
+  for (const [other] of idle.slice(0, Math.max(0, publicLists.size - MAX_SERVERS))) publicLists.delete(other);
   entry.fetching = fetchPublicList(ctx);
   try {
     entry.list = await entry.fetching;
@@ -130,7 +132,10 @@ async function holdsAll({ ids }: PublicList, found: string[], ctx: GalaxyContext
   return true;
 }
 
-/** Galaxy's search leaves out data managers, which an administrator finds by their ID. */
+/**
+ * Galaxy's search leaves out data managers, which an administrator finds by their ID. One without
+ * `_` or `/` is missed: plain words would all have to be looked up.
+ */
 const MAY_BE_AN_ID = /^\S*[_/]\S*$/;
 
 /**

@@ -99,6 +99,18 @@ describe("withToolList", () => {
     expect(asked).toEqual(["member /api/tools", "nobody /api/tools", "member /api/tools"]);
   });
 
+  it("keeps the lists of the five servers fetched last", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const servers = Array.from({ length: 6 }, (_, n) => galaxy(`https://g${n}.example`));
+    for (const { as } of servers) {
+      await withToolList(as("a"), ["cat1"], [], ids);
+      vi.setSystemTime(Date.now() + 1000);
+    }
+    await withToolList(servers[1]!.as("a"), ["cat1"], [], ids);
+    await withToolList(servers[0]!.as("a"), ["cat1"], [], ids);
+    expect(servers.map(({ asked }) => asked.length)).toEqual([2, 1, 1, 1, 1, 1]);
+  });
+
   it("keeps the lists of two servers apart", async () => {
     const one = galaxy("https://one.example");
     const two = galaxy("https://two.example");
