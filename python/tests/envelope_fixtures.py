@@ -2781,6 +2781,7 @@ def tool_input_template_cases(add: AddCase) -> None:
                     "inputs": [
                         {
                             "name": "input_file",
+                            "label": "Tables of ≥ 2 columns",
                             "type": "data",
                             "optional": False,
                             "multiple": False,
@@ -2793,12 +2794,13 @@ def tool_input_template_cases(add: AddCase) -> None:
                             "min": 1,
                             "default": 1,
                             "inputs": [
-                                {"name": "input", "type": "data", "optional": False},
+                                {"name": "input", "type": "data", "label": None, "optional": False},
                                 {
                                     "name": "id_cond",
                                     "type": "conditional",
                                     "test_param": {
                                         "name": "id_select",
+                                        "label": "Label to use",
                                         "type": "select",
                                         "value": "idx",
                                         "options": [
@@ -2811,7 +2813,12 @@ def tool_input_template_cases(add: AddCase) -> None:
                                         {
                                             "value": "manual",
                                             "inputs": [
-                                                {"name": "identifier", "type": "text", "value": ""}
+                                                {
+                                                    "name": "identifier",
+                                                    "type": "text",
+                                                    "label": "",
+                                                    "value": "",
+                                                }
                                             ],
                                         },
                                     ],
@@ -5986,6 +5993,7 @@ def run_failure_cases(add: AddFailure) -> None:
         "version": "0.74+galaxy1",
         "inputs": [
             {
+                "label": "Reads of ≥ 20 bases",
                 "name": "input_file",
                 "type": "data",
                 "optional": False,

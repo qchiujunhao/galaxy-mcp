@@ -189,6 +189,11 @@ and a malformed history id for `list_jobs`. Lookups by job or invocation id stil
 400 as `not_found` and exit 66, such as `get_job_details`, `get_job_logs` and `get_invocations` for
 a single invocation. The exit-code table that `gxy skill` prints has been updated.
 
+### `get_tool_input_template` passes on each parameter's label
+
+A label can hold what the name does not, such as which group a fold change divides by which. The list
+of expected parameters in a refused `run_tool` has them too.
+
 ### `get_tool_input_template` gives the tool's own defaults
 
 The template carries the defaults the tool declares, and the conditional branch that is its default.

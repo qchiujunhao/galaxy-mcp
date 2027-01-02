@@ -141,6 +141,7 @@ export function buildInputTemplate(inputs: unknown[]): Record<string, unknown> {
 function summarizeParam(p: Record<string, unknown>): Record<string, unknown> {
   const ptype = (p["type"] as string | undefined) ?? (p["model_class"] as string | undefined);
   const out: Record<string, unknown> = { name: p["name"], type: ptype };
+  if (p["label"]) out["label"] = p["label"];
   if (p["optional"] != null) out["optional"] = p["optional"];
   if (flag(p, "multiple")) out["multiple"] = true;
 
@@ -160,6 +161,7 @@ function summarizeParam(p: Record<string, unknown>): Record<string, unknown> {
       choices: optionValues(tp),
       key_hint: `${p["name"]}|${tp["name"]}`,
     };
+    if (tp["label"]) selector["label"] = tp["label"];
     if (optionsTruncated(tp)) selector["choices_truncated"] = true;
     out["selector"] = selector;
     const cases = (p["cases"] as Record<string, unknown>[] | undefined) ?? [];

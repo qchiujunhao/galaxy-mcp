@@ -18,6 +18,7 @@
       {
         "name": "input_file",
         "type": "data",
+        "label": "Tables of ≥ 2 columns",
         "optional": false
       },
       {
@@ -40,7 +41,8 @@
                 "idx",
                 "manual"
               ],
-              "key_hint": "id_cond|id_select"
+              "key_hint": "id_cond|id_select",
+              "label": "Label to use"
             },
             "cases": [
               {

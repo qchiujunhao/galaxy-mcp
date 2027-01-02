@@ -219,6 +219,22 @@ describe("buildInputTemplate", () => {
 });
 
 describe("summarizeToolInputs", () => {
+  it("passes on labels", () => {
+    // A label can hold what the name does not, such as which level is divided by which.
+    const label = "Factor level: fold changes are level 1 over level 2";
+    const how = { name: "how", type: "select", label: "How", options: [["A", "a", true]] };
+    const inputs = [
+      { name: "level", type: "text", label },
+      { name: "bare", type: "text", label: "" },
+    ];
+    const cond = { name: "data", type: "conditional", test_param: how, cases: [{ value: "a", inputs }] };
+    expect(summarizeToolInputs([cond])).toMatchObject([{ selector: { label: "How" } }]);
+    expect(summarizeToolInputs(inputs)).toEqual([
+      { name: "level", type: "text", label },
+      { name: "bare", type: "text" },
+    ]);
+  });
+
   it("produces compact summary structure", () => {
     const summary = summarizeToolInputs(TOOL_INPUTS);
     expect(summary).toHaveLength(7);

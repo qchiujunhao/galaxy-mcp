@@ -476,6 +476,8 @@ def _is_unreachable_repeat_key(
 def _summarize_param(p: dict[str, Any]) -> dict[str, Any]:
     ptype = p.get("type") or p.get("model_class")
     out: dict[str, Any] = {"name": p.get("name"), "type": ptype}
+    if p.get("label"):
+        out["label"] = p["label"]
     if p.get("optional") is not None:
         out["optional"] = p.get("optional")
     if _flag(p, "multiple"):
@@ -494,6 +496,8 @@ def _summarize_param(p: dict[str, Any]) -> dict[str, Any]:
             "choices": _option_values(tp),
             "key_hint": f"{p.get('name')}|{tp.get('name')}",
         }
+        if tp.get("label"):
+            out["selector"]["label"] = tp["label"]
         if _options_truncated(tp):
             out["selector"]["choices_truncated"] = True
         out["cases"] = [
@@ -950,14 +954,14 @@ def format_input_mismatch_error(
             "",
             f"Expected input parameters for '{tool_id}'{caveat} (build flattened keys "
             f"like `section|param`, `cond|selector`, `repeat_0|param`):",
-            json.dumps(schema_summary, indent=2, default=str),
+            json.dumps(schema_summary, indent=2, default=str, ensure_ascii=False),
         ]
     if example is not None:
         lines += [
             "",
             "Structural example from a tool test -- NOT runnable: the dataset IDs below "
             "will not exist in your history. Copy the shape, not the values:",
-            json.dumps(example, indent=2, default=str),
+            json.dumps(example, indent=2, default=str, ensure_ascii=False),
         ]
     if schema_summary is None and example is None:
         where = shape_hint or (

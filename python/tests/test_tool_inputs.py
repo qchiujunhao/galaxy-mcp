@@ -88,6 +88,21 @@ def test_summarize_walks_repeat_conditional():
     assert {c["when"] for c in cond["cases"]} == {"idx", "manual"}
 
 
+def test_summarize_passes_on_labels():
+    # A label can hold what the name does not, such as which level is divided by which.
+    label = "Factor level: fold changes are level 1 over level 2"
+    how = {"name": "how", "type": "select", "label": "How", "options": [["A", "a", True]]}
+    level = {"name": "level", "type": "text", "label": label}
+    cases = [{"value": "a", "inputs": [level, {"name": "bare", "type": "text", "label": ""}]}]
+    schema = {"inputs": [{"type": "conditional", "test_param": how, "cases": cases}]}
+    cond = summarize_tool_inputs(schema)[0]
+    assert cond["selector"]["label"] == "How"
+    assert cond["cases"][0]["params"] == [
+        {"name": "level", "type": "text", "label": label},
+        {"name": "bare", "type": "text"},
+    ]
+
+
 def test_summarize_handles_missing_inputs_key():
     assert summarize_tool_inputs({}) == []
     assert summarize_tool_inputs({"inputs": []}) == []
