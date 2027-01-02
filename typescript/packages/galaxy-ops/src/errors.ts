@@ -184,6 +184,16 @@ export function redirectRefusal(status: number | null, target: string | undefine
   return `${what} and redirects are not followed${where} -- check GALAXY_URL`;
 }
 
+/** Node's fetch says only "fetch failed"; the refused connection or bad certificate is its cause. */
+function whatFailed(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  if (!(error.cause instanceof Error)) return error.message;
+  // A host with several addresses fails with an AggregateError, whose message is empty.
+  const { message, code } = error.cause as Error & { code?: string };
+  const reason = message || code;
+  return reason ? `${error.message}: ${reason}` : error.message;
+}
+
 /**
  * The error for a request that never completed: a refused connection, a DNS failure, an
  * abort. There is no status and no body, and what the runtime said for itself is the whole
@@ -191,7 +201,7 @@ export function redirectRefusal(status: number | null, target: string | undefine
  * Its client's message is requests', ours is the runtime's, and no fixture pins either.
  */
 export function transportFailure(request: { method: string; url: string }, error: unknown): Error {
-  const said = error instanceof Error ? error.message : String(error);
+  const said = whatFailed(error);
   const failure = new GalaxyConnectionError(said, undefined, error);
   failure.http = {
     status: null,

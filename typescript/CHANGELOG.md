@@ -6,6 +6,11 @@ entry covers all three; where something only affects one surface, it says which.
 
 ## Unreleased
 
+### A Galaxy that cannot be reached is named with the reason
+
+A failed connection read `Failed to get user: fetch failed`. It now adds what Node found: `connect
+ECONNREFUSED 127.0.0.1:8080`, `getaddrinfo ENOTFOUND galaxy.example.org`, `self-signed certificate`.
+
 ### `gxy auth` and `gxy doctor` wrap long lines to the terminal
 
 On a terminal, a line that is too long is wrapped between words, with the rest of it indented, so only

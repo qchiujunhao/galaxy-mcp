@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, it, expect, vi } from "vitest";
 import { createGalaxyClient } from "../src/client";
 
@@ -29,5 +31,24 @@ describe("createGalaxyClient", () => {
       expect(String(reqOrUrl)).toBe("https://galaxy.example/api/users/current");
       expect((init!.headers as Headers).get("x-api-key")).toBe("KEY123");
     }
+  });
+
+  it("says why Galaxy could not be reached", async () => {
+    const server = createServer();
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    await new Promise((resolve) => server.close(resolve));
+    const asked = createGalaxyClient(`http://127.0.0.1:${port}`, "KEY123").GET("/api/version");
+    await expect(asked).rejects.toThrow(`fetch failed: connect ECONNREFUSED 127.0.0.1:${port}`);
+  });
+
+  it("says why a host with several addresses could not be reached", async () => {
+    // What Node throws for it: an AggregateError with a code and an empty message.
+    const cause = Object.assign(new AggregateError([]), { code: "ECONNREFUSED" });
+    const fetchImpl = async () => {
+      throw new TypeError("fetch failed", { cause });
+    };
+    const asked = createGalaxyClient("https://galaxy.example", "KEY123", fetchImpl).GET("/api/version");
+    await expect(asked).rejects.toThrow("fetch failed: ECONNREFUSED");
   });
 });
