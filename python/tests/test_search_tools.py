@@ -4,7 +4,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from galaxy_mcp.server import _rank_tools, galaxy_state
+from galaxy_mcp import server
+from galaxy_mcp.server import galaxy_state
 
 from .test_helpers import search_tools_fn
 
@@ -26,6 +27,10 @@ def ids(rows):
     return [row["id"] for row in rows]
 
 
+def rank(query, listing, galaxy_ids):
+    return server._rank_tools(query, server._index_tools(listing), galaxy_ids)
+
+
 def galaxy_answers(mock_gi, found=None, error=None):
     """Make GET /api/tools?q= answer ``found``, or raise ``error``."""
     response = Mock()
@@ -43,23 +48,23 @@ class TestRankTools:
             tool(f"{GUID}/9.3", "Select first", "lines", "9.3", ["1.1.0", "9.3"]),
         ]
         found = ["cat1", f"{GUID}/1.1.0", f"{GUID}/9.3"]
-        assert ids(_rank_tools("first lines", listing, found)) == ["cat1", f"{GUID}/9.3"]
+        assert ids(rank("first lines", listing, found)) == ["cat1", f"{GUID}/9.3"]
 
     def test_only_what_galaxy_returned(self):
         listing = [
             tool("tp_head_tool", "Select first", "of a dataset"),
             tool("cat1", "Concatenate"),
         ]
-        assert ids(_rank_tools("select first", listing, ["cat1"])) == ["cat1"]
+        assert ids(rank("select first", listing, ["cat1"])) == ["cat1"]
 
     def test_ids_galaxy_search_returns_that_are_not_listed_are_dropped(self):
         listing = [tool("cat1", "Concatenate")]
-        assert ids(_rank_tools("concatenate", listing, ["gone1", "cat1"])) == ["cat1"]
+        assert ids(rank("concatenate", listing, ["gone1", "cat1"])) == ["cat1"]
 
     @pytest.mark.parametrize("query", ["Filter1", "FILTER1", " filter1 "])
     def test_the_tool_whose_id_is_the_query_comes_first(self, query):
         listing = [tool("filter_tabular", "Filter Tabular"), tool("Filter1", "Filter")]
-        assert ids(_rank_tools(query, listing, ["filter_tabular", "Filter1"])) == [
+        assert ids(rank(query, listing, ["filter_tabular", "Filter1"])) == [
             "Filter1",
             "filter_tabular",
         ]
@@ -71,7 +76,7 @@ class TestRankTools:
             tool("cat1", "Concatenate"),
         ]
         for query in ("tp_head_tool", GUID):
-            assert ids(_rank_tools(query, listing, ["cat1"])) == [f"{GUID}/9.3", "cat1"]
+            assert ids(rank(query, listing, ["cat1"])) == [f"{GUID}/9.3", "cat1"]
 
     def test_an_unversioned_id_with_several_versions_names_the_newest(self):
         listing = [
@@ -79,7 +84,7 @@ class TestRankTools:
             tool("Grep1", "Select", "", "1.0.4", ["1.0.1", "1.0.4"]),
             tool("cat1", "Concatenate"),
         ]
-        ranked = _rank_tools("grep1", listing, ["cat1", "Grep1"])
+        ranked = rank("grep1", listing, ["cat1", "Grep1"])
         assert ids(ranked) == ["Grep1", "cat1"]
         assert ranked[0]["version"] == "1.0.4"
 
@@ -88,7 +93,7 @@ class TestRankTools:
             tool(f"{SHED}/Grouping1/2.1.4", "Group", "", "2.1.4", ["2.1.4"]),
             tool("Grouping1", "Group"),
         ]
-        ranked = _rank_tools("Grouping1", listing, ["cat1"])
+        ranked = rank("Grouping1", listing, ["cat1"])
         assert ids(ranked) == ["Grouping1", f"{SHED}/Grouping1/2.1.4"]
 
     def test_a_full_versioned_id_names_that_version(self):
@@ -97,7 +102,7 @@ class TestRankTools:
             tool(f"{GUID}/9.3", "Select first", "", "9.3", ["1.1.0", "9.3"]),
             tool("cat1", "Concatenate"),
         ]
-        ranked = _rank_tools(f"{GUID}/1.1.0", listing, ["cat1", f"{GUID}/9.3"])
+        ranked = rank(f"{GUID}/1.1.0", listing, ["cat1", f"{GUID}/9.3"])
         assert ids(ranked) == [f"{GUID}/1.1.0", "cat1"]
 
     def test_when_galaxy_search_fails_the_listing_is_matched_in_its_order(self):
@@ -107,18 +112,18 @@ class TestRankTools:
             tool("grep1", "Select", "matching lines, and count them"),
         ]
         # The substring match first, then the tool holding every word.
-        assert ids(_rank_tools("count occurrences", listing, None)) == ["cat1", "count1"]
+        assert ids(rank("count occurrences", listing, None)) == ["cat1", "count1"]
         # Galaxy finding only tools the listing does not hold is an answer.
-        assert _rank_tools("count occurrences", listing, ["gone1"]) == []
+        assert rank("count occurrences", listing, ["gone1"]) == []
 
     def test_every_substring_match_is_still_returned(self):
         listing = [tool(f"t{i}", f"Matchable {i}", "x") for i in range(30)]
-        assert len(_rank_tools("atchab", listing, None)) == 30
+        assert len(rank("atchab", listing, None)) == 30
 
     def test_rows_without_an_id_are_skipped(self):
         listing = [{"name": "Concatenate"}, tool("cat1", "Concatenate")]
-        assert ids(_rank_tools("concatenate", listing, None)) == ["cat1"]
-        assert ids(_rank_tools("concatenate", listing, ["cat1"])) == ["cat1"]
+        assert ids(rank("concatenate", listing, None)) == ["cat1"]
+        assert ids(rank("concatenate", listing, ["cat1"])) == ["cat1"]
 
 
 @pytest.fixture
@@ -138,6 +143,17 @@ class TestSearchToolsByName:
         connected.make_get_request.assert_called_once_with(
             f"{connected.url}/tools", params={"q": "first lines of a file"}
         )
+
+    def test_the_listing_is_fetched_after_the_search(self, connected):
+        connected.tools.get_tools.return_value = [tool("cat1")]
+        galaxy_answers(connected, ["cat1"])
+
+        search_tools_fn("join")
+
+        asked = [
+            n for n, _, _ in connected.mock_calls if n in ("make_get_request", "tools.get_tools")
+        ]
+        assert asked == ["make_get_request", "tools.get_tools"]
 
     def test_an_empty_query_finds_nothing_and_is_not_sent(self, connected):
         connected.tools.get_tools.return_value = [tool("cat1", "Concatenate")]

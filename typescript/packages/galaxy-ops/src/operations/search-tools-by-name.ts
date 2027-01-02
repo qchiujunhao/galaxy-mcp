@@ -2,17 +2,10 @@ import { z } from "zod";
 import type { GalaxyContext } from "../context";
 import { legacyGet } from "../legacy";
 import { isPyWordChar, pyContains, pyLower, pySplitWhitespace, pyStrip } from "../python-str";
+import { toolFamily, withToolList, type ToolList, type ToolListItem } from "../tool-list";
 import { paginate, shrinkPaged, validatePagination, wirePagination, type Paged } from "./pagination";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, InputOf, Operation } from "./types";
-
-/** Hand-typed: Galaxy's tool list endpoint is not in the OpenAPI bindings. */
-export interface ToolListItem {
-  id: string;
-  name?: string;
-  description?: string;
-  [k: string]: unknown;
-}
 
 const DEFAULT_LIMIT = 25;
 // Python's ceiling for this tool; a window one surface refuses the other refuses.
@@ -35,24 +28,9 @@ async function run(i: In, ctx: GalaxyContext): Promise<Paged<ToolListItem>> {
   const limit = i.limit ?? DEFAULT_LIMIT;
   const offset = i.offset ?? 0;
   validatePagination(limit, offset, { maxLimit: MAX_LIMIT });
-  const listed = await legacyGet<ToolListItem[]>(ctx, "/api/tools", {
-    params: { query: { in_panel: false } },
-  });
-  // A 200 carrying something other than a list is Galaxy breaking its contract.
-  const tools = Array.isArray(listed) ? listed : [];
-  const matches = rankTools(i.query, tools, await galaxyToolSearch(ctx, i.query));
+  const found = await galaxyToolSearch(ctx, i.query);
+  const matches = await withToolList(ctx, found, [i.query], (tools) => rankTools(i.query, tools, found));
   return paginate(matches, { limit, offset, noun: "tools" });
-}
-
-/** A tool ID without its version: a Tool Shed GUID loses its last segment. */
-export function toolFamily(toolId: string): string {
-  return toolId.includes("/repos/") ? toolId.slice(0, toolId.lastIndexOf("/")) : toolId;
-}
-
-/** The tool's own ID: the segment of a Tool Shed GUID before the version. */
-function shortToolId(toolId: string): string {
-  const parts = toolId.split("/");
-  return toolId.includes("/repos/") && parts.length > 2 ? (parts[parts.length - 2] ?? toolId) : toolId;
 }
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -67,39 +45,15 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ""
  */
 export function rankTools(
   query: string,
-  allTools: ToolListItem[],
+  { tools: allTools, newest, named }: ToolList,
   galaxyIds: string[] | null,
 ): ToolListItem[] {
   const queryLower = pyStrip(pyLower(query));
-  const newest = new Map<string, ToolListItem>();
-  for (const tool of allTools) {
-    const toolId = text(tool.id);
-    if (!toolId) continue;
-    const family = toolFamily(toolId);
-    const versions = Array.isArray(tool.versions) ? tool.versions : [];
-    if (!newest.has(family) || (versions.length > 0 && tool.version === versions[versions.length - 1])) {
-      newest.set(family, tool);
-    }
-  }
-
   const ranked = new Map<string, ToolListItem>();
   const add = (family: string, row: ToolListItem) => {
     if (!ranked.has(family)) ranked.set(family, row);
   };
-  if (queryLower) {
-    // A versioned ID names that row; an unversioned one, the newest row with that ID.
-    for (const tool of allTools) {
-      const toolId = text(tool.id);
-      if (!toolId || pyLower(toolId) !== queryLower) continue;
-      const family = toolFamily(toolId);
-      add(family, family !== toolId ? tool : (newest.get(family) ?? tool));
-    }
-    for (const [family, tool] of newest) {
-      if (queryLower === pyLower(shortToolId(text(tool.id))) || queryLower === pyLower(family)) {
-        add(family, tool);
-      }
-    }
-  }
+  for (const tool of named.get(queryLower) ?? []) add(toolFamily(tool.id), tool);
 
   let found: string[];
   if (galaxyIds !== null) {

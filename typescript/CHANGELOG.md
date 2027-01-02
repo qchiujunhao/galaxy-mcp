@@ -117,6 +117,15 @@ reported.
 - An empty dataset is a download of 0 bytes. Before, it failed with `HTTP 200`. A Galaxy that left
   the sending to its web proxy (`X-Accel-Redirect` or `X-Sendfile`) also answers with no content, and
   that is an error saying to connect through the proxy.
+### Tool searches are faster, and many at once no longer exhaust the memory
+
+`search_tools_by_name` and `search_tools_by_keywords` fetched a server's whole tool list each time, 10
+MB on usegalaxy.org and 20 MB on usegalaxy.eu. The list a server shows to anyone is now fetched without
+your key, kept for an hour and shared by all searches in the process, for six servers at most. Your own
+list is still used when Galaxy finds a tool that is not on it, such as a restricted or newly installed
+one, and when Galaxy finds nothing. At most three lists are downloaded at once, two of them from one
+server; further searches wait for their turn, and a list that takes more than a minute is given up.
+Administrators usually no longer see a tool's `config_file` in the results.
 
 ### `gxy api` reads any Galaxy API path with your login
 

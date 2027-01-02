@@ -149,6 +149,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ends a preview of many short lines, so a large `preview_lines` can return fewer.
 - `run_tool`'s description now says that Galaxy silently replaces misnamed inputs with
   defaults, and that `params` and `inputs` in `get_job_details` show what a run used.
+- `search_tools_by_name` and `search_tools_by_keywords` are faster: the tool list a Galaxy
+  shows to anyone is fetched without your key, kept for an hour and shared by all searches,
+  for six servers at most. Your own list is still used when Galaxy finds a tool that is not on
+  it, such as a restricted or newly installed one, and when Galaxy finds nothing.
+  Administrators usually no longer see a tool's `config_file` in these results.
 - `search_tools_by_name` returns what Galaxy's own search index (`GET /api/tools?q=`,
   which also reads help text and EDAM terms) finds for the query, in Galaxy's order, so a
   phrase describing the task finds tools too. Each tool is one row, its newest installed
@@ -206,6 +211,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   included, is `null` (unset); a required one is a placeholder to be filled in. A repeat
   shows only the instances the tool starts with, often none, instead of always one:
   `parameters` describes the params for adding one.
+- Several tool searches at once no longer each keep the whole tool list in memory while they
+  wait for a turn to ask Galaxy: the list is fetched after the search.
 - `search_tools_by_name`, when it matches the tool listing (Galaxy's search index
   failed), also returns, after its substring matches, the tools whose name, ID
   and description hold every word of the query between them. A phrase that is no
