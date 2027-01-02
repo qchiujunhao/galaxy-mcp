@@ -40,7 +40,13 @@ interface PublicList extends ToolList {
 const MAX_AGE_MS = 60 * 60 * 1000;
 /** Others wait behind a fetch, so a server that never finishes one must not keep its turn. */
 const LIST_TIMEOUT_MS = 60_000;
-const publicLists = new Map<string, { list: Promise<PublicList>; until: number }>();
+interface PublicEntry {
+  list?: PublicList;
+  /** The time until which the list, or its absence, stands. */
+  until: number;
+  fetching?: Promise<PublicList> | undefined;
+}
+const publicLists = new Map<string, PublicEntry>();
 /** A large Galaxy's list is 20 MB of JSON and several times that once parsed. */
 const ownLists = new Turns(2);
 
@@ -89,25 +95,28 @@ async function fetchPublicList(ctx: GalaxyContext): Promise<PublicList> {
 }
 
 /**
- * The server's public list, asked for without the caller's key and shared by all callers. While it
- * is renewed the old one serves, so only the first callers ever wait for it.
+ * The server's public list, asked for without the caller's key and shared by all callers. One
+ * caller renews it after an hour; the old one serves the others meanwhile, and stays when the
+ * renewal fails. That caller waits, because its requests may end with it. Undefined: no list.
  */
-function publicList(ctx: GalaxyContext, server: string): Promise<PublicList> {
-  const now = Date.now();
-  const kept = publicLists.get(server);
-  if (kept && now < kept.until) return kept.list;
-  for (const [other, { until }] of publicLists) {
-    if (other !== server && now > until + MAX_AGE_MS) publicLists.delete(other);
+async function publicList(ctx: GalaxyContext, server: string): Promise<PublicList | undefined> {
+  const entry = publicLists.get(server) ?? { until: 0 };
+  publicLists.set(server, entry);
+  if (Date.now() < entry.until) return entry.list;
+  if (entry.fetching) return entry.list ?? entry.fetching;
+  for (const [other, { until, fetching }] of publicLists) {
+    if (other !== server && !fetching && Date.now() > until + MAX_AGE_MS) publicLists.delete(other);
   }
-  const fetching = fetchPublicList(ctx);
-  // Stands until the fetch ends, and when that fails: a minute later someone tries again.
-  const list = kept?.list ?? fetching;
-  publicLists.set(server, { list, until: now + LIST_TIMEOUT_MS });
-  fetching.then(
-    () => publicLists.set(server, { list: fetching, until: now + MAX_AGE_MS }),
-    () => {},
-  );
-  return list;
+  entry.fetching = fetchPublicList(ctx);
+  try {
+    entry.list = await entry.fetching;
+    entry.until = Date.now() + MAX_AGE_MS;
+  } catch {
+    // A server that lists nothing to strangers, or is down. A caller that left says neither.
+    entry.until = ctx.signal?.aborted ? 0 : Date.now() + LIST_TIMEOUT_MS;
+  }
+  entry.fetching = undefined;
+  return entry.list;
 }
 
 /** Whether the public list holds every tool found, apart from those the server hides. */
@@ -144,10 +153,10 @@ export async function withToolList<R>(
       const list = await publicList(ctx, ctx.baseUrl);
       const unknownId = queries
         .map((query) => pyStrip(pyLower(query)))
-        .some((query) => MAY_BE_AN_ID.test(query) && !list.named.has(query));
-      if (!unknownId && (await holdsAll(list, found, ctx))) return use(list);
+        .some((query) => MAY_BE_AN_ID.test(query) && !list?.named.has(query));
+      if (list && !unknownId && (await holdsAll(list, found, ctx))) return use(list);
     } catch {
-      // A server that lists nothing to strangers; the caller's own list says what is wrong, if anything.
+      // The caller's own list says what is wrong, if anything.
     }
   }
   return ownLists.take(ctx.baseUrl ?? "", async () => use(indexTools(await fetchList(ctx))));

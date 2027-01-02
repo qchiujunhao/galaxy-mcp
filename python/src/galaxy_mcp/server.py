@@ -2243,7 +2243,8 @@ def _get_public_tools(gi: GalaxyInstance) -> _PublicTools | None:
         if time.monotonic() < entry.until:
             return entry.tools
         for url, other in list(_public_tools.items()):
-            if other is not entry and time.monotonic() > other.until + _PUBLIC_TOOLS_MAX_AGE:
+            unused = time.monotonic() > other.until + _PUBLIC_TOOLS_MAX_AGE
+            if unused and not other.lock.locked():
                 _public_tools.pop(url, None)
         try:
             entry.tools = _fetch_public_tools(gi)

@@ -55,12 +55,10 @@ describe("withToolList", () => {
     expect(await withToolList(as("a"), ["new"], [], ids)).toEqual(["cat1", "new"]);
     expect(asked.at(-1)).toBe("a /api/tools");
     vi.setSystemTime(Date.now() + 60 * 60 * 1000);
-    // The old list serves until the new one is here.
+    // One caller waits for the new list; the old one serves the other.
     const during = await Promise.all(["a", "b"].map((key) => withToolList(as(key), ["cat1"], [], ids)));
-    expect(during).toEqual([["cat1"], ["cat1"]]);
-    await vi.waitFor(async () =>
-      expect(await withToolList(as("a"), ["cat1"], [], ids)).toEqual(["cat1", "new"]),
-    );
+    expect(during).toEqual([["cat1", "new"], ["cat1"]]);
+    expect(await withToolList(as("b"), ["cat1"], [], ids)).toEqual(["cat1", "new"]);
     expect(asked.slice(3)).toEqual(["nobody /api/tools"]);
   });
 
@@ -81,6 +79,16 @@ describe("withToolList", () => {
     vi.setSystemTime(Date.now() + 60 * 1000);
     await withToolList(as("member"), ["cat1"], [], ids);
     expect(asked.filter((line) => line.startsWith("nobody"))).toHaveLength(2);
+  });
+
+  it("does not blame the server when the caller that fetches the list leaves", async () => {
+    const { asked, as } = galaxy();
+    const gone = { ...as("a"), signal: AbortSignal.abort() };
+    const left = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(gone.signal);
+    await withToolList(gone, ["cat1"], [], ids);
+    left.mockRestore();
+    await withToolList(as("b"), ["cat1"], [], ids);
+    expect(asked.at(-1)).toBe("nobody /api/tools");
   });
 
   it("uses the caller's own list where strangers get none, and when the search found nothing", async () => {
