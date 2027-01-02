@@ -10,7 +10,8 @@ entry covers all three; where something only affects one surface, it says which.
 
 `search_tools_by_name` and `search_tools_by_keywords` fetch a server's whole tool list, 10 MB on
 usegalaxy.org and 20 MB on usegalaxy.eu. At most two of these lists per server are now in memory at
-once; further searches wait for their turn. Answers are the same.
+once; further searches wait for their turn, and a list that takes more than a minute is given up. Answers
+are the same.
 
 ### `gxy api` reads any Galaxy API path with your login
 

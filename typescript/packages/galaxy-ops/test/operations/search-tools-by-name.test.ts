@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { searchToolsByNameOp, searchToolsByName } from "../../src/operations/search-tools-by-name";
+import { searchToolsByKeywords } from "../../src/operations/search-tools-by-keywords";
 import { mockClient } from "../util/mock-client";
 import { paginate } from "../../src/operations/pagination";
 import { toolIndex } from "../util/tool-fixture";
@@ -54,13 +55,42 @@ describe("search_tools_by_name", () => {
     };
     const ctx = { ...ctxWith(galaxy(3)), baseUrl: "https://one.example" };
     const answers = await Promise.allSettled(
-      Array.from({ length: 10 }, () => searchToolsByName({ query: "join" }, ctx)),
+      Array.from({ length: 10 }, (_, i) =>
+        i % 2
+          ? searchToolsByName({ query: "join" }, ctx)
+          : searchToolsByKeywords({ keywords: ["join"] }, ctx),
+      ),
     );
     expect(most).toBe(2);
     expect(answers.map((answer) => answer.status).sort()).toEqual([
       ...Array(7).fill("fulfilled"),
       ...Array(3).fill("rejected"),
     ]);
+  });
+
+  it("gives up on a list that never comes, so that the next search gets its turn", async () => {
+    const limits: number[] = [];
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      limits.push(ms);
+      const limit = new AbortController();
+      setTimeout(() => limit.abort(new Error("timed out")), 1);
+      return limit.signal;
+    });
+    let lists = 0;
+    const client = mockClient({
+      GET: (_path, init) => {
+        if (init.params.query.q !== undefined) return { data: ["cat1"], response: { status: 200 } };
+        if (++lists > 2) return { data: TOOLS, response: { status: 200 } };
+        return new Promise((_resolve, reject) => {
+          init.signal.addEventListener("abort", () => reject(init.signal.reason));
+        });
+      },
+    });
+    const ctx = { ...ctxWith(client), baseUrl: "https://silent.example" };
+    const answers = await Promise.allSettled([1, 2, 3].map(() => searchToolsByName({ query: "join" }, ctx)));
+    timeout.mockRestore();
+    expect(answers.map((answer) => answer.status)).toEqual(["rejected", "rejected", "fulfilled"]);
+    expect(limits).toEqual([60_000, 60_000, 60_000]);
   });
 
   it("does not wait for another server's lists", async () => {

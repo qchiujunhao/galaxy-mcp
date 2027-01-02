@@ -43,6 +43,8 @@ async function run(i: In, ctx: GalaxyContext): Promise<Paged<ToolListItem>> {
 
 /** A large Galaxy's list is 20 MB of JSON and several times that once parsed. */
 const toolLists = new Turns(2);
+/** Others wait behind a fetch, so a server that never finishes one must not keep its turn. */
+const LIST_TIMEOUT_MS = 60_000;
 
 /**
  * What `use` makes of the server's tool list. Searches of one server take turns, so that many at
@@ -52,8 +54,7 @@ export function withToolList<R>(ctx: GalaxyContext, use: (tools: ToolListItem[])
   return toolLists.take(ctx.baseUrl ?? "", async () => {
     const listed = await legacyGet<ToolListItem[]>(ctx, "/api/tools", {
       params: { query: { in_panel: false } },
-      // A caller that gave up while waiting sends nothing.
-      signal: ctx.signal,
+      signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
     });
     // A 200 carrying something other than a list is Galaxy breaking its contract.
     return use(Array.isArray(listed) ? listed : []);
