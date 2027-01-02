@@ -1,6 +1,7 @@
 """The public tool list that all callers of the tool searches share."""
 
 import threading
+import time
 from unittest.mock import patch
 
 import pytest
@@ -8,7 +9,7 @@ import responses
 from bioblend.galaxy import GalaxyInstance
 
 from galaxy_mcp import server
-from galaxy_mcp.server import _public_tools, _tools_to_search
+from galaxy_mcp.server import _public_tools, _PublicToolsEntry, _tools_to_search
 
 API = "https://galaxy.example/api"
 SHED_FASTQC = "toolshed.g2.bx.psu.edu/repos/devteam/fastqc/fastqc/0.74+galaxy0"
@@ -24,6 +25,7 @@ def galaxy():
         key = request.headers.get("x-api-key")
         asked.append(key)
         ids = lists.get(key, lists[None])
+        time.sleep(0.05)
         if ids is None:
             return (403, {}, "{}")
         return (200, {}, server.json.dumps([{"id": i, "name": i} for i in ids]))
@@ -44,7 +46,7 @@ def galaxy():
 
 def search(key, found, *queries):
     gi = GalaxyInstance("https://galaxy.example", key)
-    return [tool["id"] for tool in _tools_to_search(gi, found, list(queries))]
+    return [tool["id"] for tool in _tools_to_search(gi, found, list(queries)).tools]
 
 
 def test_one_list_without_a_key_for_every_caller(galaxy):
@@ -83,10 +85,9 @@ def test_the_own_list_when_the_search_found_nothing(galaxy):
 def test_the_old_list_serves_while_one_caller_renews_it(galaxy):
     lists, asked = galaxy
     search("a", ["cat1"])
-    kept, _ = _public_tools[API]
-    _public_tools[API] = (kept, 0.0)
+    _public_tools[API].until = 0.0
     lists[None] = ["cat1", "new"]
-    with server._public_tools_lock:  # Another caller is at it.
+    with _public_tools[API].lock:  # Another caller is at it.
         assert search("a", ["cat1"]) == ["cat1", SHED_FASTQC]
     assert search("a", ["cat1"]) == ["cat1", "new"]
     assert asked == [None, None]
@@ -98,13 +99,13 @@ def test_a_server_that_lists_nothing_to_strangers_is_asked_once_a_minute(galaxy)
     for _ in range(3):
         assert search("member", ["cat1"]) == lists["member"]
     assert asked == [None, "member", "member", "member"]
-    with patch("galaxy_mcp.server.time.monotonic", return_value=server.time.monotonic() + 61):
+    with patch("galaxy_mcp.server.time.monotonic", return_value=time.monotonic() + 61):
         search("member", ["cat1"])
     assert asked[4:] == [None, "member"]
 
 
 def test_a_list_nobody_used_for_an_hour_goes(galaxy):
-    _public_tools["https://other.example/api"] = (None, server.time.monotonic() - 60 * 60 - 1)
+    _public_tools["https://other.example/api"] = _PublicToolsEntry(until=time.monotonic() - 3601)
     search("a", ["cat1"])
     assert list(_public_tools) == [API]
 
@@ -117,3 +118,57 @@ def test_callers_that_arrive_together_share_one_fetch(galaxy):
     for thread in threads:
         thread.join()
     assert asked == [None]
+
+
+def test_the_old_list_stays_when_its_renewal_fails(galaxy):
+    lists, asked = galaxy
+    search("a", ["cat1"])
+    _public_tools[API].until = 0.0
+    lists[None] = None
+    for _ in range(2):
+        assert search("a", ["cat1"]) == ["cat1", SHED_FASTQC]
+    assert asked == [None, None]
+
+
+def test_a_failure_stands_for_a_minute_from_its_end(galaxy):
+    lists, _ = galaxy
+    lists[None] = None
+    start = time.monotonic()
+    search("member", ["cat1"])
+    assert _public_tools[API].until >= start + 0.05 + server._TOOL_LIST_TIMEOUT
+
+
+def test_a_server_that_hangs_does_not_hold_up_another(galaxy):
+    hung = _public_tools["https://hung.example/api"] = _PublicToolsEntry()
+    with hung.lock:
+        assert search("a", ["cat1"]) == ["cat1", SHED_FASTQC]
+
+
+def test_no_login_and_no_redirect_for_the_public_list(galaxy, tmp_path, monkeypatch):
+    (tmp_path / "netrc").write_text("machine galaxy.example login me password secret")
+    monkeypatch.setenv("NETRC", str(tmp_path / "netrc"))
+    with patch("galaxy_mcp.server.requests.get", wraps=server.requests.get) as get:
+        search("a", ["cat1"])
+    assert get.call_args.kwargs["allow_redirects"] is False
+    sent = [call.request for call in responses.calls]
+    assert all("Authorization" not in request.headers for request in sent)
+
+
+@pytest.mark.parametrize(
+    ("found", "used"),
+    [
+        ({"cat": ["cat1"], "qc": [SHED_FASTQC]}, [None]),
+        ({"cat": ["cat1"], "qc": ["fastqc"]}, [None, "fastqc", "member"]),
+        ({"cat": ["cat1"], "qc": None}, ["member"]),
+    ],
+)
+def test_keywords_need_every_hit_on_the_public_list(galaxy, found, used):
+    _, asked = galaxy
+    gi = GalaxyInstance("https://galaxy.example", "member")
+    with (
+        patch("galaxy_mcp.server._get_request_connection_state", lambda: None, create=True),
+        patch("galaxy_mcp.server.ensure_connected", lambda: {"gi": gi}),
+        patch("galaxy_mcp.server._galaxy_tool_search", lambda _, query: found[query]),
+    ):
+        server.search_tools_by_keywords(list(found))
+    assert asked == used

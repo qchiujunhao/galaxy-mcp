@@ -5,7 +5,7 @@ import { searchToolsByName } from "../src/operations/search-tools-by-name";
 import { __resetToolListsForTest, withToolList } from "../src/tool-list";
 
 const row = (id: string, extra = {}) => ({ id, name: id, ...extra });
-const ids = (tools: { id: string }[]) => tools.map((tool) => tool.id);
+const ids = ({ tools }: { tools: { id: string }[] }) => tools.map((tool) => tool.id);
 
 /** A Galaxy with a public list, more for the key "member", and one hidden tool. */
 function galaxy(baseUrl = "https://galaxy.example") {

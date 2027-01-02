@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { GalaxyContext } from "../context";
 import { legacyGet } from "../legacy";
 import { isPyWordChar, pyContains, pyLower, pySplitWhitespace, pyStrip } from "../python-str";
-import { shortToolId, toolFamily, withToolList, type ToolListItem } from "../tool-list";
+import { toolFamily, withToolList, type ToolList, type ToolListItem } from "../tool-list";
 import { paginate, shrinkPaged, validatePagination, wirePagination, type Paged } from "./pagination";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, InputOf, Operation } from "./types";
@@ -45,39 +45,15 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ""
  */
 export function rankTools(
   query: string,
-  allTools: ToolListItem[],
+  { tools: allTools, newest, named }: ToolList,
   galaxyIds: string[] | null,
 ): ToolListItem[] {
   const queryLower = pyStrip(pyLower(query));
-  const newest = new Map<string, ToolListItem>();
-  for (const tool of allTools) {
-    const toolId = text(tool.id);
-    if (!toolId) continue;
-    const family = toolFamily(toolId);
-    const versions = Array.isArray(tool.versions) ? tool.versions : [];
-    if (!newest.has(family) || (versions.length > 0 && tool.version === versions[versions.length - 1])) {
-      newest.set(family, tool);
-    }
-  }
-
   const ranked = new Map<string, ToolListItem>();
   const add = (family: string, row: ToolListItem) => {
     if (!ranked.has(family)) ranked.set(family, row);
   };
-  if (queryLower) {
-    // A versioned ID names that row; an unversioned one, the newest row with that ID.
-    for (const tool of allTools) {
-      const toolId = text(tool.id);
-      if (!toolId || pyLower(toolId) !== queryLower) continue;
-      const family = toolFamily(toolId);
-      add(family, family !== toolId ? tool : (newest.get(family) ?? tool));
-    }
-    for (const [family, tool] of newest) {
-      if (queryLower === pyLower(shortToolId(text(tool.id))) || queryLower === pyLower(family)) {
-        add(family, tool);
-      }
-    }
-  }
+  for (const tool of named.get(queryLower) ?? []) add(toolFamily(tool.id), tool);
 
   let found: string[];
   if (galaxyIds !== null) {

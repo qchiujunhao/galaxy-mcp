@@ -1,5 +1,6 @@
 import type { GalaxyContext } from "./context";
 import { legacyGet } from "./legacy";
+import { pyLower, pyStrip } from "./python-str";
 import { Turns } from "./turns";
 
 /** Hand-typed: Galaxy's tool list endpoint is not in the OpenAPI bindings. */
@@ -21,13 +22,19 @@ export function shortToolId(toolId: string): string {
   return toolId.includes("/repos/") && parts.length > 2 ? (parts[parts.length - 2] ?? toolId) : toolId;
 }
 
-/** What a server lists to anyone, signed in or not. */
-interface PublicList {
+/** A server's tool listing, a row per installed version, with what every search looks up in it. */
+export interface ToolList {
   tools: ToolListItem[];
+  /** Each tool's newest version, by its ID without the version. */
+  newest: Map<string, ToolListItem>;
+  /** The rows a query names: by a versioned ID that version, by an unversioned or short one the newest. */
+  named: Map<string, ToolListItem[]>;
+}
+
+/** What a server lists to anyone, signed in or not. */
+interface PublicList extends ToolList {
   /** The IDs on it, and those of tools a search finds although the server hides them. */
   ids: Set<string>;
-  /** The forms in which a query names one of its tools: the ID, without its version, short. */
-  names: Set<string>;
 }
 
 const MAX_AGE_MS = 60 * 60 * 1000;
@@ -52,10 +59,33 @@ async function fetchList(ctx: GalaxyContext, init: object = {}): Promise<ToolLis
   return Array.isArray(listed) ? listed : [];
 }
 
+function indexTools(tools: ToolListItem[]): ToolList {
+  const newest = new Map<string, ToolListItem>();
+  for (const tool of tools) {
+    if (!tool.id) continue;
+    const family = toolFamily(tool.id);
+    const versions = Array.isArray(tool.versions) ? tool.versions : [];
+    if (!newest.has(family) || (versions.length > 0 && tool.version === versions[versions.length - 1])) {
+      newest.set(family, tool);
+    }
+  }
+  const named = new Map<string, ToolListItem[]>();
+  const name = (as: string, tool: ToolListItem) => {
+    const key = pyLower(as);
+    named.set(key, [...(named.get(key) ?? []), tool]);
+  };
+  for (const tool of tools) {
+    if (tool.id) name(tool.id, newest.get(tool.id) ?? tool);
+  }
+  for (const [family, tool] of newest) {
+    for (const as of new Set([shortToolId(tool.id), family])) name(as, tool);
+  }
+  return { tools, newest, named };
+}
+
 async function fetchPublicList(ctx: GalaxyContext): Promise<PublicList> {
   const tools = await fetchList(ctx, { headers: { "x-api-key": null }, credentials: "omit" });
-  const names = tools.flatMap(({ id }) => [id, toolFamily(id), shortToolId(id)]);
-  return { tools, ids: new Set(tools.map(({ id }) => id)), names: new Set(names.map((name) => name.toLowerCase())) };
+  return { ...indexTools(tools), ids: new Set(tools.map(({ id }) => id)) };
 }
 
 /**
@@ -107,18 +137,18 @@ export async function withToolList<R>(
   ctx: GalaxyContext,
   found: string[] | null,
   queries: string[],
-  use: (tools: ToolListItem[]) => R,
+  use: (list: ToolList) => R,
 ): Promise<R> {
   if (found && ctx.baseUrl) {
     try {
       const list = await publicList(ctx, ctx.baseUrl);
       const unknownId = queries
-        .map((query) => query.trim().toLowerCase())
-        .some((query) => MAY_BE_AN_ID.test(query) && !list.names.has(query));
-      if (!unknownId && (await holdsAll(list, found, ctx))) return use(list.tools);
+        .map((query) => pyStrip(pyLower(query)))
+        .some((query) => MAY_BE_AN_ID.test(query) && !list.named.has(query));
+      if (!unknownId && (await holdsAll(list, found, ctx))) return use(list);
     } catch {
       // A server that lists nothing to strangers; the caller's own list says what is wrong, if anything.
     }
   }
-  return ownLists.take(ctx.baseUrl ?? "", async () => use(await fetchList(ctx)));
+  return ownLists.take(ctx.baseUrl ?? "", async () => use(indexTools(await fetchList(ctx))));
 }

@@ -2108,14 +2108,45 @@ def _short_tool_id(tool_id: str) -> str:
     return parts[-2] if "/repos/" in tool_id and len(parts) > 2 else tool_id
 
 
+@dataclass
+class _ToolList:
+    """A Galaxy's tool listing, a row per installed version, with what every search looks up."""
+
+    tools: list[dict[str, Any]]
+    # Each tool's newest version, by its ID without the version.
+    newest: dict[str, dict[str, Any]]
+    # The rows a query names: a versioned ID that version, an unversioned or short one the newest.
+    named: dict[str, list[dict[str, Any]]]
+
+
+def _index_tools(tools: list[dict[str, Any]]) -> _ToolList:
+    newest: dict[str, dict[str, Any]] = {}
+    for tool in tools:
+        tool_id = str(tool.get("id") or "")
+        if not tool_id:
+            continue
+        family = _tool_family(tool_id)
+        versions = tool.get("versions") or []
+        if family not in newest or (versions and tool.get("version") == versions[-1]):
+            newest[family] = tool
+    named: dict[str, list[dict[str, Any]]] = {}
+    for tool in tools:
+        if tool_id := str(tool.get("id") or ""):
+            named.setdefault(tool_id.lower(), []).append(newest.get(tool_id, tool))
+    for family, tool in newest.items():
+        for name in {_short_tool_id(str(tool["id"])).lower(), family.lower()}:
+            named.setdefault(name, []).append(tool)
+    return _ToolList(tools, newest, named)
+
+
 def _rank_tools(
     query: str,
-    all_tools: list[dict[str, Any]],
+    tool_list: _ToolList,
     galaxy_ids: list[str] | None,
 ) -> list[dict[str, Any]]:
     """The tools a search returns, one row per tool, in the order of Galaxy's own search.
 
-    ``all_tools`` is Galaxy's tool listing, a row per installed version. ``galaxy_ids`` is what
+    ``galaxy_ids`` is what
     Galaxy's search index answered for the query, best first, as versioned IDs, or None when
     the search failed or found nothing.
 
@@ -2127,43 +2158,25 @@ def _rank_tools(
     every word of it held across them.
     """
     query_lower = query.lower().strip()
-    newest: dict[str, dict[str, Any]] = {}
-    for tool in all_tools:
-        tool_id = str(tool.get("id") or "")
-        if not tool_id:
-            continue
-        family = _tool_family(tool_id)
-        versions = tool.get("versions") or []
-        if family not in newest or (versions and tool.get("version") == versions[-1]):
-            newest[family] = tool
-
     ranked: dict[str, dict[str, Any]] = {}
-    if query_lower:
-        # A versioned ID names that row; an unversioned one, the newest row with that ID.
-        for tool in all_tools:
-            tool_id = str(tool.get("id") or "")
-            if tool_id and tool_id.lower() == query_lower:
-                family = _tool_family(tool_id)
-                ranked.setdefault(family, tool if family != tool_id else newest[family])
-        for family, tool in newest.items():
-            if query_lower in (_short_tool_id(str(tool["id"])).lower(), family.lower()):
-                ranked.setdefault(family, tool)
+    for tool in tool_list.named.get(query_lower, []):
+        ranked.setdefault(_tool_family(str(tool["id"])), tool)
 
     if galaxy_ids is not None:
         found = [_tool_family(galaxy_id) for galaxy_id in galaxy_ids]
     else:
         listed = [
             tool
-            for tool in all_tools
+            for tool in tool_list.tools
             if query_lower in (tool.get("name") or "").lower()
             or query_lower in (tool.get("id") or "").lower()
             or query_lower in (tool.get("description") or "").lower()
         ]
-        listed += _word_matches(query_lower, all_tools, listed)
+        listed += _word_matches(query_lower, tool_list.tools, listed)
         found = [_tool_family(str(tool.get("id") or "")) for tool in listed]
     for family in found:
-        if family in newest:
-            ranked.setdefault(family, newest[family])
+        if family in tool_list.newest:
+            ranked.setdefault(family, tool_list.newest[family])
     return list(ranked.values())
 
 
@@ -2194,18 +2207,25 @@ def _galaxy_tool_search(gi: GalaxyInstance, query: str) -> list[str] | None:
 class _PublicTools:
     """What a Galaxy lists to anyone, signed in or not."""
 
-    tools: list[dict[str, Any]]
+    listing: _ToolList
     # The IDs on it, and those of tools a search finds although the server hides them.
     ids: set[str]
-    # The forms in which a query names one of its tools: the ID, without its version, short.
-    names: set[str]
 
 
 _PUBLIC_TOOLS_MAX_AGE = 60 * 60
 _TOOL_LIST_TIMEOUT = 60
-# Per Galaxy API URL, with the time until which it stands. None: the last fetch failed.
-_public_tools: dict[str, tuple[_PublicTools | None, float]] = {}
-_public_tools_lock = threading.Lock()
+
+
+@dataclass
+class _PublicToolsEntry:
+    """A Galaxy's list and the time until which it stands. None: no fetch has succeeded."""
+
+    tools: _PublicTools | None = None
+    until: float = 0.0
+    lock: threading.Lock = dataclass_field(default_factory=threading.Lock)
+
+
+_public_tools: dict[str, _PublicToolsEntry] = {}  # Per Galaxy API URL.
 
 
 def _get_public_tools(gi: GalaxyInstance) -> _PublicTools | None:
@@ -2214,45 +2234,46 @@ def _get_public_tools(gi: GalaxyInstance) -> _PublicTools | None:
     One caller renews it after an hour; the old one serves the others meanwhile, and stays when
     the renewal fails.
     """
-    kept, until = _public_tools.get(gi.url, (None, 0.0))
-    if time.monotonic() < until:
-        return kept
-    if not _public_tools_lock.acquire(blocking=kept is None):
-        return kept
+    entry = _public_tools.setdefault(gi.url, _PublicToolsEntry())
+    if time.monotonic() < entry.until:
+        return entry.tools
+    if not entry.lock.acquire(blocking=entry.tools is None):
+        return entry.tools
     try:
-        now = time.monotonic()
-        kept, until = _public_tools.get(gi.url, (None, 0.0))
-        if now < until:
-            return kept
-        for url, (_, other_until) in list(_public_tools.items()):
-            if url != gi.url and now > other_until + _PUBLIC_TOOLS_MAX_AGE:
-                del _public_tools[url]
-        until = now + _PUBLIC_TOOLS_MAX_AGE
+        if time.monotonic() < entry.until:
+            return entry.tools
+        for url, other in list(_public_tools.items()):
+            if other is not entry and time.monotonic() > other.until + _PUBLIC_TOOLS_MAX_AGE:
+                _public_tools.pop(url, None)
         try:
-            response = requests.get(
-                f"{gi.url}/tools",
-                params={"in_panel": "False"},
-                headers={"User-Agent": USER_AGENT},
-                timeout=_TOOL_LIST_TIMEOUT,
-                verify=gi.verify,
-            )
-            response.raise_for_status()
-            tools = response.json()
-            ids = [str(tool["id"]) for tool in tools]
-            names = {n.lower() for i in ids for n in (i, _tool_family(i), _short_tool_id(i))}
-            kept = _PublicTools(tools, set(ids), names)
+            entry.tools = _fetch_public_tools(gi)
+            entry.until = time.monotonic() + _PUBLIC_TOOLS_MAX_AGE
         except Exception as e:  # A server that lists nothing to strangers, or is down.
             logger.debug("No public tool list from %s: %s", gi.url, e)
-            until = now + _TOOL_LIST_TIMEOUT
-        _public_tools[gi.url] = (kept, until)
-        return kept
+            entry.until = time.monotonic() + _TOOL_LIST_TIMEOUT
+        return entry.tools
     finally:
-        _public_tools_lock.release()
+        entry.lock.release()
+
+
+def _fetch_public_tools(gi: GalaxyInstance) -> _PublicTools:
+    response = requests.get(
+        f"{gi.url}/tools",
+        params={"in_panel": "False"},
+        headers={"User-Agent": USER_AGENT},
+        auth=lambda request: request,  # Or requests adds a login from .netrc or the URL.
+        allow_redirects=False,
+        timeout=_TOOL_LIST_TIMEOUT,
+        verify=gi.verify,
+    )
+    response.raise_for_status()
+    tools = response.json()
+    return _PublicTools(_index_tools(tools), {str(tool["id"]) for tool in tools})
 
 
 def _tools_to_search(
     gi: GalaxyInstance, galaxy_ids: list[str] | None, queries: list[str]
-) -> list[dict[str, Any]]:
+) -> _ToolList:
     """The tools to look through for ``queries``, given what Galaxy's search found.
 
     That is the public list when it holds all of them. Otherwise it is the caller's own list:
@@ -2261,10 +2282,12 @@ def _tools_to_search(
     """
     if galaxy_ids is not None and (public := _get_public_tools(gi)):
         words = [query.strip().lower() for query in queries]
-        unknown_id = any(re.search(r"^\S*[_/]\S*$", w) and w not in public.names for w in words)
+        unknown_id = any(
+            re.search(r"^\S*[_/]\S*$", w) and w not in public.listing.named for w in words
+        )
         if not unknown_id and _holds_all(gi, public, galaxy_ids):
-            return public.tools
-    return gi.tools.get_tools()
+            return public.listing
+    return _index_tools(gi.tools.get_tools())
 
 
 def _holds_all(gi: GalaxyInstance, public: _PublicTools, galaxy_ids: list[str]) -> bool:

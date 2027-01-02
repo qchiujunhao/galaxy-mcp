@@ -27,11 +27,11 @@ def pytest_collection_modifyitems(config, items):
 @pytest.fixture(autouse=True)
 def _no_public_tool_list():
     """Tests start with no shared tool list, and the last fetch of their mock Galaxy's as failed."""
-    from galaxy_mcp.server import _public_tools
+    from galaxy_mcp.server import _public_tools, _PublicToolsEntry
 
     _public_tools.clear()
-    _public_tools["http://localhost:8080/api"] = (None, float("inf"))
-    _public_tools["https://galaxy.example/api"] = (None, float("inf"))
+    _public_tools["http://localhost:8080/api"] = _PublicToolsEntry(until=float("inf"))
+    _public_tools["https://galaxy.example/api"] = _PublicToolsEntry(until=float("inf"))
 
 
 @pytest.fixture
