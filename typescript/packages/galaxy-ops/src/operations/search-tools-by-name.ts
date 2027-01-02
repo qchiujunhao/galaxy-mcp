@@ -2,18 +2,10 @@ import { z } from "zod";
 import type { GalaxyContext } from "../context";
 import { legacyGet } from "../legacy";
 import { isPyWordChar, pyContains, pyLower, pySplitWhitespace, pyStrip } from "../python-str";
-import { Turns } from "../turns";
+import { shortToolId, toolFamily, withToolList, type ToolListItem } from "../tool-list";
 import { paginate, shrinkPaged, validatePagination, wirePagination, type Paged } from "./pagination";
 import { register, runOperation } from "./registry";
 import type { AnyOperation, InputOf, Operation } from "./types";
-
-/** Hand-typed: Galaxy's tool list endpoint is not in the OpenAPI bindings. */
-export interface ToolListItem {
-  id: string;
-  name?: string;
-  description?: string;
-  [k: string]: unknown;
-}
 
 const DEFAULT_LIMIT = 25;
 // Python's ceiling for this tool; a window one surface refuses the other refuses.
@@ -37,39 +29,8 @@ async function run(i: In, ctx: GalaxyContext): Promise<Paged<ToolListItem>> {
   const offset = i.offset ?? 0;
   validatePagination(limit, offset, { maxLimit: MAX_LIMIT });
   const found = await galaxyToolSearch(ctx, i.query);
-  const matches = await withToolList(ctx, (tools) => rankTools(i.query, tools, found));
+  const matches = await withToolList(ctx, found, [i.query], (tools) => rankTools(i.query, tools, found));
   return paginate(matches, { limit, offset, noun: "tools" });
-}
-
-/** A large Galaxy's list is 20 MB of JSON and several times that once parsed. */
-const toolLists = new Turns(2);
-/** Others wait behind a fetch, so a server that never finishes one must not keep its turn. */
-const LIST_TIMEOUT_MS = 60_000;
-
-/**
- * What `use` makes of the server's tool list. Searches of one server take turns, so that many at
- * once do not fill the memory; `use` is synchronous, so a list is gone before the next is fetched.
- */
-export function withToolList<R>(ctx: GalaxyContext, use: (tools: ToolListItem[]) => R): Promise<R> {
-  return toolLists.take(ctx.baseUrl ?? "", async () => {
-    const listed = await legacyGet<ToolListItem[]>(ctx, "/api/tools", {
-      params: { query: { in_panel: false } },
-      signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
-    });
-    // A 200 carrying something other than a list is Galaxy breaking its contract.
-    return use(Array.isArray(listed) ? listed : []);
-  });
-}
-
-/** A tool ID without its version: a Tool Shed GUID loses its last segment. */
-export function toolFamily(toolId: string): string {
-  return toolId.includes("/repos/") ? toolId.slice(0, toolId.lastIndexOf("/")) : toolId;
-}
-
-/** The tool's own ID: the segment of a Tool Shed GUID before the version. */
-function shortToolId(toolId: string): string {
-  const parts = toolId.split("/");
-  return toolId.includes("/repos/") && parts.length > 2 ? (parts[parts.length - 2] ?? toolId) : toolId;
 }
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");

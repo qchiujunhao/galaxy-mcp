@@ -42,7 +42,7 @@ describe("search_tools_by_name", () => {
       let lists = 0;
       return mockClient({
         GET: async (_path, init) => {
-          if (init.params.query.q !== undefined) return { data: ["cat1"], response: { status: 200 } };
+          if (init.params.query.q !== undefined) return { data: [], response: { status: 200 } };
           const turn = ++lists;
           most = Math.max(most, ++listing);
           await new Promise((resolve) => setTimeout(resolve, 1));
@@ -79,7 +79,7 @@ describe("search_tools_by_name", () => {
     let lists = 0;
     const client = mockClient({
       GET: (_path, init) => {
-        if (init.params.query.q !== undefined) return { data: ["cat1"], response: { status: 200 } };
+        if (init.params.query.q !== undefined) return { data: [], response: { status: 200 } };
         if (++lists > 2) return { data: TOOLS, response: { status: 200 } };
         return new Promise((_resolve, reject) => {
           init.signal.addEventListener("abort", () => reject(init.signal.reason));
@@ -98,14 +98,14 @@ describe("search_tools_by_name", () => {
       GET: (_path, init) =>
         init.params.query.q === undefined
           ? new Promise(() => {})
-          : { data: ["cat1"], response: { status: 200 } },
+          : { data: [], response: { status: 200 } },
     });
     for (let i = 0; i < 3; i++) {
       void searchToolsByName({ query: "join" }, { ...ctxWith(stuck), baseUrl: "https://stuck.example" });
     }
     const client = mockClient({
       GET: (_path, init) => ({
-        data: init.params.query.q === undefined ? TOOLS : ["cat1"],
+        data: init.params.query.q === undefined ? TOOLS : [],
         response: { status: 200 },
       }),
     });

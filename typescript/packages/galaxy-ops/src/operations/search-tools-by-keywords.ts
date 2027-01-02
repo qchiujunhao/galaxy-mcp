@@ -1,9 +1,10 @@
 import { z } from "zod";
 import type { GalaxyContext } from "../context";
 import { pyContains, pyLower, pyStrip } from "../python-str";
+import { toolFamily, withToolList, type ToolListItem } from "../tool-list";
 import { paginate, shrinkPaged, validatePagination, wirePagination, type Paged } from "./pagination";
 import { register, runOperation } from "./registry";
-import { galaxyToolSearch, rankTools, toolFamily, withToolList, type ToolListItem } from "./search-tools-by-name";
+import { galaxyToolSearch, rankTools } from "./search-tools-by-name";
 import type { AnyOperation, InputOf, Operation } from "./types";
 
 export interface ToolKeywordMatch {
@@ -46,7 +47,8 @@ async function run(i: In, ctx: GalaxyContext): Promise<Paged<ToolKeywordMatch>> 
   for (const keyword of keywords) {
     answers.push({ keyword, ids: await galaxyToolSearch(ctx, keyword) });
   }
-  const found = await withToolList(ctx, (tools) => {
+  const hits = answers.every(({ ids }) => ids) ? answers.flatMap(({ ids }) => ids ?? []) : null;
+  const found = await withToolList(ctx, hits, keywords, (tools) => {
     const byFamily = new Map<string, ToolListItem>();
     for (const { keyword, ids } of answers) {
       for (const tool of rankTools(keyword, tools, ids)) {
