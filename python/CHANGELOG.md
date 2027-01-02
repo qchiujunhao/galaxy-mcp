@@ -129,11 +129,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `search_tools_by_name` and `search_tools_by_keywords` are faster: the tool list a Galaxy shows
-  to anyone is fetched without your key, kept for an hour and shared by all searches. Your own
-  list is still used when Galaxy finds a tool that is not on it, such as a restricted or newly
-  installed one, and when Galaxy finds nothing. Administrators usually no longer see a tool's
-  `config_file` in these results.
+- `search_tools_by_name` and `search_tools_by_keywords` are faster: the tool list a Galaxy
+  shows to anyone is fetched without your key, kept for an hour and shared by all searches,
+  for six servers at most. Your own list is still used when Galaxy finds a tool that is not on
+  it, such as a restricted or newly installed one, and when Galaxy finds nothing.
+  Administrators usually no longer see a tool's `config_file` in these results.
 - `search_tools_by_name` returns what Galaxy's own search index (`GET /api/tools?q=`,
   which also reads help text and EDAM terms) finds for the query, in Galaxy's order, so a
   phrase describing the task finds tools too. Each tool is one row, its newest installed

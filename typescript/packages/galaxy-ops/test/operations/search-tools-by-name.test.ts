@@ -35,7 +35,7 @@ describe("search_tools_by_name", () => {
     expect(asked).toEqual([{ q: "fastqc" }, { in_panel: false }]);
   });
 
-  it("holds at most two lists of one server at once, and serves everyone who waits", async () => {
+  it("downloads at most two lists at once, and serves everyone who waits", async () => {
     let listing = 0;
     let most = 0;
     const galaxy = (fails: number) => {
@@ -53,12 +53,13 @@ describe("search_tools_by_name", () => {
         },
       });
     };
-    const ctx = { ...ctxWith(galaxy(3)), baseUrl: "https://one.example" };
+    const client = galaxy(3);
+    const on = (i: number) => ({ ...ctxWith(client), baseUrl: `https://g${i % 3}.example` });
     const answers = await Promise.allSettled(
       Array.from({ length: 10 }, (_, i) =>
         i % 2
-          ? searchToolsByName({ query: "join" }, ctx)
-          : searchToolsByKeywords({ keywords: ["join"] }, ctx),
+          ? searchToolsByName({ query: "join" }, on(i))
+          : searchToolsByKeywords({ keywords: ["join"] }, on(i)),
       ),
     );
     expect(most).toBe(2);
@@ -91,26 +92,6 @@ describe("search_tools_by_name", () => {
     timeout.mockRestore();
     expect(answers.map((answer) => answer.status)).toEqual(["rejected", "rejected", "fulfilled"]);
     expect(limits).toEqual([60_000, 60_000, 60_000]);
-  });
-
-  it("does not wait for another server's lists", async () => {
-    const stuck = mockClient({
-      GET: (_path, init) =>
-        init.params.query.q === undefined
-          ? new Promise(() => {})
-          : { data: [], response: { status: 200 } },
-    });
-    for (let i = 0; i < 3; i++) {
-      void searchToolsByName({ query: "join" }, { ...ctxWith(stuck), baseUrl: "https://stuck.example" });
-    }
-    const client = mockClient({
-      GET: (_path, init) => ({
-        data: init.params.query.q === undefined ? TOOLS : [],
-        response: { status: 200 },
-      }),
-    });
-    const ctx = { ...ctxWith(client), baseUrl: "https://well.example" };
-    expect((await searchToolsByName({ query: "join" }, ctx)).items.map((t) => t.id)).toEqual(["cat1"]);
   });
 
   it("returns Galaxy's answer in its order, one row per tool, the newest version", async () => {

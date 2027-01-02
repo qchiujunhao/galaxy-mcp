@@ -2212,7 +2212,8 @@ class _PublicTools:
 
 
 _PUBLIC_TOOLS_MAX_AGE = 60 * 60
-_PUBLIC_TOOLS_MAX_SERVERS = 5  # Each list takes tens of MB, so only the most recent are kept.
+# Each list takes tens of MB. Beyond these servers, callers use their own lists.
+_PUBLIC_TOOLS_MAX_SERVERS = 6
 _TOOL_LIST_TIMEOUT = 60
 
 
@@ -2234,7 +2235,14 @@ def _get_public_tools(gi: GalaxyInstance) -> _PublicTools | None:
     One caller renews it after an hour; the old one serves the others meanwhile, and stays when
     the renewal fails.
     """
-    entry = _public_tools.setdefault(gi.url, _PublicToolsEntry())
+    entry = _public_tools.get(gi.url)
+    if entry is None:
+        for url, other in list(_public_tools.items()):
+            if time.monotonic() >= other.until and not other.lock.locked():
+                _public_tools.pop(url, None)
+        if len(_public_tools) >= _PUBLIC_TOOLS_MAX_SERVERS:
+            return None
+        entry = _public_tools.setdefault(gi.url, _PublicToolsEntry())
     if time.monotonic() < entry.until:
         return entry.tools
     if not entry.lock.acquire(blocking=entry.tools is None):
@@ -2242,13 +2250,6 @@ def _get_public_tools(gi: GalaxyInstance) -> _PublicTools | None:
     try:
         if time.monotonic() < entry.until:
             return entry.tools
-        idle = sorted(
-            (other.until, url)
-            for url, other in list(_public_tools.items())
-            if other is not entry and not other.lock.locked()
-        )
-        for _, url in idle[: max(0, len(_public_tools) - _PUBLIC_TOOLS_MAX_SERVERS)]:
-            _public_tools.pop(url, None)
         try:
             entry.tools = _fetch_public_tools(gi)
             entry.until = time.monotonic() + _PUBLIC_TOOLS_MAX_AGE

@@ -104,13 +104,17 @@ def test_a_server_that_lists_nothing_to_strangers_is_asked_once_a_minute(galaxy)
     assert asked[4:] == [None, "member"]
 
 
-def test_only_the_five_most_recent_lists_are_kept(galaxy):
+def test_six_lists_at_most_until_one_expires(galaxy):
+    _, asked = galaxy
     _public_tools.clear()
-    for age in range(6):
-        _public_tools[f"https://g{age}.example/api"] = _PublicToolsEntry(until=100.0 - age)
-    with _public_tools["https://g5.example/api"].lock:  # One being fetched stays.
-        search("a", ["cat1"])
-    assert list(_public_tools) == [f"https://g{n}.example/api" for n in (0, 1, 2, 5)] + [API]
+    for n in range(6):
+        _public_tools[f"https://g{n}.example/api"] = _PublicToolsEntry(until=float("inf"))
+    search("member", ["cat1"])
+    assert asked == ["member"]
+    _public_tools["https://g3.example/api"].until = 0.0
+    search("member", ["cat1"])
+    assert asked == ["member", None]
+    assert len(_public_tools) == 6
 
 
 def test_callers_that_arrive_together_share_one_fetch(galaxy):

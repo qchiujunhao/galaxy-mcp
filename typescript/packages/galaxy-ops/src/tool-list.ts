@@ -38,8 +38,8 @@ interface PublicList extends ToolList {
 }
 
 const MAX_AGE_MS = 60 * 60 * 1000;
-/** Each list takes tens of MB, so only the most recent are kept. */
-const MAX_SERVERS = 5;
+/** Each list takes 20 to 50 MB. Beyond these servers, callers use their own lists. */
+const MAX_SERVERS = 6;
 /** Others wait behind a fetch, so a server that never finishes one must not keep its turn. */
 const LIST_TIMEOUT_MS = 60_000;
 interface PublicEntry {
@@ -49,8 +49,8 @@ interface PublicEntry {
   fetching?: Promise<PublicList> | undefined;
 }
 const publicLists = new Map<string, PublicEntry>();
-/** A large Galaxy's list is 20 MB of JSON and several times that once parsed. */
-const ownLists = new Turns(2);
+/** So that many callers at once do not fill the memory: a large Galaxy's list is 20 MB of JSON. */
+const downloads = new Turns(2);
 
 /** Forget the lists -- for tests only. */
 export function __resetToolListsForTest(): void {
@@ -102,14 +102,18 @@ async function fetchPublicList(ctx: GalaxyContext): Promise<PublicList> {
  * renewal fails. That caller waits, because its requests may end with it.
  */
 async function publicList(ctx: GalaxyContext, server: string): Promise<PublicList | undefined> {
-  const entry = publicLists.get(server) ?? { until: 0 };
-  publicLists.set(server, entry);
+  let entry = publicLists.get(server);
+  if (!entry) {
+    for (const [other, { until, fetching }] of publicLists) {
+      if (!fetching && Date.now() >= until) publicLists.delete(other);
+    }
+    if (publicLists.size >= MAX_SERVERS) return undefined;
+    entry = { until: 0 };
+    publicLists.set(server, entry);
+  }
   if (Date.now() < entry.until) return entry.list;
   if (entry.fetching) return entry.list ?? entry.fetching;
-  const idle = [...publicLists].filter(([, other]) => other !== entry && !other.fetching);
-  idle.sort(([, a], [, b]) => a.until - b.until);
-  for (const [other] of idle.slice(0, Math.max(0, publicLists.size - MAX_SERVERS))) publicLists.delete(other);
-  entry.fetching = fetchPublicList(ctx);
+  entry.fetching = downloads.take(() => fetchPublicList(ctx));
   try {
     entry.list = await entry.fetching;
     entry.until = Date.now() + MAX_AGE_MS;
@@ -143,9 +147,8 @@ const MAY_BE_AN_ID = /^\S*[_/]\S*$/;
  * (null: nothing usable).
  *
  * That is the public list when it holds all of them. Otherwise it is the caller's own list: the
- * server restricts a tool to some users, or has installed one since. Callers take turns with
- * these, so that many at once do not fill the memory; `use` is synchronous, so a list is gone
- * before the next is fetched.
+ * server restricts a tool to some users, or has installed one since. `use` is synchronous, so that
+ * list is gone before the next is fetched.
  */
 export async function withToolList<R>(
   ctx: GalaxyContext,
@@ -164,5 +167,5 @@ export async function withToolList<R>(
       // The caller's own list says what is wrong, if anything.
     }
   }
-  return ownLists.take(ctx.baseUrl ?? "", async () => use(indexTools(await fetchList(ctx))));
+  return downloads.take(async () => use(indexTools(await fetchList(ctx))));
 }

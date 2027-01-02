@@ -99,16 +99,16 @@ describe("withToolList", () => {
     expect(asked).toEqual(["member /api/tools", "nobody /api/tools", "member /api/tools"]);
   });
 
-  it("keeps the lists of the five servers fetched last", async () => {
+  it("keeps six servers' lists at most, until one expires", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const servers = Array.from({ length: 6 }, (_, n) => galaxy(`https://g${n}.example`));
-    for (const { as } of servers) {
-      await withToolList(as("a"), ["cat1"], [], ids);
-      vi.setSystemTime(Date.now() + 1000);
-    }
-    await withToolList(servers[1]!.as("a"), ["cat1"], [], ids);
-    await withToolList(servers[0]!.as("a"), ["cat1"], [], ids);
-    expect(servers.map(({ asked }) => asked.length)).toEqual([2, 1, 1, 1, 1, 1]);
+    const servers = Array.from({ length: 7 }, (_, n) => galaxy(`https://g${n}.example`));
+    await Promise.all(servers.map(({ as }) => withToolList(as("a"), ["cat1"], [], ids)));
+    await Promise.all(servers.map(({ as }) => withToolList(as("a"), ["cat1"], [], ids)));
+    expect(servers.slice(0, 6).every(({ asked }) => asked.length === 1)).toBe(true);
+    expect(servers[6]!.asked).toEqual(["a /api/tools", "a /api/tools"]);
+    vi.setSystemTime(Date.now() + 60 * 60 * 1000);
+    await withToolList(servers[6]!.as("a"), ["cat1"], [], ids);
+    expect(servers[6]!.asked.at(-1)).toBe("nobody /api/tools");
   });
 
   it("keeps the lists of two servers apart", async () => {
